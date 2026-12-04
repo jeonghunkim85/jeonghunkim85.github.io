@@ -51,7 +51,7 @@
 
   /* ---------- wheel ---------- */
   .wheel-wrap{
-    position:relative; width:min(84vw,420px); aspect-ratio:1/1; margin:22px auto 0;
+    position:relative; width:min(90vw,440px); aspect-ratio:1/1; margin:22px auto 0;
   }
   .wheel-shadow{
     position:absolute; inset:-5px; border-radius:50%;
@@ -345,19 +345,19 @@
       /* labels — 12시 방향에 놓고 칸 각도만큼 회전 */
       var textG = el("g", { transform:"rotate(" + c.center + " " + CX + " " + CY + ")" });
       var em = el("text", {
-        x: CX, y: 10.4,
-        "text-anchor": "middle", "font-size": 5.2,
+        x: CX, y: 10.6,
+        "text-anchor": "middle", "font-size": 5.0,
         "font-family": "-apple-system, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"
       });
       em.textContent = c.body.emoji;
       textG.appendChild(em);
 
       var b = el("text", {
-        x: CX, y: 17.5,
+        x: CX, y: 17.0,
         "text-anchor": "middle",
-        "font-size": 4.1,
+        "font-size": 3.8,
         "font-weight": 900,
-        "letter-spacing": "-0.22",
+        "letter-spacing": "-0.18",
         fill: c.color.ink,
         "font-family": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
       });
@@ -365,9 +365,9 @@
       textG.appendChild(b);
 
       var t = el("text", {
-        x: CX, y: 24.2,
+        x: CX, y: 24.0,
         "text-anchor": "middle",
-        "font-size": 4.6,
+        "font-size": 4.4,
         "font-weight": 900,
         "letter-spacing": "-0.18",
         fill: c.color.ink,
