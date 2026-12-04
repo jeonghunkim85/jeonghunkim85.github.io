@@ -12,6 +12,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 50 L50 3 A47 47 0 0 1 97 50 Z' fill='%23E8353F'/%3E%3Cpath d='M50 50 L97 50 A47 47 0 0 1 50 97 Z' fill='%232F6BF6'/%3E%3Cpath d='M50 50 L50 97 A47 47 0 0 1 3 50 Z' fill='%23FFC02E'/%3E%3Cpath d='M50 50 L3 50 A47 47 0 0 1 50 3 Z' fill='%231FB25A'/%3E%3Ccircle cx='50' cy='50' r='13' fill='%23fff'/%3E%3C/svg%3E">
 <style>
   *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none !important}
   :root{
     --red:#E8353F; --blue:#2F6BF6; --yellow:#FFC02E; --green:#1FB25A;
     --ink:#2B2B33; --ink-soft:#6B7280;
@@ -50,7 +51,7 @@
 
   /* ---------- wheel ---------- */
   .wheel-wrap{
-    position:relative; width:min(84vw,420px); aspect-ratio:1/1; margin:6px auto 0;
+    position:relative; width:min(84vw,420px); aspect-ratio:1/1; margin:22px auto 0;
   }
   .wheel-shadow{
     position:absolute; inset:-5px; border-radius:50%;
@@ -58,7 +59,7 @@
   }
   #wheel{position:relative; display:block; width:100%; height:100%; border-radius:50%}
   .pointer{
-    position:absolute; top:-5%; left:50%; width:12.5%; height:15%; z-index:3;
+    position:absolute; top:-4.5%; left:50%; width:12.5%; height:15%; z-index:3;
     transform:translateX(-50%) rotate(0deg); transform-origin:50% 12%;
     transition:transform .09s cubic-bezier(.2,.9,.3,1.4); will-change:transform;
   }
@@ -344,37 +345,37 @@
       /* labels — 12시 방향에 놓고 칸 각도만큼 회전 */
       var textG = el("g", { transform:"rotate(" + c.center + " " + CX + " " + CY + ")" });
       var em = el("text", {
-        x: CX, y: 10.6,
-        "text-anchor": "middle", "font-size": 5.4,
+        x: CX, y: 10.4,
+        "text-anchor": "middle", "font-size": 5.2,
         "font-family": "-apple-system, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"
       });
       em.textContent = c.body.emoji;
       textG.appendChild(em);
 
-      var t = el("text", {
-        x: CX, y: 16.4,
-        "text-anchor": "middle",
-        "font-size": 4.5,
-        "font-weight": 900,
-        "letter-spacing": "-0.18",
-        fill: c.color.ink,
-        "font-family": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
-      });
-      t.textContent = c.color.name;
-      textG.appendChild(t);
-
       var b = el("text", {
-        x: CX, y: 24.0,
+        x: CX, y: 17.5,
         "text-anchor": "middle",
-        "font-size": 3.2,
-        "font-weight": 800,
-        "letter-spacing": "-0.05",
+        "font-size": 4.1,
+        "font-weight": 900,
+        "letter-spacing": "-0.22",
         fill: c.color.ink,
-        opacity: 0.85,
         "font-family": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
       });
       b.textContent = c.body.name;
       textG.appendChild(b);
+
+      var t = el("text", {
+        x: CX, y: 24.2,
+        "text-anchor": "middle",
+        "font-size": 4.6,
+        "font-weight": 900,
+        "letter-spacing": "-0.18",
+        fill: c.color.ink,
+        opacity: 0.95,
+        "font-family": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
+      });
+      t.textContent = c.color.name;
+      textG.appendChild(t);
 
       wheelRot.appendChild(textG);
     });
@@ -386,24 +387,16 @@
     }));
 
     var hubTitle = el("text", {
-      x: CX, y: 49.0, "text-anchor":"middle", "font-size": 4.6,
-      "font-weight": 900, fill:"#C9B99A", "letter-spacing": 0.55,
+      x: CX, y: 48.4, "text-anchor":"middle", "font-size": 4.2,
+      "font-weight": 900, fill:"#C4B49A", "letter-spacing": 0.5,
       "font-family":"-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     });
     hubTitle.textContent = "TWISTER";
     wheelRot.appendChild(hubTitle);
 
-    var hubSub = el("text", {
-      x: CX, y: 54.4, "text-anchor":"middle", "font-size": 2.9,
-      "font-weight": 800, fill:"#DACCB1", "letter-spacing": 0.1,
-      "font-family":"-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
-    });
-    hubSub.textContent = "가족 게임";
-    wheelRot.appendChild(hubSub);
-
     COLORS.forEach(function(col, k){
       wheelRot.appendChild(el("circle", {
-        cx: 43.2 + k * 4.5, cy: 41.8, r: 1.05, fill: col.hex, opacity: .9
+        cx: 43.4 + k * 4.4, cy: 53.4, r: 1.0, fill: col.hex, opacity: .9
       }));
     });
   })();
