@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>트위스터 돌림판 🎡</title>
+<meta name="description" content="가족과 함께하는 트위스터 온라인 돌림판. 16칸 룰렛, 한국어 음성 안내, 자동 돌리기.">
+<meta name="theme-color" content="#FFF3E0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="트위스터">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 50 L50 3 A47 47 0 0 1 97 50 Z' fill='%23E8353F'/%3E%3Cpath d='M50 50 L97 50 A47 47 0 0 1 50 97 Z' fill='%232F6BF6'/%3E%3Cpath d='M50 50 L50 97 A47 47 0 0 1 3 50 Z' fill='%23FFC02E'/%3E%3Cpath d='M50 50 L3 50 A47 47 0 0 1 50 3 Z' fill='%231FB25A'/%3E%3Ccircle cx='50' cy='50' r='13' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none !important}
+  :root{
+    --red:#E8353F; --blue:#2F6BF6; --yellow:#FFC02E; --green:#1FB25A;
+    --ink:#2B2B33; --ink-soft:#6B7280;
+  }
+  html,body{height:100%}
+  body{
+    margin:0; min-height:100dvh; overflow-x:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 760px at 8% -12%, #FFE8C7 0%, rgba(255,232,199,0) 62%),
+      radial-gradient(900px 700px at 108% 4%, #D9ECFF 0%, rgba(217,236,255,0) 58%),
+      radial-gradient(900px 900px at 50% 118%, #E3FFE9 0%, rgba(227,255,233,0) 62%),
+      #FFFDF7;
+    -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent;
+    padding: max(14px, env(safe-area-inset-top)) 0 max(24px, env(safe-area-inset-bottom));
+  }
+  body::before,body::after{
+    content:""; position:fixed; border-radius:50%; filter:blur(46px); opacity:.55; pointer-events:none; z-index:0;
+  }
+  body::before{width:230px;height:230px;background:#FFD3C2;top:-70px;left:-60px}
+  body::after{width:260px;height:260px;background:#C7E4FF;bottom:-90px;right:-80px}
+
+  .app{position:relative; z-index:1; width:100%; max-width:560px; margin:0 auto; padding:0 16px}
+
+  header{text-align:center; padding:6px 0 2px}
+  h1{
+    margin:0; font-size:clamp(22px,6.4vw,30px); font-weight:900; letter-spacing:-.03em;
+    background:linear-gradient(100deg,#E8353F 0%,#F97316 28%,#EAB308 52%,#1FB25A 76%,#2F6BF6 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 2px 0 rgba(255,255,255,.9));
+  }
+  .sub{margin:6px 0 0; font-size:clamp(12px,3.4vw,14px); font-weight:700; color:var(--ink-soft)}
+
+  .stage{margin-top:10px}
+
+  /* ---------- wheel ---------- */
+  .wheel-wrap{
+    position:relative; width:min(90vw,440px); aspect-ratio:1/1; margin:22px auto 0;
+  }
+  .wheel-shadow{
+    position:absolute; inset:-5px; border-radius:50%;
+    box-shadow:0 18px 36px rgba(90,60,20,.20), 0 4px 10px rgba(90,60,20,.10), 0 0 0 8px #fff, 0 0 0 9px rgba(214,196,166,.55);
+  }
+  #wheel{position:relative; display:block; width:100%; height:100%; border-radius:50%}
+  .pointer{
+    position:absolute; top:-4.5%; left:50%; width:12.5%; height:15%; z-index:3;
+    transform:translateX(-50%) rotate(0deg); transform-origin:50% 12%;
+    transition:transform .09s cubic-bezier(.2,.9,.3,1.4); will-change:transform;
+  }
+  .pointer svg{width:100%; height:100%; display:block; filter:drop-shadow(0 4px 6px rgba(120,80,0,.35))}
+
+  /* ---------- result ---------- */
+  .result-card{
+    margin:14px auto 0; width:100%; border-radius:26px; padding:14px 16px;
+    background:#fff; border:3px solid var(--res,#FFE1B8);
+    box-shadow:0 10px 26px rgba(120,80,20,.12);
+    text-align:center; transition:border-color .25s ease, background .25s ease, transform .18s ease;
+  }
+  .result-card.pop{animation:pop .42s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes pop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
+  .result-placeholder{font-size:clamp(15px,4.2vw,18px); font-weight:800; color:#9CA3AF; padding:10px 0}
+  .result-main{display:flex; align-items:center; gap:12px; justify-content:center}
+  .result-emoji{
+    font-size:clamp(34px,10vw,46px); line-height:1; flex:0 0 auto;
+    filter:drop-shadow(0 3px 3px rgba(0,0,0,.10));
+  }
+  .result-text{text-align:left; min-width:0}
+  .result-combo{
+    font-size:clamp(24px,7.6vw,34px); font-weight:900; letter-spacing:-.035em; line-height:1.1;
+    color:var(--res-dark,#1F2937);
+  }
+  .result-sentence{margin-top:3px; font-size:clamp(12px,3.6vw,14px); font-weight:800; color:var(--ink-soft)}
+  .say-again{
+    margin-left:auto; flex:0 0 auto; border:0; border-radius:999px; width:44px; height:44px;
+    background:#F3F4F6; font-size:19px; cursor:pointer; touch-action:manipulation;
+  }
+  .say-again:active{transform:scale(.94)}
+
+  /* ---------- spin button ---------- */
+  .spin-btn{
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    width:100%; margin:16px auto 0; padding:20px 16px; border:0; border-radius:26px;
+    font-family:inherit; font-size:clamp(21px,6vw,27px); font-weight:900; letter-spacing:-.02em; color:#fff;
+    background:linear-gradient(135deg,#FF7A59 0%,#F97316 45%,#FBBF24 100%);
+    box-shadow:0 9px 0 #D9530B, 0 18px 30px rgba(249,115,22,.32);
+    cursor:pointer; touch-action:manipulation; user-select:none;
+    transition:transform .08s ease, box-shadow .08s ease, filter .2s ease;
+  }
+  .spin-btn:active:not(:disabled){transform:translateY(6px); box-shadow:0 3px 0 #D9530B, 0 8px 16px rgba(249,115,22,.28)}
+  .spin-btn:disabled{cursor:default; filter:saturate(.55) brightness(1.04); box-shadow:0 9px 0 #E8A87C, 0 12px 20px rgba(249,115,22,.18)}
+  .spin-btn .ico{font-size:1.05em; display:inline-block}
+  .spin-btn:not(:disabled) .ico{animation:wiggle 2.6s ease-in-out infinite}
+  @keyframes wiggle{0%,88%,100%{transform:rotate(0)}92%{transform:rotate(-14deg)}96%{transform:rotate(12deg)}}
+
+  /* ---------- controls ---------- */
+  .controls{margin-top:16px; display:grid; gap:10px}
+  .panel{
+    background:rgba(255,255,255,.82); border:2px solid #fff; border-radius:20px; padding:12px 14px;
+    box-shadow:0 6px 18px rgba(120,80,20,.07); backdrop-filter:blur(6px);
+  }
+  .row{display:flex; align-items:center; gap:10px; justify-content:space-between}
+  .label{font-size:13px; font-weight:900; color:#4B5563; white-space:nowrap}
+  .segmented{display:flex; gap:4px; background:#F1F0EC; padding:4px; border-radius:14px}
+  .segmented button{
+    border:0; background:transparent; font-family:inherit; font-size:13px; font-weight:800; color:#6B7280;
+    padding:8px 11px; border-radius:11px; cursor:pointer; touch-action:manipulation; transition:all .15s ease;
+  }
+  .segmented button.active{background:#fff; color:#111827; box-shadow:0 2px 6px rgba(0,0,0,.10)}
+
+  .auto-status{margin-top:10px; display:grid; gap:7px}
+  .countdown-bar{height:8px; border-radius:999px; background:#EFEFEA; overflow:hidden}
+  .countdown-bar span{display:block; height:100%; width:0%; border-radius:999px;
+    background:linear-gradient(90deg,#34D399,#FBBF24); transition:width .1s linear}
+  .auto-status-row{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  #autoText{font-size:12.5px; font-weight:800; color:#6B7280}
+  .mini-btn{
+    border:0; font-family:inherit; font-weight:900; font-size:12.5px; color:#B45309;
+    background:#FFF3D6; padding:7px 12px; border-radius:10px; cursor:pointer; touch-action:manipulation;
+  }
+  .mini-btn:active{transform:scale(.96)}
+
+  .toggles{display:flex; gap:8px}
+  .toggle{
+    flex:1; border:2px solid #F1F0EC; background:#fff; border-radius:16px; padding:11px 8px;
+    font-family:inherit; font-size:13.5px; font-weight:900; color:#9CA3AF; cursor:pointer;
+    touch-action:manipulation; transition:all .15s ease;
+  }
+  .toggle[aria-pressed="true"]{color:#111827; border-color:#FFE1B8; background:#FFFBF0; box-shadow:0 4px 10px rgba(249,168,0,.10)}
+  .toggle:active{transform:scale(.97)}
+
+  /* ---------- history ---------- */
+  .history{margin-top:16px}
+  .history-head{display:flex; align-items:center; justify-content:space-between; padding:0 4px 6px}
+  .history-head span{font-size:13px; font-weight:900; color:#4B5563}
+  .link-btn{border:0; background:transparent; font-family:inherit; font-size:12.5px; font-weight:800;
+    color:#9CA3AF; cursor:pointer; padding:4px 6px}
+  .history-list{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:7px; min-height:34px}
+  .history-list li.chip{
+    display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:999px;
+    background:#fff; border:2px solid #F1F0EC; font-size:13px; font-weight:800; color:#374151;
+    box-shadow:0 3px 8px rgba(120,80,20,.06); animation:chipIn .28s ease both;
+  }
+  .history-list li.chip.newest{border-color:#FFD9A8}
+  @keyframes chipIn{from{opacity:0; transform:translateY(6px) scale(.96)}to{opacity:1; transform:none}}
+  .dot{width:11px; height:11px; border-radius:50%; flex:0 0 auto; box-shadow:inset 0 -1px 2px rgba(0,0,0,.18)}
+  .history-list li.empty{font-size:12.5px; font-weight:700; color:#B0B4BB; padding:8px 4px}
+
+  footer{margin:22px 0 4px; text-align:center; font-size:11.5px; font-weight:700; color:#B6BAC1; line-height:1.6}
+
+  #confetti{position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:50}
+
+  @media (min-height:900px) and (min-width:700px){
+    .app{max-width:600px}
+    .wheel-wrap{width:min(74vw,460px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .spin-btn .ico{animation:none}
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>🎡 트위스터 돌림판</h1>
+    <p class="sub">돌려서 나오는 대로! 손과 발을 옮겨요</p>
+  </header>
+
+  <section class="stage">
+    <div class="wheel-wrap">
+      <div class="wheel-shadow"></div>
+      <svg id="wheel" viewBox="0 0 100 100" role="img" aria-label="트위스터 돌림판">
+        <defs>
+          <radialGradient id="hubGrad" cx="38%" cy="30%" r="80%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="70%" stop-color="#FFFDF6"/>
+            <stop offset="100%" stop-color="#F6EFE1"/>
+          </radialGradient>
+        </defs>
+        <g id="wheelRot"></g>
+      </svg>
+      <div class="pointer" id="pointer" aria-hidden="true">
+        <svg viewBox="0 0 40 48">
+          <circle cx="20" cy="8" r="7.5" fill="#FFD166" stroke="#E08A00" stroke-width="2"/>
+          <path d="M20 46 L6.5 12 Q20 6 33.5 12 Z" fill="#FFD166" stroke="#E08A00" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M20 40 L12 15.5 Q20 12 28 15.5 Z" fill="#FFE9AE" opacity=".85"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="result-card" id="resultCard" aria-live="polite" aria-atomic="true">
+      <div class="result-placeholder" id="resultPlaceholder">돌리기를 눌러 시작!</div>
+      <div class="result-main" id="resultMain" hidden>
+        <div class="result-emoji" id="resultEmoji">✋</div>
+        <div class="result-text">
+          <div class="result-combo" id="resultCombo">오른발 · 파랑</div>
+          <div class="result-sentence" id="resultSentence">오른발을 파랑 위에!</div>
+        </div>
+        <button class="say-again" id="sayAgain" title="다시 듣기" aria-label="결과 다시 듣기">🔈</button>
+      </div>
+    </div>
+  </section>
+
+  <button class="spin-btn" id="spinBtn"><span class="ico">🎡</span><span id="spinLabel">돌리기!</span></button>
+
+  <section class="controls">
+    <div class="panel">
+      <div class="row">
+        <span class="label">자동 돌리기</span>
+        <div class="segmented" id="intervalSeg" role="group" aria-label="자동 돌리기 간격">
+          <button type="button" data-sec="0" class="active">끔</button>
+          <button type="button" data-sec="5">5초</button>
+          <button type="button" data-sec="8">8초</button>
+          <button type="button" data-sec="12">12초</button>
+        </div>
+      </div>
+      <div class="auto-status" id="autoStatus" hidden>
+        <div class="countdown-bar"><span id="countdownFill"></span></div>
+        <div class="auto-status-row">
+          <span id="autoText">다음 판까지 8초</span>
+          <button class="mini-btn" id="pauseBtn" type="button">일시정지</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toggles">
+      <button class="toggle" id="soundToggle" type="button" aria-pressed="true">🔊 효과음</button>
+      <button class="toggle" id="ttsToggle" type="button" aria-pressed="true">🗣️ 음성 안내</button>
+    </div>
+  </section>
+
+  <section class="history">
+    <div class="history-head">
+      <span>최근 기록</span>
+      <button class="link-btn" id="clearHistory" type="button">지우기</button>
+    </div>
+    <ol class="history-list" id="historyList">
+      <li class="empty">아직 기록이 없어요</li>
+    </ol>
+  </section>
+
+  <footer>가족과 함께 즐겁게! 매트 위에서 안전하게 🧡</footer>
+</main>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<noscript><p style="text-align:center;padding:20px;font-weight:800">이 페이지는 자바스크립트가 필요해요.</p></noscript>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- data ---------------- */
+  var COLORS = [
+    { name:"빨강", hex:"#E8353F", dark:"#8E1220", ink:"#FFFFFF" },
+    { name:"파랑", hex:"#2F6BF6", dark:"#12337A", ink:"#FFFFFF" },
+    { name:"노랑", hex:"#FFC02E", dark:"#7A4B00", ink:"#4A2E00" },
+    { name:"초록", hex:"#1FB25A", dark:"#0B5A2C", ink:"#FFFFFF" }
+  ];
+  /* 사분면: 오른손(우상) · 오른발(우하) · 왼발(좌하) · 왼손(좌상) */
+  var BODY = [
+    { name:"오른손", emoji:"✋", short:"오른손" },
+    { name:"오른발", emoji:"🦶", short:"오른발" },
+    { name:"왼발",   emoji:"🦶", short:"왼발" },
+    { name:"왼손",   emoji:"🤚", short:"왼손" }
+  ];
+
+  var SEG = 16, STEP = 360 / SEG; /* 22.5 */
+  var CX = 50, CY = 50, R_OUT = 47.6, R_HUB = 18.6;
+
+  var CELLS = [];
+  for (var i = 0; i < SEG; i++) {
+    CELLS.push({
+      index: i,
+      body: BODY[Math.floor(i / 4)],
+      color: COLORS[i % 4],
+      center: i * STEP            /* 시계방향, 12시 = 0도 */
+    });
+  }
+
+  /* ---------------- helpers ---------------- */
+  function polar(r, deg){
+    var a = (deg - 90) * Math.PI / 180;
+    return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
+  }
+  function segPath(a0, a1, rOut, rIn){
+    var p0 = polar(rOut, a0), p1 = polar(rOut, a1);
+    var p2 = polar(rIn, a1), p3 = polar(rIn, a0);
+    var large = (a1 - a0) > 180 ? 1 : 0;
+    return "M" + p0[0].toFixed(3) + " " + p0[1].toFixed(3) +
+           " A" + rOut + " " + rOut + " 0 " + large + " 1 " + p1[0].toFixed(3) + " " + p1[1].toFixed(3) +
+           " L" + p2[0].toFixed(3) + " " + p2[1].toFixed(3) +
+           " A" + rIn + " " + rIn + " 0 " + large + " 0 " + p3[0].toFixed(3) + " " + p3[1].toFixed(3) + " Z";
+  }
+  function el(tag, attrs){
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+
+  /* ---------------- build wheel ---------------- */
+  var wheelRot = document.getElementById("wheelRot");
+
+  (function buildWheel(){
+    var gap = 0.32;
+
+    /* outer rim */
+    wheelRot.appendChild(el("circle", { cx:CX, cy:CY, r:R_OUT + 0.9, fill:"#FFFFFF" }));
+
+    /* segments */
+    CELLS.forEach(function(c){
+      var a0 = c.center - STEP / 2 + gap;
+      var a1 = c.center + STEP / 2 - gap;
+      wheelRot.appendChild(el("path", {
+        d: segPath(a0, a1, R_OUT, R_HUB),
+        fill: c.color.hex,
+        stroke: "#FFFFFF",
+        "stroke-width": 0.5,
+        "stroke-linejoin": "round"
+      }));
+
+      /* subtle gloss streak */
+      var g = el("g", { transform:"rotate(" + c.center + " " + CX + " " + CY + ")" });
+      g.appendChild(el("rect", {
+        x: CX - 0.35, y: CY - R_OUT + 1.4, width: 0.7, height: R_OUT - R_HUB - 3,
+        fill: "#FFFFFF", opacity: 0.12, rx: 0.35
+      }));
+      wheelRot.appendChild(g);
+
+      /* labels — 12시 방향에 놓고 칸 각도만큼 회전 */
+      var textG = el("g", { transform:"rotate(" + c.center + " " + CX + " " + CY + ")" });
+      var em = el("text", {
+        x: CX, y: 10.6,
+        "text-anchor": "middle", "font-size": 5.0,
+        "font-family": "-apple-system, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"
+      });
+      em.textContent = c.body.emoji;
+      textG.appendChild(em);
+
+      var b = el("text", {
+        x: CX, y: 17.0,
+        "text-anchor": "middle",
+        "font-size": 3.8,
+        "font-weight": 900,
+        "letter-spacing": "-0.18",
+        fill: c.color.ink,
+        "font-family": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
+      });
+      b.textContent = c.body.name;
+      textG.appendChild(b);
+
+      var t = el("text", {
+        x: CX, y: 24.0,
+        "text-anchor": "middle",
+        "font-size": 4.4,
+        "font-weight": 900,
+        "letter-spacing": "-0.18",
+        fill: c.color.ink,
+        opacity: 0.95,
+        "font-family": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
+      });
+      t.textContent = c.color.name;
+      textG.appendChild(t);
+
+      wheelRot.appendChild(textG);
+    });
+
+    /* hub */
+    wheelRot.appendChild(el("circle", { cx:CX, cy:CY, r:R_HUB + 0.9, fill:"#FFFFFF" }));
+    wheelRot.appendChild(el("circle", {
+      cx:CX, cy:CY, r:R_HUB, fill:"url(#hubGrad)", stroke:"#EFE7D6", "stroke-width":0.4
+    }));
+
+    var hubTitle = el("text", {
+      x: CX, y: 48.4, "text-anchor":"middle", "font-size": 4.2,
+      "font-weight": 900, fill:"#C4B49A", "letter-spacing": 0.5,
+      "font-family":"-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
+    });
+    hubTitle.textContent = "TWISTER";
+    wheelRot.appendChild(hubTitle);
+
+    COLORS.forEach(function(col, k){
+      wheelRot.appendChild(el("circle", {
+        cx: 43.4 + k * 4.4, cy: 53.4, r: 1.0, fill: col.hex, opacity: .9
+      }));
+    });
+  })();
+
+  /* ---------------- refs ---------------- */
+  var pointer = document.getElementById("pointer");
+  var spinBtn = document.getElementById("spinBtn");
+  var spinLabel = document.getElementById("spinLabel");
+  var resultCard = document.getElementById("resultCard");
+  var resultPlaceholder = document.getElementById("resultPlaceholder");
+  var resultMain = document.getElementById("resultMain");
+  var resultEmoji = document.getElementById("resultEmoji");
+  var resultCombo = document.getElementById("resultCombo");
+  var resultSentence = document.getElementById("resultSentence");
+  var sayAgain = document.getElementById("sayAgain");
+  var intervalSeg = document.getElementById("intervalSeg");
+  var autoStatus = document.getElementById("autoStatus");
+  var autoText = document.getElementById("autoText");
+  var countdownFill = document.getElementById("countdownFill");
+  var pauseBtn = document.getElementById("pauseBtn");
+  var soundToggle = document.getElementById("soundToggle");
+  var ttsToggle = document.getElementById("ttsToggle");
+  var historyList = document.getElementById("historyList");
+  var clearHistoryBtn = document.getElementById("clearHistory");
+
+  /* ---------------- state ---------------- */
+  var rotation = (Math.random() * 360);
+  var spinning = false;
+  var sfxOn = stored("twister.sfx", true);
+  var ttsOn = stored("twister.tts", true);
+  var autoSec = Number(stored("twister.auto", 0)) || 0;
+  var paused = false;
+  var cdRAF = null, cdStart = 0, cdDur = 0;
+  var history = [];
+  var lastResult = null;
+
+  function stored(key, dflt){
+    try {
+      var v = localStorage.getItem(key);
+      if (v === null) return dflt;
+      if (v === "true") return true;
+      if (v === "false") return false;
+      return v;
+    } catch(e){ return dflt; }
+  }
+  function store(key, v){
+    try { localStorage.setItem(key, String(v)); } catch(e){}
+  }
+
+  wheelRot.setAttribute("transform", "rotate(" + rotation.toFixed(2) + " " + CX + " " + CY + ")");
+
+  /* ---------------- audio ---------------- */
+  var actx = null;
+  function audio(){
+    if (!actx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { actx = new AC(); } catch(e){ return null; }
+    }
+    if (actx.state === "suspended") { try { actx.resume(); } catch(e){} }
+    return actx;
+  }
+  function tickSound(){
+    if (!sfxOn) return;
+    var c = audio(); if (!c) return;
+    var t = c.currentTime;
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = "square";
+    o.frequency.setValueAtTime(1250, t);
+    o.frequency.exponentialRampToValueAtTime(720, t + 0.035);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+    o.connect(g); g.connect(c.destination);
+    o.start(t); o.stop(t + 0.06);
+  }
+  function fanfare(){
+    if (!sfxOn) return;
+    var c = audio(); if (!c) return;
+    var notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach(function(f, idx){
+      var t = c.currentTime + idx * 0.085;
+      var o = c.createOscillator(), g = c.createGain();
+      o.type = idx === 3 ? "triangle" : "sine";
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + 0.36);
+    });
+  }
+
+  /* ---------------- speech ---------------- */
+  var voices = [];
+  var synth = window.speechSynthesis || null;
+  function loadVoices(){
+    if (!synth) return;
+    try { voices = synth.getVoices() || []; } catch(e){ voices = []; }
+  }
+  if (synth) {
+    loadVoices();
+    if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", loadVoices);
+    else synth.onvoiceschanged = loadVoices;
+  }
+  function pickKoreanVoice(){
+    if (!voices.length) loadVoices();
+    var ko = voices.filter(function(v){ return /^ko([-_]|$)/i.test(v.lang) || /Korean/i.test(v.name); });
+    if (!ko.length) return null;
+    var preferred = ko.filter(function(v){ return /Yuna|Sora|Heami|Google|Premium|Enhanced/i.test(v.name); })[0];
+    return preferred || ko[0];
+  }
+  function speak(text){
+    if (!ttsOn || !synth) return;
+    try {
+      if (synth.speaking || synth.pending) synth.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR";
+      u.rate = 0.98;
+      u.pitch = 1.08;
+      u.volume = 1;
+      var v = pickKoreanVoice();
+      if (v) u.voice = v;
+      /* cancel 직후 바로 speak 하면 일부 브라우저가 무시하므로 살짝 띄운다 */
+      setTimeout(function(){ try { synth.speak(u); } catch(e){} }, 60);
+    } catch(e){}
+  }
+
+  /* iOS는 사용자 제스처 안에서 첫 발화를 해야 이후 발화가 된다 → 조용한 발화로 잠금 해제 */
+  var speechUnlocked = false;
+  function unlockSpeech(){
+    if (speechUnlocked || !synth) return;
+    speechUnlocked = true;
+    try {
+      var u = new SpeechSynthesisUtterance(" ");
+      u.lang = "ko-KR";
+      u.volume = 0;
+      u.rate = 2;
+      synth.speak(u);
+    } catch(e){}
+  }
+
+  /* ---------------- confetti ---------------- */
+  var canvas = document.getElementById("confetti");
+  var ctx2d = canvas.getContext("2d");
+  var parts = [], confettiRAF = null;
+  function sizeCanvas(){
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + "px";
+    canvas.style.height = window.innerHeight + "px";
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sizeCanvas();
+  window.addEventListener("resize", sizeCanvas);
+
+  function burst(hex){
+    var W = window.innerWidth, H = window.innerHeight;
+    var palette = [hex, "#FFFFFF", "#FFD166", "#FF7B54", "#7BD389"];
+    for (var i = 0; i < 92; i++) {
+      parts.push({
+        x: W / 2 + (Math.random() - 0.5) * W * 0.55,
+        y: H * 0.34 + (Math.random() - 0.5) * 60,
+        vx: (Math.random() - 0.5) * 7.5,
+        vy: -Math.random() * 9 - 3.5,
+        w: 5 + Math.random() * 6,
+        h: 7 + Math.random() * 7,
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 0.3,
+        color: palette[(Math.random() * palette.length) | 0],
+        life: 1
+      });
+    }
+    if (!confettiRAF) confettiRAF = requestAnimationFrame(drawConfetti);
+  }
+  function drawConfetti(){
+    var W = window.innerWidth, H = window.innerHeight;
+    ctx2d.clearRect(0, 0, W, H);
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i];
+      p.vy += 0.30;
+      p.vx *= 0.995;
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      if (p.y > H * 0.62) p.life -= 0.012;
+      if (p.y > H + 40 || p.life <= 0) { parts.splice(i, 1); continue; }
+      ctx2d.save();
+      ctx2d.globalAlpha = Math.max(0, p.life);
+      ctx2d.translate(p.x, p.y);
+      ctx2d.rotate(p.rot);
+      ctx2d.fillStyle = p.color;
+      ctx2d.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx2d.restore();
+    }
+    if (parts.length) confettiRAF = requestAnimationFrame(drawConfetti);
+    else { confettiRAF = null; ctx2d.clearRect(0, 0, W, H); }
+  }
+
+  /* ---------------- pointer bump ---------------- */
+  var nudgeTimer = null;
+  function nudge(){
+    if (nudgeTimer) return;
+    pointer.style.transform = "translateX(-50%) rotate(-7deg)";
+    nudgeTimer = setTimeout(function(){
+      pointer.style.transform = "translateX(-50%) rotate(0deg)";
+      nudgeTimer = null;
+    }, 70);
+  }
+
+  /* ---------------- which cell is under the pointer ---------------- */
+  function cellAt(rot){
+    var local = ((-rot) % 360 + 360) % 360;
+    return Math.floor((local + STEP / 2) / STEP) % SEG;
+  }
+
+  /* ---------------- spin ---------------- */
+  function spin(){
+    if (spinning) return;
+    spinning = true;
+    paused = false;
+    updatePauseBtn();
+    cancelCountdown();
+
+    spinBtn.disabled = true;
+    spinBtn.classList.add("spinning");
+    spinLabel.textContent = "돌아가는 중…";
+    resultCard.classList.remove("pop");
+
+    var idx = Math.floor(Math.random() * SEG);
+    var jitter = (Math.random() * 13) - 6.5;
+    var targetMod = ((-(idx * STEP)) + jitter) % 360;
+    if (targetMod < 0) targetMod += 360;
+
+    var start = rotation;
+    var startMod = ((start % 360) + 360) % 360;
+    var aligned = ((targetMod - startMod) % 360 + 360) % 360;
+    var turns = 5 + ((Math.random() < 0.5) ? 0 : 1);
+    var delta = turns * 360 + aligned;
+
+    var duration = 4200 + Math.random() * 700;
+    var t0 = performance.now();
+    var prevCell = cellAt(start);
+
+    function frame(now){
+      var t = Math.min(1, (now - t0) / duration);
+      var e = 1 - Math.pow(1 - t, 4.3);
+      rotation = start + delta * e;
+      wheelRot.setAttribute("transform", "rotate(" + rotation.toFixed(3) + " " + CX + " " + CY + ")");
+
+      var cur = cellAt(rotation);
+      if (cur !== prevCell) { prevCell = cur; tickSound(); nudge(); }
+
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        rotation = start + delta;
+        wheelRot.setAttribute("transform", "rotate(" + rotation.toFixed(3) + " " + CX + " " + CY + ")");
+        finish(idx);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function finish(idx){
+    spinning = false;
+    spinBtn.disabled = false;
+    spinBtn.classList.remove("spinning");
+    spinLabel.textContent = "돌리기!";
+    showResult(CELLS[idx], true);
+    if (autoSec > 0) startCountdown(autoSec);
+  }
+
+  /* ---------------- result ---------------- */
+  function showResult(cell, withSound){
+    lastResult = cell;
+    resultPlaceholder.hidden = true;
+    resultMain.hidden = false;
+    resultEmoji.textContent = cell.body.emoji;
+    resultCombo.textContent = cell.body.name + " · " + cell.color.name;
+    resultSentence.textContent = cell.body.name + "을 " + cell.color.name + " 위에!";
+    resultCard.style.setProperty("--res", cell.color.hex);
+    resultCard.style.setProperty("--res-dark", cell.color.dark);
+    resultCard.style.background = hexAlpha(cell.color.hex, 0.07);
+    resultCard.classList.remove("pop");
+    void resultCard.offsetWidth;
+    resultCard.classList.add("pop");
+
+    addHistory(cell);
+    if (withSound) {
+      speak(cell.body.name + ", " + cell.color.name + "!");
+      fanfare();
+      burst(cell.color.hex);
+    }
+  }
+  function hexAlpha(hex, a){
+    var r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+    return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+  }
+
+  /* ---------------- history ---------------- */
+  function addHistory(cell){
+    history.unshift({ body: cell.body, color: cell.color });
+    if (history.length > 5) history.pop();
+    renderHistory();
+  }
+  function renderHistory(){
+    historyList.innerHTML = "";
+    if (!history.length) {
+      var li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "아직 기록이 없어요";
+      historyList.appendChild(li);
+      return;
+    }
+    history.forEach(function(h, i){
+      var item = document.createElement("li");
+      item.className = "chip" + (i === 0 ? " newest" : "");
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = h.color.hex;
+      item.appendChild(dot);
+      item.appendChild(document.createTextNode(h.body.name + " · " + h.color.name));
+      historyList.appendChild(item);
+    });
+  }
+
+  /* ---------------- auto mode ---------------- */
+  function setAuto(sec){
+    autoSec = sec;
+    store("twister.auto", sec);
+    Array.prototype.forEach.call(intervalSeg.children, function(b){
+      b.classList.toggle("active", Number(b.dataset.sec) === sec);
+    });
+    paused = false;
+    cancelCountdown();
+    if (sec > 0) {
+      autoStatus.hidden = false;
+      updatePauseBtn();
+      if (!spinning) startCountdown(sec);
+    } else {
+      autoStatus.hidden = true;
+      countdownFill.style.width = "0%";
+    }
+  }
+  function startCountdown(sec){
+    cancelCountdown();
+    if (paused) return;
+    autoStatus.hidden = false;
+    cdDur = sec * 1000;
+    cdStart = performance.now();
+    function loop(){
+      var elapsed = performance.now() - cdStart;
+      var remain = Math.max(0, cdDur - elapsed);
+      countdownFill.style.width = ((1 - remain / cdDur) * 100).toFixed(1) + "%";
+      autoText.textContent = "다음 판까지 " + Math.ceil(remain / 1000) + "초";
+      if (remain <= 0) { cdRAF = null; spin(); return; }
+      cdRAF = requestAnimationFrame(loop);
+    }
+    autoText.textContent = "다음 판까지 " + sec + "초";
+    cdRAF = requestAnimationFrame(loop);
+  }
+  function cancelCountdown(){
+    if (cdRAF) { cancelAnimationFrame(cdRAF); cdRAF = null; }
+  }
+  function updatePauseBtn(){
+    if (autoSec <= 0) return;
+    if (paused) {
+      pauseBtn.textContent = "계속하기";
+      autoText.textContent = "일시정지됨";
+      countdownFill.style.width = "0%";
+    } else {
+      pauseBtn.textContent = "일시정지";
+    }
+  }
+  function togglePause(){
+    if (autoSec <= 0) return;
+    paused = !paused;
+    updatePauseBtn();
+    if (paused) cancelCountdown();
+    else if (!spinning) startCountdown(autoSec);
+  }
+
+  /* ---------------- events ---------------- */
+  spinBtn.addEventListener("click", spin);
+
+  sayAgain.addEventListener("click", function(){
+    if (lastResult) {
+      speak(lastResult.body.name + ", " + lastResult.color.name + "!");
+      fanfare();
+    }
+  });
+
+  intervalSeg.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-sec]");
+    if (!b) return;
+    setAuto(Number(b.dataset.sec));
+  });
+
+  pauseBtn.addEventListener("click", togglePause);
+
+  soundToggle.addEventListener("click", function(){
+    sfxOn = !sfxOn;
+    store("twister.sfx", sfxOn);
+    soundToggle.setAttribute("aria-pressed", String(sfxOn));
+    soundToggle.textContent = sfxOn ? "🔊 효과음" : "🔇 효과음";
+    if (sfxOn) tickSound();
+  });
+  ttsToggle.addEventListener("click", function(){
+    ttsOn = !ttsOn;
+    store("twister.tts", ttsOn);
+    ttsToggle.setAttribute("aria-pressed", String(ttsOn));
+    ttsToggle.textContent = ttsOn ? "🗣️ 음성 안내" : "🤐 음성 안내";
+    if (!ttsOn && synth) { try { synth.cancel(); } catch(e){} }
+    if (ttsOn) speak("음성 안내를 켰어요");
+  });
+
+  clearHistoryBtn.addEventListener("click", function(){
+    history = [];
+    renderHistory();
+  });
+
+  document.addEventListener("keydown", function(e){
+    if (e.code === "Space" || e.key === " ") {
+      var tag = (e.target && e.target.tagName) || "";
+      if (tag === "BUTTON" || tag === "INPUT") return;
+      e.preventDefault();
+      spin();
+    }
+  });
+
+  /* ---------------- init UI ---------------- */
+  soundToggle.setAttribute("aria-pressed", String(sfxOn));
+  soundToggle.textContent = sfxOn ? "🔊 효과음" : "🔇 효과음";
+  ttsToggle.setAttribute("aria-pressed", String(ttsOn));
+  ttsToggle.textContent = ttsOn ? "🗣️ 음성 안내" : "🤐 음성 안내";
+  intervalSeg.querySelectorAll("button").forEach(function(b){
+    b.classList.toggle("active", Number(b.dataset.sec) === autoSec);
+  });
+  setAuto(autoSec);
+  renderHistory();
+
+  /* 첫 터치에서 오디오/음성 준비 (iOS 정책) */
+  function warmUp(){
+    audio();
+    unlockSpeech();
+    if (synth) { try { synth.getVoices(); } catch(e){} }
+    document.removeEventListener("pointerdown", warmUp);
+  }
+  document.addEventListener("pointerdown", warmUp);
+})();
+</script>
+</body>
+</html>
