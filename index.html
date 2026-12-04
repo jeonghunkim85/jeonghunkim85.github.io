@@ -512,7 +512,7 @@
   function speak(text){
     if (!ttsOn || !synth) return;
     try {
-      synth.cancel();
+      if (synth.speaking || synth.pending) synth.cancel();
       var u = new SpeechSynthesisUtterance(text);
       u.lang = "ko-KR";
       u.rate = 0.98;
@@ -520,6 +520,21 @@
       u.volume = 1;
       var v = pickKoreanVoice();
       if (v) u.voice = v;
+      /* cancel 직후 바로 speak 하면 일부 브라우저가 무시하므로 살짝 띄운다 */
+      setTimeout(function(){ try { synth.speak(u); } catch(e){} }, 60);
+    } catch(e){}
+  }
+
+  /* iOS는 사용자 제스처 안에서 첫 발화를 해야 이후 발화가 된다 → 조용한 발화로 잠금 해제 */
+  var speechUnlocked = false;
+  function unlockSpeech(){
+    if (speechUnlocked || !synth) return;
+    speechUnlocked = true;
+    try {
+      var u = new SpeechSynthesisUtterance(" ");
+      u.lang = "ko-KR";
+      u.volume = 0;
+      u.rate = 2;
       synth.speak(u);
     } catch(e){}
   }
@@ -826,6 +841,7 @@
   /* 첫 터치에서 오디오/음성 준비 (iOS 정책) */
   function warmUp(){
     audio();
+    unlockSpeech();
     if (synth) { try { synth.getVoices(); } catch(e){} }
     document.removeEventListener("pointerdown", warmUp);
   }
