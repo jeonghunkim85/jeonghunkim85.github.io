@@ -5,6 +5,7 @@
 
 - 배포: <https://jeonghunkim85.github.io/poke-routine/>
 - 빌드 없음: 순수 HTML + CSS + Vanilla JS(ES Modules). `master`에 푸시하면 GitHub Pages가 바로 서빙합니다.
+- **정적 파일을 고칠 때**: `index.html`의 `css/app.css?v=…`, `js/main.js?v=…` 값과 `sw.js`의 `VERSION`을 함께 올려 주세요. 그래야 브라우저·CDN 캐시(10분)에 묶이지 않고 바로 반영됩니다.
 
 ## 핵심 동작
 
