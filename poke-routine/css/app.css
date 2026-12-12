@@ -321,7 +321,7 @@ img{max-width:100%}
 }
 select.input{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#9CA3AF 50%),linear-gradient(135deg,#9CA3AF 50%,transparent 50%);background-position:calc(100% - 16px) 19px,calc(100% - 11px) 19px;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:30px}
 .input.num{max-width:110px}
-.dex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px}
+.dex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
 .dex-cell{
   position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;
   padding:8px 4px 7px;border-radius:14px;background:#FFFDF8;border:1px solid var(--line);
@@ -331,7 +331,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 @media (hover:hover){.dex-cell:hover{box-shadow:var(--shadow-lift);border-color:#EADFC8}}
 .dex-cell .no{font-size:.66rem;color:var(--faint);font-variant-numeric:tabular-nums;font-weight:700}
 .dex-cell .nm{font-size:.78rem;font-weight:700;letter-spacing:-.01em;text-align:center;line-height:1.2}
-.dex-cell img{width:64px;height:64px;object-fit:contain;image-rendering:pixelated}
+.dex-cell img{width:72px;height:72px;object-fit:contain;image-rendering:pixelated}
 .dex-cell .st{position:absolute;top:5px;right:6px;font-size:.66rem}
 .dex-cell.shiny{background:linear-gradient(160deg,#FBF6FF,#FFF3FA);border-color:#E4D4FF}
 .dex-cell .cnt{position:absolute;bottom:4px;right:6px;font-size:.6rem;font-weight:800;color:var(--amber-deep);background:#FFF3D6;border-radius:6px;padding:0 4px}

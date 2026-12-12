@@ -46,10 +46,15 @@ export function dayStats(state, key) {
   }
   const xpEarned = Math.min(budget, round1(earned));
   const ratio = total ? (done + late) / total : 0;
+  const goalAchieved = xpEarned >= budget - 0.001;
+  if (log) {
+    log.goal = goal;
+    log.goalAchieved = goalAchieved;
+  }
   return {
     log, budget, goal, per, total, done, late, pending, missed, xpEarned, ratio,
     percent: budget ? Math.min(100, Math.round((xpEarned / budget) * 100)) : 0,
-    goalAchieved: xpEarned >= budget - 0.001,
+    goalAchieved,
   };
 }
 
