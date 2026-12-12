@@ -56,7 +56,7 @@ export function dayStats(state, key) {
 /** 달력/통계용 요약 — 상태를 건드리지 않는다. */
 export function summarize(state, log) {
   if (!log || !Array.isArray(log.items) || !log.items.length) {
-    return { total: 0, done: 0, ratio: 0, achieved: false, hasData: false, xp: 0 };
+    return { total: 0, done: 0, ratio: 0, achieved: false, goalReached: false, hasData: false, xp: 0 };
   }
   const total = log.items.length;
   const budget = growthBudget(state);
@@ -69,7 +69,8 @@ export function summarize(state, log) {
   return {
     total, done,
     ratio: total ? done / total : 0,
-    achieved: earned >= budget - 0.001,
+    achieved: total > 0 && done >= total,
+    goalReached: earned >= budget - 0.001,
     hasData: true,
     xp: Math.min(budget, round1(earned)),
   };

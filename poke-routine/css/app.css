@@ -383,8 +383,8 @@ body[data-view="settings"] .view-settings{display:block}
 @media (min-width:768px){
   body[data-view="dex"] .view-dex,
   body[data-view="settings"] .view-settings{
-    position:fixed;top:78px;left:50%;transform:translateX(-50%);
-    width:min(1060px,calc(100vw - 40px));max-height:calc(100dvh - 100px);overflow:auto;
+    position:fixed;top:78px;left:0;right:0;margin:0 auto;
+    width:min(1060px,calc(100vw - 32px));max-height:calc(100dvh - 100px);overflow:auto;
     z-index:61;padding:20px 22px;box-shadow:var(--shadow-lg);
     animation:sheetIn .24s cubic-bezier(.2,1.1,.4,1) both;
   }

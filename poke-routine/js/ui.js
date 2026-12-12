@@ -334,7 +334,7 @@ export function renderDetail() {
   const s = game.summarize(st, log);
   if (subEl) subEl.textContent = `${s.done} / ${s.total} 완료`;
   const xp = Math.round(s.xp);
-  const summary = `<div class="summary-line"><span>${s.done} / ${s.total} 완료 · ${Math.round(s.ratio * 100)}%</span><span>${s.achieved ? '⭐ 목표 달성' : `+${xp} XP`}</span></div>`;
+  const summary = `<div class="summary-line"><span>${s.done} / ${s.total} 완료 · ${Math.round(s.ratio * 100)}%</span><span>${s.achieved ? '⭐ ' : ''}+${xp} XP</span></div>`;
 
   const rows = log.items.map((it) => {
     const icon = it.status === 'done' ? '✅' : it.status === 'late' ? '⏰' : it.status === 'missed' ? '❌' : '⬜';
