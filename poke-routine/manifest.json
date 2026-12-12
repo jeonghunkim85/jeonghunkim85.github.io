@@ -4,6 +4,7 @@
   "description": "데일리 루틴을 체크하면 포켓몬 알이 부화하고 진화해 도감에 등록되는 루틴 트래커.",
   "lang": "ko",
   "dir": "ltr",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -11,6 +12,7 @@
   "orientation": "any",
   "background_color": "#FFFDF7",
   "theme_color": "#F59E0B",
+  "prefer_related_applications": false,
   "categories": ["productivity", "lifestyle", "games"],
   "icons": [
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },

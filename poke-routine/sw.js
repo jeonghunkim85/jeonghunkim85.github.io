@@ -1,6 +1,12 @@
-/* 포켓루틴 서비스 워커 — 같은 출처 파일만 네트워크 우선으로 캐시 */
-const CACHE = 'pokeroutine-v1';
-const ASSETS = [
+/* 포켓루틴 서비스 워커
+   - 앱 셸(HTML/CSS/JS/아이콘/manifest): 네트워크 우선 + 캐시 폴백
+   - PokéAPI · PokeAPI sprites(외부): 네트워크 우선 + 런타임 캐시 폴백
+   - 자정에 앱을 열지 않아도 다음 실행 때 날짜가 넘어가므로, 셸은 오프라인에서도 뜬다. */
+const VERSION = 'v2';
+const SHELL_CACHE = `pokeroutine-shell-${VERSION}`;
+const RUNTIME_CACHE = `pokeroutine-runtime-${VERSION}`;
+
+const SHELL = [
   './',
   './index.html',
   './css/app.css',
@@ -17,17 +23,23 @@ const ASSETS = [
   './js/context.js',
   './manifest.json',
   './icon.svg',
+  './icon-maskable.svg',
+  './icon-180.png',
   './icon-192.png',
+  './icon-512.png',
 ];
+
+const API_HOSTS = ['pokeapi.co', 'raw.githubusercontent.com'];
+const RUNTIME_MAX = 400;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    await Promise.all(ASSETS.map(async (url) => {
+    const cache = await caches.open(SHELL_CACHE);
+    await Promise.all(SHELL.map(async (url) => {
       try {
-        const res = await fetch(url, { cache: 'reload' });
+        const res = await fetch(new Request(url, { cache: 'reload' }));
         if (res && res.ok) await cache.put(url, res);
-      } catch (e) { /* 일부 파일만 실패해도 설치를 계속한다 */ }
+      } catch (e) { /* 일부 파일만 실패해도 설치는 계속한다 */ }
     }));
     self.skipWaiting();
   })());
@@ -36,15 +48,23 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE).map((k) => caches.delete(k)));
     self.clients.claim();
   })());
 });
 
-async function networkFirst(request) {
-  const cache = await caches.open(CACHE);
+async function prune(cache, max) {
   try {
-    // no-cache 로 보내 항상 서버에 재검증을 요청한다(업데이트가 즉시 반영되도록)
+    const keys = await cache.keys();
+    if (keys.length <= max) return;
+    for (const key of keys.slice(0, keys.length - max)) await cache.delete(key);
+  } catch (e) { /* noop */ }
+}
+
+async function networkFirstShell(request) {
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    // no-cache: 항상 서버에 재검증을 요청해 업데이트가 바로 반영되게 한다
     const res = await fetch(request, { cache: 'no-cache' });
     if (res && res.status === 200 && res.type === 'basic') cache.put(request, res.clone());
     return res;
@@ -59,10 +79,32 @@ async function networkFirst(request) {
   }
 }
 
+async function networkFirstApi(request) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  try {
+    const res = await fetch(request);
+    if (res && (res.ok || res.type === 'opaque')) {
+      cache.put(request, res.clone()).then(() => prune(cache, RUNTIME_MAX)).catch(() => {});
+    }
+    return res;
+  } catch (e) {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    throw e;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  event.respondWith(networkFirst(req));
+  let url;
+  try { url = new URL(req.url); } catch (e) { return; }
+
+  if (url.origin === self.location.origin) {
+    event.respondWith(networkFirstShell(req));
+    return;
+  }
+  if (API_HOSTS.includes(url.hostname)) {
+    event.respondWith(networkFirstApi(req));
+  }
 });

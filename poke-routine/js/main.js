@@ -120,6 +120,8 @@ function start() {
   bindDex();
   bindSettings();
   render();
+  if (location.hash === '#dex') setView('dex');
+  if (location.hash === '#settings') setView('settings');
   ensureEgg(true);
 
   // 첫 사용자 제스처에서 오디오 잠금 해제(iOS)
