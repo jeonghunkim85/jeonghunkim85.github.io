@@ -44,7 +44,8 @@ self.addEventListener('activate', (event) => {
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(request);
+    // no-cache 로 보내 항상 서버에 재검증을 요청한다(업데이트가 즉시 반영되도록)
+    const res = await fetch(request, { cache: 'no-cache' });
     if (res && res.status === 200 && res.type === 'basic') cache.put(request, res.clone());
     return res;
   } catch (e) {
