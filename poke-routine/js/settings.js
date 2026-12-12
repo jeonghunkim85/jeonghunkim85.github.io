@@ -99,8 +99,15 @@ export function openRoutineEditor(routineId) {
     <div class="form-row">
       <label for="rtDeadline">마감 시각 (비우면 23:59)</label>
       <div class="preset-row">
-        <input class="input" id="rtDeadline" type="time" style="max-width:150px" value="${routine && routine.deadline ? routine.deadline : ''}">
+        <input class="input" id="rtDeadline" type="time" step="60" style="max-width:150px" value="${routine && routine.deadline ? routine.deadline : ''}">
         <button type="button" class="btn small" id="rtNoTime">시간 없음</button>
+      </div>
+      <div class="preset-row" id="rtPresets">
+        <button type="button" data-t="08:00">08:00</button>
+        <button type="button" data-t="12:00">12:00</button>
+        <button type="button" data-t="18:00">18:00</button>
+        <button type="button" data-t="21:00">21:00</button>
+        <button type="button" data-t="23:59">23:59</button>
       </div>
       <small class="hint">마감 30분 전부터 <b>임박</b> 표시가 뜨고, 마감을 넘겨 체크하면 지각(70% XP)이 됩니다.</small>
     </div>
@@ -152,6 +159,11 @@ export function openRoutineEditor(routineId) {
     });
   });
   wrap.querySelector('#rtNoTime').addEventListener('click', () => { wrap.querySelector('#rtDeadline').value = ''; });
+  wrap.querySelector('#rtPresets').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-t]');
+    if (!b) return;
+    wrap.querySelector('#rtDeadline').value = b.dataset.t;
+  });
 
   const actions = [{ label: '취소', kind: 'ghost' }];
   if (isEdit) {

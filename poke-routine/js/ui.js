@@ -4,7 +4,7 @@ import * as game from './game.js';
 import { spriteChain, pokemonInfo } from './api.js';
 import {
   $sel, $all, esc, formatDateLong, formatDateShort, keyToDate,
-  minutesLeft, humanLeft, generationOf,
+  minutesLeft, humanLeft, generationOf, nowMinutes,
 } from './util.js';
 import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bindSheetOnce } from './ui-kit.js';
 import { sfx } from './fx.js';
@@ -18,6 +18,8 @@ const uiState = {
 };
 
 const EMOJI_SET = ['💧', '🧘', '🚿', '📖', '🧹', '💊', '🏃', '🦷', '🛏️', '🍎', '🧴', '📝', '🎧', '🌱', '☀️', '🧺'];
+
+let lastTickMin = -1;
 
 const STAGE_LABEL = ['🥚 알', '🐣 부화', '✨ 2단계', '💫 3단계'];
 
@@ -241,6 +243,7 @@ export function renderToday() {
   }
   if (empty) empty.hidden = true;
   list.innerHTML = log.items.map(itemRow).join('');
+  lastTickMin = nowMinutes();
 }
 
 /* ── 월별 달력 ──────────────────────────────────── */
@@ -401,10 +404,24 @@ export function openAddItem() {
     </div>
     <div class="form-row">
       <label for="addDeadline">마감 시각 (비우면 23:59)</label>
-      <input class="input" id="addDeadline" type="time">
+      <input class="input" id="addDeadline" type="time" step="60">
+      <div class="preset-row" id="addPresets">
+        <button type="button" data-t="08:00">08:00</button>
+        <button type="button" data-t="12:00">12:00</button>
+        <button type="button" data-t="18:00">18:00</button>
+        <button type="button" data-t="21:00">21:00</button>
+        <button type="button" data-t="23:59">23:59</button>
+        <button type="button" data-t="clear">지우기</button>
+      </div>
     </div>
     <label class="checkbox-row"><input type="checkbox" id="addCarry"> 못 하면 내일로 넘기기</label>
   `;
+  const dlInput = wrap.querySelector('#addDeadline');
+  wrap.querySelector('#addPresets').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-t]');
+    if (!b) return;
+    dlInput.value = b.dataset.t === 'clear' ? '' : b.dataset.t;
+  });
   const emojiHost = wrap.querySelector('#addEmoji');
   for (const em of ['📌', ...EMOJI_SET]) {
     const b = document.createElement('button');
@@ -574,18 +591,14 @@ export function bindUI() {
   });
 }
 
-/* 주기적 갱신(카운트다운) */
+/* 주기적 갱신(카운트다운) — 분이 바뀔 때만 다시 그린다 */
 export function tick() {
   const st = state();
   if (!st) return;
+  const m = nowMinutes();
+  if (m === lastTickMin) return;
+  lastTickMin = m;
   renderToday();
-  const sub = $sel('#todaySub');
-  if (sub) {
-    const stats = game.dayStats(st, st.meta.activeDate);
-    sub.textContent = stats.total
-      ? `${stats.done + stats.late} / ${stats.total} 완료 · ${Math.round(stats.ratio * 100)}%`
-      : '오늘 할 일이 없어요';
-  }
 }
 
 export { uiState };
