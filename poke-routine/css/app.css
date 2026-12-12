@@ -118,7 +118,6 @@ img{max-width:100%}
   grid-template-columns:minmax(0,42fr) minmax(0,58fr);
   grid-template-areas:
     "stage today"
-    "cal   today"
     "cal   detail";
   max-width:1440px;margin:0 auto;
   padding:16px clamp(12px,2.2vw,28px) 32px;
