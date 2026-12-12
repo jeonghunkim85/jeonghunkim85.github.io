@@ -119,7 +119,7 @@ img{max-width:100%}
   grid-template-areas:
     "stage today"
     "cal   today"
-    "detail today";
+    "cal   detail";
   max-width:1440px;margin:0 auto;
   padding:16px clamp(12px,2.2vw,28px) 32px;
 }
@@ -274,10 +274,10 @@ img{max-width:100%}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
 .cal-head h2{font-size:.98rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .cal-stat{text-align:center;margin:0 0 10px}
-.cal-weekdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px;font-size:.7rem;font-weight:750;color:var(--faint);text-align:center}
+.cal-weekdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 auto 4px;max-width:360px;font-size:.7rem;font-weight:750;color:var(--faint);text-align:center}
 .cal-weekdays .sun{color:#E4797A}
 .cal-weekdays .sat{color:#6B93D6}
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:360px;margin:0 auto}
 .cal-cell{
   position:relative;aspect-ratio:1/1;min-height:38px;border-radius:10px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
@@ -296,7 +296,7 @@ img{max-width:100%}
 .cal-cell.is-selected{box-shadow:0 0 0 3px rgba(43,43,51,.55)}
 .cal-cell .star{font-size:.62rem;line-height:1}
 .cal-cell .daynum{font-variant-numeric:tabular-nums;line-height:1}
-.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:.68rem;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:.68rem;color:var(--muted);justify-content:center}
 .legend li{display:flex;align-items:center;gap:4px}
 .sw{width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.05)}
 .sw.s0{background:#FBF8F1}.sw.s1{background:#E9F8EF}.sw.s2{background:#B9EBD1}.sw.s3{background:#3FBF88}
@@ -533,6 +533,10 @@ body[data-view="settings"] .view-settings{display:block}
 @media (min-width:1024px){
   .today-card{position:sticky;top:78px;max-height:calc(100dvh - 96px)}
   .checklist{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+  .stage-sprite{width:176px;height:168px}
+  .sprite-img{width:132px;height:132px}
+  .sprite-egg{width:104px;height:124px}
+  .sprite-glow{width:130px;height:130px}
 }
 
 /* ── 반응형: 모바일 (<768) ──────────────────────── */
