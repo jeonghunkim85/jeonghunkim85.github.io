@@ -1,0 +1,446 @@
+// settings.js — 설정 화면, 루틴 관리, 세이브 내보내기/불러오기
+import { getState, refresh } from './context.js';
+import * as game from './game.js';
+import * as store from './store.js';
+import { $sel, $all, esc, daysLabel, WEEKDAYS, dateKey, formatDateLong } from './util.js';
+import { toast, openSheet, closeSheet, confirmSheet } from './ui-kit.js';
+
+const EMOJI_SET = ['💧', '🧘', '🚿', '📖', '🧹', '💊', '🏃', '🦷', '🛏️', '🍎', '🧴', '📝', '🎧', '🌱', '☀️', '🧺', '✅'];
+
+const GROWTH_HINT = {
+  relaxed: '하루 최대 40 XP — 2~3일에 1마리씩 천천히 키워요.',
+  evolve: '하루 루틴을 모두 채우면 100 XP — 하루에 1마리를 도감에 등록해요.',
+  fast: '하루 최대 200 XP — 잘 채우면 하루에 2마리까지 등록할 수 있어요.',
+};
+
+function state() { return getState(); }
+
+/* ── 렌더 ───────────────────────────────────────── */
+export function renderSettings() {
+  const st = state();
+  if (!st) return;
+
+  const goal = $sel('#setGoal');
+  if (goal && document.activeElement !== goal) goal.value = St(String(st.settings.dailyGoalCount || 0));
+
+  const seg = $sel('#setGrowth');
+  if (seg) {
+    $all('button', seg).forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === st.settings.growthMode ? 'true' : 'false'));
+  }
+  const hint = $sel('#growthHint');
+  if (hint) hint.textContent = GROWTH_HINT[st.settings.growthMode] || GROWTH_HINT.evolve;
+
+  const sound = $sel('#setSound');
+  if (sound) sound.checked = st.settings.soundEnabled !== false;
+
+  renderRoutineList();
+
+  const meta = $sel('#saveMeta');
+  if (meta) {
+    const saved = st.meta.savedAt ? new Date(st.meta.savedAt) : null;
+    meta.textContent = saved
+      ? `브라우저에 자동 저장 중 · 마지막 저장 ${saved.getHours()}:${String(saved.getMinutes()).padStart(2, '0')}`
+      : '모든 변경은 이 브라우저에 자동 저장됩니다.';
+  }
+
+  const stat = $sel('#statLine');
+  if (stat) {
+    const days = game.totalRecordedDays(st);
+    const dex = st.pokemon.pokedex.length;
+    const shiny = st.pokemon.pokedex.filter((e) => e.isShiny).length;
+    const cur = st.pokemon.current;
+    const stats = game.dayStats(st, st.meta.activeDate);
+    const xp = cur ? Math.round(game.liveXp(cur, st.meta.activeDate, stats.xpEarned)) : 0;
+    stat.textContent = `기록 ${days}일 · 도감 ${dex}종(✨${shiny}) · 연속 ${game.streak(st)}일 · 현재 ${xp} XP`;
+  }
+}
+
+function St(v) { return String(v); }
+
+function renderRoutineList() {
+  const st = state();
+  const host = $sel('#routineList');
+  if (!host) return;
+  if (!st.routines.length) {
+    host.innerHTML = '<p class="empty">고정 루틴이 없어요. <b>＋ 루틴 추가</b>로 만들어 보세요.</p>';
+    return;
+  }
+  host.innerHTML = st.routines.map((r) => `
+    <li class="rt-row ${r.active ? '' : 'off'}" data-rid="${r.id}">
+      <span class="rt-emoji" aria-hidden="true">${esc(r.emoji || '✅')}</span>
+      <div>
+        <div class="rt-title">${esc(r.title)}</div>
+        <div class="rt-meta">${r.deadline ? `마감 ${r.deadline}` : '마감 23:59'} · ${daysLabel(r.days)}${r.active ? '' : ' · <span class="off-tag">꺼짐</span>'}</div>
+      </div>
+      <button type="button" class="rt-btn" data-act="toggle" aria-label="${r.active ? '잠시 끄기' : '다시 켜기'}" title="${r.active ? '잠시 끄기' : '다시 켜기'}">${r.active ? '⏸' : '▶'}</button>
+      <button type="button" class="rt-btn" data-act="edit" aria-label="수정" title="수정">✏️</button>
+    </li>`).join('');
+}
+
+/* ── 루틴 편집 시트 ─────────────────────────────── */
+export function openRoutineEditor(routineId) {
+  const st = state();
+  const routine = routineId ? st.routines.find((r) => r.id === routineId) : null;
+  const isEdit = !!routine;
+  let pickedEmoji = routine ? routine.emoji : '✅';
+  let days = routine ? routine.days.slice() : [0, 1, 2, 3, 4, 5, 6];
+
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-body';
+  wrap.innerHTML = `
+    <div class="form-row">
+      <label for="rtTitle">루틴 이름</label>
+      <input class="input" id="rtTitle" type="text" maxlength="60" autocomplete="off" placeholder="예) 샤워 끝내기" value="${routine ? esc(routine.title) : ''}">
+    </div>
+    <div class="form-row">
+      <span class="form-label">아이콘</span>
+      <div class="emoji-pick" id="rtEmoji"></div>
+    </div>
+    <div class="form-row">
+      <label for="rtDeadline">마감 시각 (비우면 23:59)</label>
+      <div class="preset-row">
+        <input class="input" id="rtDeadline" type="time" style="max-width:150px" value="${routine && routine.deadline ? routine.deadline : ''}">
+        <button type="button" class="btn small" id="rtNoTime">시간 없음</button>
+      </div>
+      <small class="hint">마감 30분 전부터 <b>임박</b> 표시가 뜨고, 마감을 넘겨 체크하면 지각(70% XP)이 됩니다.</small>
+    </div>
+    <div class="form-row">
+      <span class="form-label">반복 요일</span>
+      <div class="day-pick" id="rtDays"></div>
+      <div class="preset-row" style="margin-top:6px">
+        <button type="button" data-preset="all">매일</button>
+        <button type="button" data-preset="weekday">평일</button>
+        <button type="button" data-preset="weekend">주말</button>
+      </div>
+    </div>
+    <label class="checkbox-row"><input type="checkbox" id="rtActive" ${!routine || routine.active ? 'checked' : ''}> 사용하기</label>
+  `;
+
+  const emojiHost = wrap.querySelector('#rtEmoji');
+  for (const em of Array.from(new Set([pickedEmoji, ...EMOJI_SET]))) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = em;
+    b.setAttribute('aria-pressed', em === pickedEmoji ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      pickedEmoji = em;
+      Array.from(emojiHost.children).forEach((c) => c.setAttribute('aria-pressed', c === b ? 'true' : 'false'));
+    });
+    emojiHost.appendChild(b);
+  }
+
+  const dayHost = wrap.querySelector('#rtDays');
+  const dayButtons = [];
+  for (let i = 0; i < 7; i += 1) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = WEEKDAYS[i];
+    b.setAttribute('aria-pressed', days.includes(i) ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      if (days.includes(i)) days = days.filter((d) => d !== i);
+      else days = days.concat(i).sort((a, b2) => a - b2);
+      b.setAttribute('aria-pressed', days.includes(i) ? 'true' : 'false');
+    });
+    dayButtons.push(b);
+    dayHost.appendChild(b);
+  }
+  wrap.querySelectorAll('[data-preset]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const p = b.dataset.preset;
+      days = p === 'all' ? [0, 1, 2, 3, 4, 5, 6] : p === 'weekday' ? [1, 2, 3, 4, 5] : [0, 6];
+      dayButtons.forEach((btn, i) => btn.setAttribute('aria-pressed', days.includes(i) ? 'true' : 'false'));
+    });
+  });
+  wrap.querySelector('#rtNoTime').addEventListener('click', () => { wrap.querySelector('#rtDeadline').value = ''; });
+
+  const actions = [{ label: '취소', kind: 'ghost' }];
+  if (isEdit) {
+    actions.push({
+      label: '삭제',
+      kind: 'danger-text',
+      onClick: async () => {
+        const ok = await confirmSheet({
+          title: '루틴을 삭제할까요?',
+          message: `“${esc(routine.title)}” 루틴이 사라집니다. 지난 기록은 그대로 남아요.`,
+          confirmText: '삭제',
+          danger: true,
+        });
+        if (!ok) return false;
+        game.deleteRoutine(state(), routine.id);
+        refresh();
+        toast('루틴을 삭제했어요', { kind: 'ok' });
+        closeSheet();
+        return true;
+      },
+    });
+  }
+  actions.push({
+    label: isEdit ? '저장' : '추가',
+    kind: 'primary',
+    keepOpen: true,
+    onClick: () => {
+      const title = wrap.querySelector('#rtTitle').value.trim();
+      if (!title) {
+        toast('루틴 이름을 입력해 주세요.', { kind: 'warn' });
+        wrap.querySelector('#rtTitle').focus();
+        return false;
+      }
+      if (!days.length) {
+        toast('반복할 요일을 하나 이상 골라 주세요.', { kind: 'warn' });
+        return false;
+      }
+      const dl = wrap.querySelector('#rtDeadline').value || null;
+      const active = wrap.querySelector('#rtActive').checked;
+      if (isEdit) {
+        game.updateRoutine(state(), { id: routine.id, title, emoji: pickedEmoji, deadline: dl, days, active });
+      } else {
+        game.addRoutine(state(), { title, emoji: pickedEmoji, deadline: dl, days, active });
+      }
+      closeSheet();
+      refresh();
+      toast(isEdit ? '루틴을 저장했어요' : '루틴을 추가했어요', { kind: 'ok' });
+      return true;
+    },
+  });
+
+  openSheet({
+    title: isEdit ? '고정 루틴 수정' : '고정 루틴 추가',
+    subtitle: '매일 자정에 오늘의 체크리스트로 자동 생성돼요.',
+    content: wrap,
+    actions,
+  });
+}
+
+/* ── 내보내기 / 불러오기 ────────────────────────── */
+function exportFileName() {
+  return `poke-routine-save-${dateKey()}.json`;
+}
+
+function downloadJson() {
+  const st = state();
+  const text = store.exportJson(st);
+  try {
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportFileName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(`세이브 파일을 저장했어요 (${exportFileName()})`, { kind: 'ok', ms: 3200 });
+  } catch (e) {
+    toast('파일 저장에 실패했어요.', { kind: 'err' });
+  }
+}
+
+async function copyJson() {
+  const text = store.exportJson(state());
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    toast('세이브 JSON을 클립보드에 복사했어요', { kind: 'ok' });
+  } catch (e) {
+    toast('복사에 실패했어요. 파일로 내보내기를 써 주세요.', { kind: 'err' });
+  }
+}
+
+function previewImport(text) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    toast('JSON을 읽지 못했어요. 형식을 확인해 주세요.', { kind: 'err' });
+    return;
+  }
+  const res = store.validateSave(raw);
+  if (!res.ok) {
+    openSheet({
+      title: '불러올 수 없어요',
+      subtitle: '세이브 파일을 확인해 주세요.',
+      content: `<div class="form-row"><ul style="font-size:.85rem;line-height:1.6">${res.errors.map((x) => `<li>· ${esc(x)}</li>`).join('')}</ul></div>`,
+      actions: [{ label: '닫기', kind: 'ghost' }],
+    });
+    return;
+  }
+  const s = res.summary;
+  const body = `
+    <div class="summary-line"><span>포켓몬 ${s.pokemon}마리</span><span>기록 ${s.days}일치</span></div>
+    <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.85rem;margin:0">
+      <dt class="muted">루틴</dt><dd>${s.routines}개</dd>
+      <dt class="muted">체크 항목</dt><dd>${s.items}개</dd>
+      <dt class="muted">기간</dt><dd>${esc(s.dateRange)}</dd>
+      <dt class="muted">현재 포켓몬</dt><dd>${s.hasCurrent ? '있음' : '없음'}</dd>
+      <dt class="muted">스키마</dt><dd>v${s.version}</dd>
+    </dl>
+    <p class="sub">지금 브라우저에 저장된 데이터를 이 세이브로 <b>덮어씁니다</b>.</p>`;
+
+  openSheet({
+    title: '이 세이브로 불러올까요?',
+    subtitle: '미리보기를 확인한 뒤 불러오세요.',
+    content: body,
+    actions: [
+      { label: '취소', kind: 'ghost' },
+      {
+        label: '불러오기',
+        kind: 'primary',
+        onClick: () => {
+          applyImported(res.normalized);
+          toast('세이브를 불러왔어요', { kind: 'ok' });
+        },
+      },
+    ],
+  });
+}
+
+function applyImported(normalized) {
+  const st = state();
+  const today = dateKey();
+  normalized.meta.activeDate = today;
+  Object.keys(st).forEach((k) => { delete st[k]; });
+  Object.assign(st, normalized);
+  if (!st.dailyLogs[today]) st.dailyLogs[today] = game.buildLog(st, today);
+  store.saveState(st);
+  refresh();
+}
+
+/* ── 연결 ───────────────────────────────────────── */
+export function bindSettings() {
+  const goal = $sel('#setGoal');
+  if (goal) {
+    goal.addEventListener('change', () => {
+      const st = state();
+      const v = Math.max(0, Math.min(30, Math.round(Number(goal.value) || 0)));
+      goal.value = String(v);
+      st.settings.dailyGoalCount = v;
+      refresh();
+      toast(v ? `오늘 목표를 ${v}개로 설정했어요` : '오늘 목표를 체크리스트 전체로 되돌렸어요', { kind: 'ok' });
+    });
+  }
+
+  const seg = $sel('#setGrowth');
+  if (seg) {
+    seg.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-mode]');
+      if (!b) return;
+      const st = state();
+      st.settings.growthMode = b.dataset.mode;
+      refresh();
+      toast(GROWTH_HINT[st.settings.growthMode] || '', { kind: 'ok', ms: 3200 });
+    });
+  }
+
+  const sound = $sel('#setSound');
+  if (sound) {
+    sound.addEventListener('change', () => {
+      state().settings.soundEnabled = sound.checked;
+      refresh();
+    });
+  }
+
+  const addRoutine = $sel('#btnAddRoutine');
+  if (addRoutine) addRoutine.addEventListener('click', () => openRoutineEditor(null));
+
+  const list = $sel('#routineList');
+  if (list) {
+    list.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-rid]');
+      if (!row) return;
+      const act = e.target.closest('[data-act]');
+      const st = state();
+      const r = st.routines.find((x) => x.id === row.dataset.rid);
+      if (!r) return;
+      if (!act || act.dataset.act === 'edit') {
+        openRoutineEditor(r.id);
+      } else if (act.dataset.act === 'toggle') {
+        game.updateRoutine(st, { id: r.id, active: !r.active });
+        refresh();
+      }
+    });
+  }
+
+  const expFile = $sel('#btnExportFile');
+  if (expFile) expFile.addEventListener('click', downloadJson);
+  const expClip = $sel('#btnExportClip');
+  if (expClip) expClip.addEventListener('click', copyJson);
+
+  const impFile = $sel('#btnImportFile');
+  const fileInput = $sel('#importFile');
+  if (impFile && fileInput) {
+    impFile.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => previewImport(String(reader.result || ''));
+      reader.onerror = () => toast('파일을 읽지 못했어요.', { kind: 'err' });
+      reader.readAsText(f);
+      fileInput.value = '';
+    });
+  }
+
+  const impText = $sel('#btnImportText');
+  if (impText) {
+    impText.addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.className = 'input';
+      ta.style.minHeight = '180px';
+      ta.style.fontFamily = 'ui-monospace,SFMono-Regular,Menlo,monospace';
+      ta.style.fontSize = '.78rem';
+      ta.style.padding = '10px';
+      ta.placeholder = '{ "version": 1, ... }';
+      openSheet({
+        title: '붙여넣기로 불러오기',
+        subtitle: '내보낸 세이브 JSON을 붙여넣고 <b>미리보기</b>를 누르세요.',
+        content: ta,
+        actions: [
+          { label: '취소', kind: 'ghost' },
+          {
+            label: '미리보기',
+            kind: 'primary',
+            onClick: () => {
+              const text = ta.value.trim();
+              if (!text) { toast('JSON을 붙여넣어 주세요.', { kind: 'warn' }); return false; }
+              closeSheet();
+              setTimeout(() => previewImport(text), 120);
+              return true;
+            },
+          },
+        ],
+      });
+    });
+  }
+
+  const reset = $sel('#btnReset');
+  if (reset) {
+    reset.addEventListener('click', async () => {
+      const ok = await confirmSheet({
+        title: '모든 데이터를 초기화할까요?',
+        message: '루틴·기록·도감이 모두 사라지고 처음 상태로 돌아갑니다. 되돌릴 수 없으니 먼저 <b>파일로 내보내기</b>를 권해요.',
+        confirmText: '초기화',
+        danger: true,
+      });
+      if (!ok) return;
+      store.clearSave();
+      const fresh = store.createDefaultState();
+      game.ensureTodayLog(fresh, fresh.meta.activeDate);
+      const st = state();
+      Object.keys(st).forEach((k) => { delete st[k]; });
+      Object.assign(st, fresh);
+      store.saveState(st);
+      refresh();
+      toast('처음 상태로 초기화했어요', { kind: 'ok' });
+    });
+  }
+}

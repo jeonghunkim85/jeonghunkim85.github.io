@@ -1,0 +1,26 @@
+{
+  "name": "포켓루틴 — 매일 루틴으로 포켓몬 키우기",
+  "short_name": "포켓루틴",
+  "description": "데일리 루틴을 체크하면 포켓몬 알이 부화하고 진화해 도감에 등록되는 루틴 트래커.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#FFFDF7",
+  "theme_color": "#F59E0B",
+  "categories": ["productivity", "lifestyle", "games"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "오늘 할 일", "url": "./", "description": "오늘의 체크리스트 열기" },
+    { "name": "도감", "url": "./#dex", "description": "모은 포켓몬 보기" }
+  ]
+}

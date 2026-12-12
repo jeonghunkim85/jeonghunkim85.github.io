@@ -1,0 +1,268 @@
+// store.js — 상태 스키마, localStorage 저장, 세이브 내보내기/불러오기 검증
+import { dateKey, isDateKey, isTimeString, uid, clamp, WEEKDAYS } from './util.js';
+
+export const SAVE_KEY = 'pokeroutine.save.v1';
+export const SCHEMA_VERSION = 1;
+export const GROWTH_MODES = ['relaxed', 'evolve', 'fast'];
+export const STATUSES = ['pending', 'done', 'late', 'missed'];
+
+const SAMPLE_ROUTINES = [
+  { title: '아침 물 한 잔 마시기', emoji: '💧', deadline: '08:30', days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '스트레칭 10분', emoji: '🧘', deadline: '09:00', days: [1, 2, 3, 4, 5] },
+  { title: '영양제 챙겨 먹기', emoji: '💊', deadline: '20:00', days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '샤워 끝내기', emoji: '🚿', deadline: '21:30', days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '독서 15분', emoji: '📖', deadline: null, days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '책상 정리하기', emoji: '🧹', deadline: null, days: [1, 2, 3, 4, 5] },
+];
+
+export function makeRoutine(src = {}) {
+  const days = Array.isArray(src.days)
+    ? src.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : [0, 1, 2, 3, 4, 5, 6];
+  return {
+    id: typeof src.id === 'string' && src.id ? src.id : uid('rt'),
+    title: String(src.title || '새 루틴').slice(0, 60),
+    emoji: String(src.emoji || '✅').slice(0, 8),
+    deadline: isTimeString(src.deadline) ? src.deadline : null,
+    days: Array.from(new Set(days)).sort((a, b) => a - b),
+    active: src.active !== false,
+    createdAt: src.createdAt || new Date().toISOString(),
+  };
+}
+
+export function createDefaultState() {
+  const today = dateKey();
+  const now = new Date().toISOString();
+  return {
+    version: SCHEMA_VERSION,
+    createdAt: now,
+    settings: { dailyGoalCount: 0, growthMode: 'evolve', soundEnabled: true },
+    routines: SAMPLE_ROUTINES.map((r) => makeRoutine(r)),
+    dailyLogs: {},
+    pokemon: { current: null, pokedex: [], counter: 0 },
+    meta: { activeDate: today, lastOpenedAt: now, savedAt: now },
+  };
+}
+
+/* ── 정규화(불러오기·마이그레이션 공용) ─────────────── */
+function normItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = String(raw.title || '').trim();
+  if (!title) return null;
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid('it'),
+    routineId: typeof raw.routineId === 'string' ? raw.routineId : null,
+    title: title.slice(0, 80),
+    emoji: String(raw.emoji || '✅').slice(0, 8),
+    deadline: isTimeString(raw.deadline) ? raw.deadline : null,
+    isAdHoc: !!raw.isAdHoc,
+    carryOver: !!raw.carryOver,
+    status: STATUSES.includes(raw.status) ? raw.status : 'pending',
+    completedAt: isTimeString(raw.completedAt) ? raw.completedAt : null,
+    xpEarned: Number(raw.xpEarned) || 0,
+    xpMax: Number(raw.xpMax) || 0,
+  };
+}
+
+function normLog(key, raw) {
+  const items = Array.isArray(raw?.items) ? raw.items.map(normItem).filter(Boolean) : [];
+  return {
+    date: key,
+    items,
+    goal: Number(raw?.goal) || 0,
+    goalAchieved: !!raw?.goalAchieved,
+    confirmed: !!raw?.confirmed,
+    createdAt: raw?.createdAt || new Date().toISOString(),
+  };
+}
+
+function normCurrent(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const xp = Number(raw.xp);
+  const safeXp = Number.isFinite(xp) ? clamp(xp, 0, 1000) : 0;
+  const stage = ['egg', 'hatched', 'evolved1', 'evolved2'].includes(raw.stage) ? raw.stage : 'egg';
+  const chainIds = Array.isArray(raw.chainIds) ? raw.chainIds.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+  const names = Array.isArray(raw.names) ? raw.names.map((s) => String(s).slice(0, 40)) : [];
+  const speciesId = Number(raw.speciesId);
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid('pk'),
+    stage,
+    speciesId: Number.isFinite(speciesId) && speciesId > 0 ? speciesId : null,
+    dexNo: Number(raw.dexNo) || (Number.isFinite(speciesId) ? speciesId : 0),
+    name: String(raw.name || '알').slice(0, 40),
+    chainIds,
+    names,
+    isShiny: !!raw.isShiny,
+    nature: String(raw.nature || '명랑').slice(0, 20),
+    xp: safeXp,
+    nextThreshold: 100,
+    hatchedAt: isDateKey(raw.hatchedAt) ? raw.hatchedAt : null,
+    placedAt: raw.placedAt || new Date().toISOString(),
+    xpBase: Number.isFinite(Number(raw.xpBase)) ? Number(raw.xpBase) : safeXp,
+    xpBaseDate: isDateKey(raw.xpBaseDate) ? raw.xpBaseDate : null,
+    xpBaseDayValue: Number.isFinite(Number(raw.xpBaseDayValue)) ? Number(raw.xpBaseDayValue) : 0,
+    pending: raw.pending === undefined ? !speciesId : !!raw.pending,
+  };
+}
+
+function normDexEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const speciesId = Number(raw.speciesId);
+  if (!Number.isFinite(speciesId) || speciesId <= 0) return null;
+  return {
+    key: String(raw.key || `${speciesId}${raw.isShiny ? '-s' : ''}`),
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid('dx'),
+    speciesId,
+    dexNo: Number(raw.dexNo) || speciesId,
+    name: String(raw.name || '').slice(0, 40),
+    finalId: Number(raw.finalId) || speciesId,
+    isShiny: !!raw.isShiny,
+    nature: String(raw.nature || '').slice(0, 20),
+    generation: Number(raw.generation) || 0,
+    hatchedAt: isDateKey(raw.hatchedAt) ? raw.hatchedAt : null,
+    graduatedAt: isDateKey(raw.graduatedAt) ? raw.graduatedAt : null,
+    lastGraduatedAt: isDateKey(raw.lastGraduatedAt) ? raw.lastGraduatedAt : null,
+    chainIds: Array.isArray(raw.chainIds) ? raw.chainIds.map(Number).filter(Boolean) : [],
+    names: Array.isArray(raw.names) ? raw.names.map(String) : [],
+    count: Math.max(1, Number(raw.count) || 1),
+  };
+}
+
+export function normalizeState(raw) {
+  const base = createDefaultState();
+  if (!raw || typeof raw !== 'object') return base;
+
+  const s = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  const goal = Number(s.dailyGoalCount);
+  base.settings.dailyGoalCount = Number.isFinite(goal) ? clamp(Math.round(goal), 0, 30) : 0;
+  base.settings.growthMode = GROWTH_MODES.includes(s.growthMode) ? s.growthMode : 'evolve';
+  base.settings.soundEnabled = s.soundEnabled !== false;
+
+  if (Array.isArray(raw.routines)) {
+    base.routines = raw.routines
+      .filter((r) => r && typeof r === 'object' && String(r.title || '').trim())
+      .map((r) => makeRoutine(r));
+  }
+
+  base.dailyLogs = {};
+  if (raw.dailyLogs && typeof raw.dailyLogs === 'object') {
+    for (const [key, log] of Object.entries(raw.dailyLogs)) {
+      if (!isDateKey(key)) continue;
+      base.dailyLogs[key] = normLog(key, log);
+    }
+  }
+
+  const pk = raw.pokemon && typeof raw.pokemon === 'object' ? raw.pokemon : {};
+  base.pokemon.current = normCurrent(pk.current);
+  base.pokemon.pokedex = Array.isArray(pk.pokedex) ? pk.pokedex.map(normDexEntry).filter(Boolean) : [];
+  base.pokemon.counter = Number(pk.counter) || base.pokemon.pokedex.length;
+
+  if (base.pokemon.current && !base.pokemon.current.xpBaseDate) {
+    // 다른 기기에서 가져온 세이브: 오늘부터 이어서 키운다
+    base.pokemon.current.xpBaseDate = dateKey();
+    base.pokemon.current.xpBaseDayValue = 0;
+  }
+
+  base.createdAt = raw.createdAt || base.createdAt;
+  base.meta.activeDate = isDateKey(raw.meta?.activeDate) ? raw.meta.activeDate : dateKey();
+  base.meta.lastOpenedAt = raw.meta?.lastOpenedAt || base.meta.lastOpenedAt;
+  return base;
+}
+
+/* ── 저장/불러오기 ──────────────────────────────── */
+export function loadState() {
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
+  if (!raw) {
+    const fresh = createDefaultState();
+    saveState(fresh);
+    return fresh;
+  }
+  try {
+    return normalizeState(JSON.parse(raw));
+  } catch (e) {
+    console.warn('[포켓루틴] 저장된 데이터를 읽지 못했습니다.', e);
+    return createDefaultState();
+  }
+}
+
+export function saveState(state) {
+  try {
+    state.meta = state.meta || {};
+    state.meta.savedAt = new Date().toISOString();
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    return true;
+  } catch (e) {
+    console.warn('[포켓루틴] 저장 실패', e);
+    return false;
+  }
+}
+
+export function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* noop */ }
+}
+
+/* ── 내보내기 ───────────────────────────────────── */
+export function buildExport(state) {
+  const payload = {
+    version: SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    settings: { ...state.settings },
+    routines: state.routines.map((r) => ({ ...r, days: r.days.slice() })),
+    dailyLogs: JSON.parse(JSON.stringify(state.dailyLogs)),
+    pokemon: {
+      current: state.pokemon.current ? { ...state.pokemon.current } : null,
+      pokedex: state.pokemon.pokedex.map((e) => ({ ...e })),
+    },
+    meta: { activeDate: state.meta.activeDate },
+  };
+  return payload;
+}
+
+export function exportJson(state) {
+  return JSON.stringify(buildExport(state), null, 2);
+}
+
+/* ── 불러오기 검증 ──────────────────────────────── */
+export function validateSave(raw) {
+  const errors = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, errors: ['JSON 최상위가 객체가 아닙니다.'], summary: null };
+  }
+  const version = Number(raw.version);
+  if (!Number.isFinite(version) || version < 1) errors.push('version 값이 없습니다.');
+  if (version > SCHEMA_VERSION) errors.push(`지원하지 않는 버전입니다 (v${version}).`);
+  if (raw.routines !== undefined && !Array.isArray(raw.routines)) errors.push('routines 가 배열이 아닙니다.');
+  if (raw.dailyLogs !== undefined && (typeof raw.dailyLogs !== 'object' || Array.isArray(raw.dailyLogs))) {
+    errors.push('dailyLogs 가 객체가 아닙니다.');
+  }
+  if (raw.pokemon !== undefined && (typeof raw.pokemon !== 'object' || Array.isArray(raw.pokemon))) {
+    errors.push('pokemon 이 객체가 아닙니다.');
+  }
+  const looksLikeOurs = raw.settings || raw.routines || raw.dailyLogs || raw.pokemon;
+  if (!looksLikeOurs) errors.push('포켓루틴 세이브 형식이 아닙니다.');
+
+  if (errors.length) return { ok: false, errors, summary: null };
+
+  const normalized = normalizeState(raw);
+  const days = Object.keys(normalized.dailyLogs).length;
+  const items = Object.values(normalized.dailyLogs).reduce((a, l) => a + l.items.length, 0);
+  const summary = {
+    version: normalized.version,
+    routines: normalized.routines.length,
+    days,
+    items,
+    pokemon: normalized.pokemon.pokedex.length,
+    hasCurrent: !!normalized.pokemon.current,
+    activeDate: normalized.meta.activeDate,
+    dateRange: days
+      ? `${Object.keys(normalized.dailyLogs).sort()[0]} ~ ${Object.keys(normalized.dailyLogs).sort().slice(-1)[0]}`
+      : '—',
+  };
+  return { ok: true, errors: [], summary, normalized };
+}
+
+export function weekdaysText(days) {
+  const arr = Array.isArray(days) ? days.slice().sort((a, b) => a - b) : [];
+  return arr.map((d) => WEEKDAYS[d]).join('·');
+}

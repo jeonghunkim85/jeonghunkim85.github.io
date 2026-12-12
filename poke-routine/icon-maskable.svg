@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="포켓루틴">
+  <defs>
+    <linearGradient id="bgm" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#FFE49A"/>
+      <stop offset="0.55" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#F08A0A"/>
+    </linearGradient>
+    <linearGradient id="eggm" x1="0.1" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.6" stop-color="#FFF8E5"/>
+      <stop offset="1" stop-color="#F4DFB4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bgm)"/>
+  <ellipse cx="256" cy="300" rx="118" ry="26" fill="#B26A00" opacity="0.16"/>
+  <ellipse cx="256" cy="262" rx="90" ry="109" fill="url(#eggm)" stroke="#E7C892" stroke-width="6"/>
+  <ellipse cx="222" cy="212" rx="21" ry="29" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="292" cy="242" r="14" fill="#EBD09B"/>
+  <circle cx="240" cy="312" r="19" fill="#EBD09B"/>
+  <circle cx="296" cy="322" r="11" fill="#EBD09B"/>
+  <circle cx="203" cy="278" r="9" fill="#EBD09B"/>
+  <path d="M352 138c5 0 9 4 9 9 0 15 7 22 22 22 5 0 9 4 9 9s-4 9-9 9c-15 0-22 7-22 22 0 5-4 9-9 9s-9-4-9-9c0-15-7-22-22-22-5 0-9-4-9-9s4-9 9-9c15 0 22-7 22-22 0-5 4-9 9-9z" fill="#FFFDF2"/>
+</svg>

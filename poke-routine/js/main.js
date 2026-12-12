@@ -1,0 +1,180 @@
+// main.js — 앱 시작, 날짜 전환, 진행 처리 오케스트레이션
+import { setState, getState, onRefresh, refresh } from './context.js';
+import * as store from './store.js';
+import * as game from './game.js';
+import * as api from './api.js';
+import { dateKey } from './util.js';
+import { render, bindUI, tick, setView } from './ui.js';
+import { bindDex } from './dex.js';
+import { bindSettings } from './settings.js';
+import { playEvents, unlockAudio, sfx } from './fx.js';
+import { toast } from './ui-kit.js';
+
+/* 진단용 오류 수집(콘솔을 볼 수 없는 환경에서도 상태 확인 가능) */
+window.__pkErrors = [];
+window.addEventListener('error', (e) => {
+  window.__pkErrors.push(`error: ${e.message || e.error || ''}`);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason;
+  window.__pkErrors.push(`promise: ${(r && (r.message || r)) || ''}`);
+});
+
+let eggBusy = false;
+let eggFailAt = 0;
+
+/* ── 오늘 로그 확보 ─────────────────────────────── */
+function ensureTodayLog() {
+  const st = getState();
+  game.ensureTodayLog(st, st.meta.activeDate);
+}
+
+/* ── 날짜 전환 ──────────────────────────────────── */
+function rollover() {
+  const st = getState();
+  const today = dateKey();
+  if (!st.meta.activeDate) st.meta.activeDate = today;
+  if (st.meta.activeDate === today) {
+    game.ensureTodayLog(st, today);
+    return false;
+  }
+  const prev = st.meta.activeDate;
+  const prevLog = st.dailyLogs[prev];
+  const carried = prevLog
+    ? prevLog.items.filter((i) => i.isAdHoc && i.carryOver && i.status === 'pending')
+    : [];
+
+  // 자정 직전에 100 XP를 넘겼는데 화면이 닫혀 있던 경우까지 놓치지 않게 먼저 정산한다
+  game.reconcileProgression(st);
+
+  for (const key of Object.keys(st.dailyLogs).sort()) {
+    if (key < today) game.finalizeLog(st, key);
+  }
+  game.normalizePokemonForNewDay(st, prev, today);
+  st.meta.activeDate = today;
+  game.ensureTodayLog(st, today, carried);
+  store.saveState(st);
+  return true;
+}
+
+/* ── 알 종 확정(네트워크) ───────────────────────── */
+async function ensureEgg(force) {
+  const st = getState();
+  if (!st.pokemon.current) {
+    const dayXp = game.dayStats(st, st.meta.activeDate).xpEarned;
+    st.pokemon.current = game.newEgg(st, { xpBaseDate: st.meta.activeDate, xpBaseDayValue: dayXp });
+  }
+  const cur = st.pokemon.current;
+  if (!cur || cur.speciesId || eggBusy) return;
+  if (!force && Date.now() < eggFailAt) return;
+  eggBusy = true;
+  try {
+    const line = await api.resolveLine(api.pickRandomSpeciesId());
+    const now = getState();
+    const target = now.pokemon.current;
+    if (target && !target.speciesId) {
+      game.applyEggSpecies(target, line);
+      store.saveState(now);
+      render();
+    }
+  } catch (e) {
+    eggFailAt = Date.now() + 45000;
+    console.warn('[포켓루틴] 알 정보를 불러오지 못했습니다.', e);
+  } finally {
+    eggBusy = false;
+  }
+}
+
+/* ── 전체 갱신 ──────────────────────────────────── */
+function refreshAll(opts = {}) {
+  const st = getState();
+  if (!st) return;
+  ensureTodayLog();
+  const events = game.reconcileProgression(st);
+  store.saveState(st);
+  render();
+  if (events.length) {
+    playEvents(events, { sound: st.settings.soundEnabled !== false && !opts.silent });
+    const grad = events.filter((e) => e.type === 'graduate').length;
+    if (grad) {
+      setTimeout(() => toast(`🎓 도감에 ${grad}마리 등록! 새 알이 놓였어요`, { kind: 'ok', ms: 3400 }), 600);
+    }
+  }
+  const cur = st.pokemon.current;
+  if (cur && !cur.speciesId) ensureEgg(false);
+}
+
+onRefresh(refreshAll);
+
+/* ── 시작 ───────────────────────────────────────── */
+function start() {
+  const st = store.loadState();
+  setState(st);
+
+  const rolled = rollover();
+  ensureTodayLog();
+  game.reconcileProgression(st);
+  store.saveState(st);
+
+  bindUI();
+  bindDex();
+  bindSettings();
+  render();
+  ensureEgg(true);
+
+  // 첫 사용자 제스처에서 오디오 잠금 해제(iOS)
+  const unlock = () => {
+    unlockAudio();
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+  };
+  window.addEventListener('pointerdown', unlock, { once: true });
+  window.addEventListener('keydown', unlock, { once: true });
+
+  setInterval(() => {
+    try {
+      if (rollover()) {
+        refreshAll({ silent: true });
+        toast('새로운 하루예요. 오늘 루틴을 시작해요!', { kind: 'ok', ms: 3200 });
+      } else {
+        tick();
+      }
+    } catch (e) {
+      console.warn(e);
+    }
+  }, 20000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      try {
+        if (rollover()) refreshAll({ silent: true });
+        else tick();
+      } catch (e) { console.warn(e); }
+    }
+  });
+
+  if (rolled) console.info('[포켓루틴] 날짜가 바뀌어 오늘 루틴을 새로 만들었습니다.');
+
+  // 포획률 가중치 정확도를 위해 종 정보를 조금씩 미리 받아 둔다(백그라운드, 실패해도 무해)
+  setTimeout(() => { api.warmSpeciesIndex(5).catch(() => {}); }, 9000);
+
+  // 서비스 워커(오프라인 캐시)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  // 진단용(개발자 도구 없이 확인할 때 사용)
+  window.__pk = {
+    get state() { return getState(); },
+    api, game, store, render, setView,
+    errors: window.__pkErrors,
+  };
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', start, { once: true });
+} else {
+  start();
+}

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="포켓루틴">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#FFE49A"/>
+      <stop offset="0.55" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#F08A0A"/>
+    </linearGradient>
+    <linearGradient id="egg" x1="0.1" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.6" stop-color="#FFF8E5"/>
+      <stop offset="1" stop-color="#F4DFB4"/>
+    </linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#8A5A00" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <ellipse cx="256" cy="300" rx="150" ry="30" fill="#B26A00" opacity="0.18"/>
+  <g filter="url(#sh)">
+    <ellipse cx="256" cy="256" rx="112" ry="136" fill="url(#egg)" stroke="#E7C892" stroke-width="7"/>
+    <ellipse cx="212" cy="192" rx="26" ry="36" fill="#FFFFFF" opacity="0.85"/>
+    <circle cx="300" cy="230" r="18" fill="#EBD09B"/>
+    <circle cx="236" cy="316" r="24" fill="#EBD09B"/>
+    <circle cx="304" cy="330" r="13" fill="#EBD09B"/>
+    <circle cx="190" cy="272" r="11" fill="#EBD09B"/>
+  </g>
+  <g fill="#FFFDF2">
+    <path d="M379 108c6 0 10 4 10 10 0 18 8 26 26 26 6 0 10 4 10 10s-4 10-10 10c-18 0-26 8-26 26 0 6-4 10-10 10s-10-4-10-10c0-18-8-26-26-26-6 0-10-4-10-10s4-10 10-10c18 0 26-8 26-26 0-6 4-10 10-10z"/>
+    <path d="M132 372c4 0 7 3 7 7 0 12 5 17 17 17 4 0 7 3 7 7s-3 7-7 7c-12 0-17 5-17 17 0 4-3 7-7 7s-7-3-7-7c0-12-5-17-17-17-4 0-7-3-7-7s3-7 7-7c12 0 17-5 17-17 0-4 3-7 7-7z" opacity="0.9"/>
+  </g>
+</svg>

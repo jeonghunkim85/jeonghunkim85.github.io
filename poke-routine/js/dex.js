@@ -1,0 +1,164 @@
+// dex.js — 도감 화면
+import { getState } from './context.js';
+import { spriteChain, pokemonInfo, TYPE_KO, MAX_DEX } from './api.js';
+import { $sel, $all, esc, generationOf, keyToDate } from './util.js';
+import { loadSprite, openSheet, dexNoText, toast } from './ui-kit.js';
+
+const filters = { gen: 0, kind: 'all', q: '' };
+
+function state() { return getState(); }
+
+function matches(entry) {
+  if (filters.gen && generationOf(entry.speciesId) !== filters.gen) return false;
+  if (filters.kind === 'shiny' && !entry.isShiny) return false;
+  if (filters.kind === 'normal' && entry.isShiny) return false;
+  if (filters.q) {
+    const q = filters.q.trim().toLowerCase();
+    const nameHit = String(entry.name || '').toLowerCase().includes(q);
+    const noHit = String(entry.dexNo || '').includes(q.replace(/^no\.?/, '').replace(/^#/, ''));
+    if (!nameHit && !noHit) return false;
+  }
+  return true;
+}
+
+export function renderDex() {
+  const st = state();
+  if (!st) return;
+  const all = st.pokemon.pokedex.slice().sort((a, b) => a.dexNo - b.dexNo);
+  const countEl = $sel('#dexCount');
+  if (countEl) {
+    const shiny = all.filter((e) => e.isShiny).length;
+    countEl.textContent = `${all.length} / ${MAX_DEX}종 보유 · ✨ 이로치 ${shiny}`;
+  }
+
+  const grid = $sel('#dexGrid');
+  const empty = $sel('#dexEmpty');
+  if (!grid) return;
+
+  const shown = all.filter(matches);
+
+  if (!all.length) {
+    grid.innerHTML = '';
+    grid.hidden = true;
+    if (empty) {
+      empty.hidden = false;
+      empty.innerHTML = '아직 도감이 비어 있어요.<br><span class="muted">오늘 루틴을 100% 채우면 첫 포켓몬이 등록돼요.</span>';
+    }
+    return;
+  }
+  grid.hidden = false;
+  if (empty) empty.hidden = shown.length > 0;
+
+  if (!shown.length) {
+    grid.innerHTML = '';
+    if (empty) {
+      empty.hidden = false;
+      empty.innerHTML = '조건에 맞는 포켓몬이 없어요.<br><span class="muted">필터나 검색어를 바꿔 보세요.</span>';
+    }
+    return;
+  }
+
+  grid.innerHTML = shown.map((e) => `
+    <button type="button" class="dex-cell ${e.isShiny ? 'shiny' : ''}" data-entry="${e.id}" aria-label="${esc(e.name)} ${dexNoText(e.dexNo)}">
+      <span class="no">${dexNoText(e.dexNo)}</span>
+      <img alt="${esc(e.name)}" loading="lazy" decoding="async" data-id="${e.finalId}" data-shiny="${e.isShiny ? 1 : 0}">
+      <span class="nm">${esc(e.name)}</span>
+      ${e.isShiny ? '<span class="st" aria-hidden="true">✨</span>' : ''}
+      ${e.count > 1 ? `<span class="cnt" title="졸업 ${e.count}회">×${e.count}</span>` : ''}
+    </button>`).join('');
+
+  $all('#dexGrid img').forEach((img) => {
+    const id = Number(img.dataset.id);
+    const shiny = img.dataset.shiny === '1';
+    loadSprite(img, spriteChain(id, shiny), '');
+  });
+}
+
+function findEntry(id) {
+  const st = state();
+  return st.pokemon.pokedex.find((e) => e.id === id || e.key === id);
+}
+
+function openDexDetail(entry) {
+  if (!entry) return;
+  const obtained = entry.graduatedAt ? formatDay(entry.graduatedAt) : '—';
+  const hatched = entry.hatchedAt ? formatDay(entry.hatchedAt) : '—';
+  const chain = (entry.names && entry.names.length) ? entry.names : [entry.name];
+
+  const box = document.createElement('div');
+  box.className = 'sheet-body';
+  box.innerHTML = `
+    <div class="detail-dex">
+      <img id="dexDetailImg" alt="${esc(entry.name)}" decoding="async">
+      <div class="detail-meta">
+        <dl>
+          <dt>도감</dt><dd>${dexNoText(entry.dexNo)}</dd>
+          <dt>세대</dt><dd>${entry.generation || generationOf(entry.speciesId)}세대</dd>
+          <dt>성격</dt><dd>${esc(entry.nature || '—')}</dd>
+          <dt>부화</dt><dd>${hatched}</dd>
+          <dt>졸업</dt><dd>${obtained}</dd>
+          <dt>기록</dt><dd>${entry.count > 1 ? `${entry.count}번 등록` : '첫 등록'}</dd>
+        </dl>
+        <div class="tag-line" id="dexDetailTypes"><span class="type-tag">타입 불러오는 중…</span></div>
+      </div>
+    </div>
+    <div class="form-row">
+      <span class="form-label">진화 라인</span>
+      <div class="stage-line" style="justify-content:flex-start;font-size:.82rem">
+        ${chain.map((n, i) => (i === chain.length - 1 ? `<b>${esc(n)}</b>` : `<span>${esc(n)}</span>`)).join(' <i>→</i> ')}
+      </div>
+    </div>
+  `;
+
+  const img = box.querySelector('#dexDetailImg');
+  loadSprite(img, spriteChain(entry.finalId, entry.isShiny), entry.name);
+
+  openSheet({
+    title: `${entry.isShiny ? '✨ ' : ''}${entry.name}`,
+    subtitle: `${entry.generation || generationOf(entry.speciesId)}세대 · ${dexNoText(entry.dexNo)} · ${esc(entry.nature || '')}`,
+    content: box,
+    actions: [{ label: '닫기', kind: 'ghost' }],
+  });
+
+  pokemonInfo(entry.finalId || entry.speciesId).then((info) => {
+    const host = box.querySelector('#dexDetailTypes');
+    if (!host) return;
+    const types = (info.types || []).map((t) => `<span class="type-tag ${t}">${TYPE_KO[t] || t}</span>`).join('');
+    host.innerHTML = types || '<span class="type-tag">—</span>';
+  }).catch(() => {
+    const host = box.querySelector('#dexDetailTypes');
+    if (host) host.innerHTML = '<span class="type-tag">타입 정보 없음</span>';
+  });
+}
+
+function formatDay(key) {
+  try {
+    const d = keyToDate(key);
+    return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  } catch (e) { return key; }
+}
+
+export function bindDex() {
+  const gen = $sel('#dexGen');
+  if (gen) gen.addEventListener('change', () => { filters.gen = Number(gen.value) || 0; renderDex(); });
+  const kind = $sel('#dexKind');
+  if (kind) kind.addEventListener('change', () => { filters.kind = kind.value; renderDex(); });
+  const q = $sel('#dexSearch');
+  if (q) {
+    let t = 0;
+    q.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(() => { filters.q = q.value; renderDex(); }, 160);
+    });
+  }
+  const grid = $sel('#dexGrid');
+  if (grid) {
+    grid.addEventListener('click', (e) => {
+      const cell = e.target.closest('[data-entry]');
+      if (!cell) return;
+      openDexDetail(findEntry(cell.dataset.entry));
+    });
+  }
+}
+
+export { openDexDetail };
