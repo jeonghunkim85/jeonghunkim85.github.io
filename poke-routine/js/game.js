@@ -439,7 +439,9 @@ export function streak(state) {
 }
 
 export function totalRecordedDays(state) {
-  return Object.values(state.dailyLogs).filter((l) => l.items.length > 0).length;
+  return Object.values(state.dailyLogs)
+    .filter((l) => l.confirmed || l.items.some((i) => i.status !== 'pending'))
+    .length;
 }
 
 export function nextThresholdFor(xp) {
