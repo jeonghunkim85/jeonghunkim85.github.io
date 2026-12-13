@@ -725,7 +725,7 @@ export function tick() {
   if (lockWasUnlocked && !lock.isUnlocked()) {
     lockWasUnlocked = false;
     render();
-    toast('부모님 모드가 10분 지나 다시 잠겼어요', { kind: 'info', ms: 3000 });
+    if (!lock.manualLockRecently()) toast('부모님 모드가 10분 지나 다시 잠겼어요', { kind: 'info', ms: 3000 });
     return;
   }
   lockWasUnlocked = lock.isUnlocked();

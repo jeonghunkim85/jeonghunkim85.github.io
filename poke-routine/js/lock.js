@@ -7,6 +7,7 @@ import { openSheet, closeSheet, toast } from './ui-kit.js';
 const UNLOCK_MS = 10 * 60 * 1000; // 한 번 열면 10분 유지(부모님 동작이 있을 때마다 연장)
 const DEFAULT_PIN = '0000';
 let unlockedUntil = 0;
+let manualLockAt = 0;
 
 export function isUnlocked() {
   return Date.now() < unlockedUntil;
@@ -19,6 +20,11 @@ export function remainingMs() {
 export function remainingText() {
   const m = Math.ceil(remainingMs() / 60000);
   return m > 0 ? `${m}분` : '';
+}
+
+/** 방금 부모님이 직접 잠근 경우(자동 잠금 안내를 띄우지 않기 위해) */
+export function manualLockRecently(ms = 6000) {
+  return manualLockAt > 0 && Date.now() - manualLockAt < ms;
 }
 
 export function pinOf() {
@@ -37,6 +43,7 @@ export function verifyPin(pin) {
 export function lockNow(silent) {
   const was = isUnlocked();
   unlockedUntil = 0;
+  if (was) manualLockAt = Date.now();
   renderLockUI();
   try { refresh({ silent: true }); } catch (e) { /* noop */ }
   if (was && !silent) toast('다시 잠갔어요. 부모님 메뉴는 잠겨 있습니다.', { kind: 'ok' });
