@@ -153,16 +153,26 @@ function findNode(node, id) {
 }
 
 /* ── 무작위 종 선택 (포획률 가중치) ─────────────── */
-export function pickRandomSpeciesId() {
+export const EGG_TIER_CAP = { normal: 255, great: 120, rare: 45 };
+
+/** maxCap을 주면 포획률이 그 이하인 종만 뽑는다(아직 정보를 모르는 종은 120으로 본다). */
+export function pickRandomSpeciesId(opts = {}) {
+  const maxCap = Number(opts.maxCap) || 255;
   let total = 0;
   const weights = new Array(MAX_DEX + 1);
   for (let id = 1; id <= MAX_DEX; id += 1) {
     const c = cache.species[id];
-    let w = 110;
-    if (c) w = c.legendary ? 4 : Math.max(4, Math.min(255, c.cap || 120));
+    let w;
+    if (c) {
+      const cap = Number(c.cap) || 120;
+      w = cap > maxCap ? 0 : (c.legendary ? 4 : Math.max(4, Math.min(255, cap)));
+    } else {
+      w = maxCap >= 120 ? 110 : 0;
+    }
     weights[id] = w;
     total += w;
   }
+  if (!(total > 0)) return 0;
   let r = Math.random() * total;
   for (let id = 1; id <= MAX_DEX; id += 1) {
     r -= weights[id];
@@ -171,8 +181,37 @@ export function pickRandomSpeciesId() {
   return 1;
 }
 
+/**
+ * 등급별 알에서 나올 종을 뽑는다.
+ * 일반 알 = 전체, 고급 알 = captureRate ≤ 120, 희귀 알 = captureRate ≤ 45(스타터·전설 등)
+ */
+export async function pickEggSpeciesId(tier = 'normal') {
+  const maxCap = EGG_TIER_CAP[tier] || 255;
+  if (maxCap >= 255) return pickRandomSpeciesId();
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const id = pickRandomSpeciesId({ maxCap });
+    if (!id) break;
+    let sp = null;
+    try { sp = await species(id); } catch (e) { sp = null; }
+    if (sp) {
+      if ((Number(sp.cap) || 120) <= maxCap) return id;
+    } else if (maxCap >= 120) {
+      return id;
+    }
+  }
+  /* 캐시에 조건에 맞는 종이 없으면 후보를 직접 조회해 찾는다 */
+  for (let i = 0; i < 12; i += 1) {
+    const id = 1 + Math.floor(Math.random() * MAX_DEX);
+    try {
+      const sp = await species(id);
+      if ((Number(sp.cap) || 120) <= maxCap) return id;
+    } catch (e) { /* 다음 후보 */ }
+  }
+  return pickRandomSpeciesId();
+}
+
 /* ── 한 진화 라인 확정 ──────────────────────────── */
-export async function resolveLine(id) {
+export async function resolveLine(id, opts = {}) {
   let sp = await species(id);
   let guard = 0;
   while (sp.from && guard < 6) {
@@ -204,7 +243,7 @@ export async function resolveLine(id) {
     baseId: ids[0],
     chainIds: ids,
     names,
-    isShiny: Math.random() < SHINY_RATE,
+    isShiny: Math.random() < (Number.isFinite(Number(opts.shinyRate)) ? Number(opts.shinyRate) : SHINY_RATE),
   };
 }
 

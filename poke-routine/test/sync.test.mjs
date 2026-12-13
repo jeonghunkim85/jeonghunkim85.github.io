@@ -1,6 +1,7 @@
 // Google Drive 동기화 판단·요청 본문 자체 점검(개발용): node test/sync.test.mjs
 import assert from 'node:assert';
 import { planSync, buildMultipart, hashOf } from '../js/sync.js';
+import * as store from '../js/store.js';
 
 const out = [];
 function t(name, fn) {
@@ -47,6 +48,26 @@ t('multipart 업로드 본문: 메타데이터(appDataFolder) + JSON 본문 + �
 t('자동 업로드 해시: 같은 내용은 같고, 바뀌면 달라진다', () => {
   assert.equal(hashOf('{"a":1}'), hashOf('{"a":1}'));
   assert.notEqual(hashOf('{"a":1}'), hashOf('{"a":2}'));
+});
+
+t('Drive 백업 본문(세이브 내보내기)에 코인·가방·빛나는 부적이 함께 담긴다', () => {
+  const st = store.createDefaultState();
+  st.coins = 120;
+  st.bag.candy = 3;
+  st.bag.eggRare = 1;
+  st.shinyCharm = true;
+  const json = JSON.stringify(store.buildExport(st));
+  const { body } = buildMultipart({ name: 'poke-routine-save.json', parents: ['appDataFolder'], mimeType: 'application/json' }, json);
+  assert.ok(body.includes('"coins":120'));
+  assert.ok(body.includes('"candy":3'));
+  assert.ok(body.includes('"eggRare":1'));
+  assert.ok(body.includes('"shinyCharm":true'));
+
+  const back = store.normalizeState(JSON.parse(json));
+  assert.equal(back.coins, 120);
+  assert.equal(back.bag.candy, 3);
+  assert.equal(back.bag.eggRare, 1);
+  assert.equal(back.shinyCharm, true);
 });
 
 console.log(out.join('\n'));

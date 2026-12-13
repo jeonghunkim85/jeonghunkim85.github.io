@@ -9,6 +9,16 @@ export const STATUSES = ['pending', 'done', 'late', 'missed'];
 export const DEFAULT_PIN = '0000';
 export const PIN_PATTERN = /^\d{4}$/;
 
+/** 가방에 담기는 소모품 키(코인 상점 구매 → 가방 사용) */
+export const BAG_KEYS = ['candy', 'mint', 'eggNormal', 'eggGreat', 'eggRare'];
+export const EGG_TIERS = ['normal', 'great', 'rare'];
+
+export function makeBag(src = {}) {
+  const bag = {};
+  for (const k of BAG_KEYS) bag[k] = Math.max(0, Math.round(Number(src && src[k]) || 0));
+  return bag;
+}
+
 /** 서은이의 실제 데일리 체크리스트 5개 (신규 사용자·'기본 체크리스트 적용' 시 사용) */
 export const DEFAULT_ROUTINES = [
   { title: '아침에 일찍 일어나기', emoji: '⏰', deadline: '07:50', days: [0, 1, 2, 3, 4, 5, 6] },
@@ -43,6 +53,10 @@ export function createDefaultState() {
     routines: DEFAULT_ROUTINES.map((r) => makeRoutine(r)),
     dailyLogs: {},
     pokemon: { current: null, pokedex: [], counter: 0 },
+    /* 상점 재화 — 루틴 체크 XP와 같은 양(1 XP = 1 코인)이 쌓인다 */
+    coins: 0,
+    bag: makeBag(),
+    shinyCharm: false,
     /* 부모님 잠금(PIN)과 서버 동기화 설정은 이 기기에만 남는다(세이브 내보내기·서버 업로드 제외) */
     security: { pin: DEFAULT_PIN, pinChanged: false, updatedAt: now },
     sync: {
@@ -95,6 +109,8 @@ function normLog(key, raw) {
     goalAchieved: !!raw?.goalAchieved,
     confirmed: !!raw?.confirmed,
     xpGranted: Math.max(0, Number(raw?.xpGranted) || 0),
+    coinsGranted: Math.max(0, Math.round(Number(raw?.coinsGranted) || 0)),
+    goalBonusGranted: !!raw?.goalBonusGranted,
     editedAt: typeof raw?.editedAt === 'string' ? raw.editedAt : null,
     createdAt: raw?.createdAt || new Date().toISOString(),
   };
@@ -126,6 +142,11 @@ function normCurrent(raw) {
     xpBaseDate: isDateKey(raw.xpBaseDate) ? raw.xpBaseDate : null,
     xpBaseDayValue: Number.isFinite(Number(raw.xpBaseDayValue)) ? Number(raw.xpBaseDayValue) : 0,
     pending: raw.pending === undefined ? !speciesId : !!raw.pending,
+    eggTier: EGG_TIERS.includes(raw.eggTier) ? raw.eggTier : null,
+    /* 이 개체로 이미 도감에 등록한 진화 단계 인덱스(중복 카운트 방지) */
+    dexStages: Array.isArray(raw.dexStages)
+      ? Array.from(new Set(raw.dexStages.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 3)))
+      : [],
   };
 }
 
@@ -149,6 +170,12 @@ function normDexEntry(raw) {
     chainIds: Array.isArray(raw.chainIds) ? raw.chainIds.map(Number).filter(Boolean) : [],
     names: Array.isArray(raw.names) ? raw.names.map(String) : [],
     count: Math.max(1, Number(raw.count) || 1),
+    /* 진화 단계(1=부화형, 2=1차 진화, 3=최종 진화) — 단계별 도감 등록에 사용 */
+    stage: Math.max(1, Math.min(3, Math.round(Number(raw.stage) || 0))) || 1,
+    stageCount: Math.max(1, Math.min(3, Math.round(Number(raw.stageCount) || 0))) || 1,
+    firstSeenAt: isDateKey(raw.firstSeenAt) ? raw.firstSeenAt : null,
+    lastSeenAt: isDateKey(raw.lastSeenAt) ? raw.lastSeenAt : null,
+    source: String(raw.source || '').slice(0, 16) || null,
   };
 }
 
@@ -175,6 +202,10 @@ export function normalizeState(raw) {
       base.dailyLogs[key] = normLog(key, log);
     }
   }
+
+  base.coins = Math.max(0, Math.min(99999999, Math.round(Number(raw.coins) || 0)));
+  base.bag = makeBag(raw.bag && typeof raw.bag === 'object' ? raw.bag : {});
+  base.shinyCharm = !!raw.shinyCharm;
 
   const pk = raw.pokemon && typeof raw.pokemon === 'object' ? raw.pokemon : {};
   base.pokemon.current = normCurrent(pk.current);
@@ -252,9 +283,12 @@ export function buildExport(state) {
     routines: state.routines.map((r) => ({ ...r, days: r.days.slice() })),
     dailyLogs: JSON.parse(JSON.stringify(state.dailyLogs)),
     pokemon: {
-      current: state.pokemon.current ? { ...state.pokemon.current } : null,
+      current: state.pokemon.current ? { ...state.pokemon.current, dexStages: (state.pokemon.current.dexStages || []).slice() } : null,
       pokedex: state.pokemon.pokedex.map((e) => ({ ...e })),
     },
+    coins: Math.max(0, Number(state.coins) || 0),
+    bag: makeBag(state.bag),
+    shinyCharm: !!state.shinyCharm,
     meta: { activeDate: state.meta.activeDate },
   };
   return payload;
@@ -295,6 +329,9 @@ export function validateSave(raw) {
     items,
     pokemon: normalized.pokemon.pokedex.length,
     hasCurrent: !!normalized.pokemon.current,
+    coins: normalized.coins,
+    bagItems: Object.values(normalized.bag).reduce((a, n) => a + n, 0),
+    shinyCharm: normalized.shinyCharm,
     activeDate: normalized.meta.activeDate,
     dateRange: days
       ? `${Object.keys(normalized.dailyLogs).sort()[0]} ~ ${Object.keys(normalized.dailyLogs).sort().slice(-1)[0]}`

@@ -69,9 +69,14 @@ t('소급 XP 지급 → 부화·진화·졸업·도감 등록까지 이어진다
   assert.ok(types.includes('hatch'), `hatch 없음: ${types}`);
   assert.ok(types.includes('evolve'), `evolve 없음: ${types}`);
   assert.ok(types.includes('graduate'), `graduate 없음: ${types}`);
-  assert.equal(st.pokemon.pokedex.length, 1);
-  assert.equal(st.pokemon.pokedex[0].speciesId, 4);
-  assert.equal(st.pokemon.pokedex[0].graduatedAt, '2026-12-13');
+  assert.equal(st.pokemon.pokedex.length, 3);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.speciesId), [4, 5, 6]);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.name), ['파이리', '리자드', '리자몽']);
+  assert.ok(st.pokemon.pokedex.every((e) => e.count === 1 && e.stageCount === 3));
+  assert.equal(st.pokemon.pokedex[0].stage, 1);
+  assert.equal(st.pokemon.pokedex[2].stage, 3);
+  assert.equal(st.pokemon.pokedex[2].graduatedAt, '2026-12-13');
+  assert.equal(st.pokemon.pokedex[0].graduatedAt, null);
   // 같은 소급을 다시 계산해도 XP가 두 번 붙지 않는다
   const curXp = game.liveXp(st.pokemon.current, st.meta.activeDate, game.dayStats(st, st.meta.activeDate).xpEarned);
   game.setRetroAll(st, past, true);
@@ -144,6 +149,271 @@ t('연속 달성일: 소급으로 채운 날도 이어서 계산된다', () => {
   }
   game.ensureTodayLog(st, '2026-12-13');
   assert.equal(game.streak(st), 2);
+});
+
+/* ── 도감 단계별 등록 · 상점/가방 ─────────────────── */
+import * as shop from '../js/shop.js';
+
+const LINE = { baseId: 158, chainIds: [158, 159, 160], names: ['리아코', '엘리게이', '장크로다일'], isShiny: false };
+
+function freshState(line = LINE, day = '2026-12-13') {
+  const st = store.createDefaultState();
+  st.meta.activeDate = day;
+  game.ensureTodayLog(st, day);
+  st.pokemon.current = game.newEgg(st, { xpBaseDate: day, xpBaseDayValue: 0 });
+  game.applyEggSpecies(st.pokemon.current, line);
+  return st;
+}
+
+function markDone(st, idx) {
+  const log = st.dailyLogs[st.meta.activeDate];
+  log.items[idx].status = 'done';
+  log.items[idx].completedAt = '07:00';
+}
+
+t('부화 30%에서 1단계, 60%·85%에서 2·3단계가 도감에 차례로 등록된다', () => {
+  const st = freshState();
+  markDone(st, 0);
+  markDone(st, 1);
+  const ev1 = game.reconcileProgression(st);
+  assert.deepEqual(ev1.map((e) => e.type), ['hatch']);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.speciesId), [158]);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.name), ['리아코']);
+  assert.equal(st.pokemon.pokedex[0].stage, 1);
+
+  markDone(st, 2);
+  game.reconcileProgression(st);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.speciesId), [158, 159]);
+
+  markDone(st, 3);
+  markDone(st, 4);
+  const ev3 = game.reconcileProgression(st);
+  assert.ok(ev3.some((e) => e.type === 'evolve' && e.stageIndex === 3));
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.speciesId), [158, 159, 160]);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.name), ['리아코', '엘리게이', '장크로다일']);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.stage), [1, 2, 3]);
+  assert.equal(st.pokemon.pokedex.length, 3, '졸업해도 항목은 3개 그대로');
+  assert.ok(st.pokemon.pokedex.every((e) => e.count === 1));
+  assert.equal(st.pokemon.pokedex[2].graduatedAt, st.meta.activeDate);
+  assert.equal(st.pokemon.pokedex[2].lastGraduatedAt, st.meta.activeDate);
+  assert.equal(st.pokemon.pokedex[0].graduatedAt, null);
+  assert.equal(st.pokemon.current.stage, 'egg');
+});
+
+t('같은 종을 또 키우면 새 항목 없이 count와 lastSeenAt만 갱신된다', () => {
+  const st = freshState();
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  assert.equal(st.pokemon.pokedex.length, 1);
+
+  st.pokemon.current = game.newEgg(st, { xpBaseDate: st.meta.activeDate, xpBaseDayValue: 0 });
+  game.applyEggSpecies(st.pokemon.current, LINE);
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  assert.equal(st.pokemon.pokedex.length, 1);
+  assert.equal(st.pokemon.pokedex[0].count, 2);
+  assert.equal(st.pokemon.pokedex[0].lastSeenAt, st.meta.activeDate);
+});
+
+t('새 알이 같은 종이라도 migrateDexStages가 count 증가를 막지 않는다', () => {
+  const st = freshState();
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  assert.equal(st.pokemon.pokedex[0].count, 1);
+
+  const egg = game.newEgg(st, { xpBaseDate: st.meta.activeDate, xpBaseDayValue: 0 });
+  game.applyEggSpecies(egg, LINE);
+  st.pokemon.current = egg;
+  game.migrateDexStages(st);
+  assert.deepEqual(st.pokemon.current.dexStages, [], '알 단계는 등록 전으로 남겨 둔다');
+
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  assert.equal(st.pokemon.pokedex.length, 1);
+  assert.equal(st.pokemon.pokedex[0].count, 2);
+});
+
+t('기존 세이브 보정: 최종형 1마리만 있던 도감에 앞단계가 채워진다', () => {
+  const st = store.normalizeState({
+    version: 1,
+    routines: [],
+    dailyLogs: {},
+    meta: { activeDate: '2026-12-13' },
+    pokemon: {
+      current: null,
+      pokedex: [{
+        key: '158', speciesId: 158, dexNo: 158, name: '장크로다일', finalId: 160,
+        isShiny: false, hatchedAt: '2026-12-10', graduatedAt: '2026-12-12', lastGraduatedAt: '2026-12-12',
+        chainIds: [158, 159, 160], names: ['리아코', '엘리게이', '장크로다일'], count: 1,
+      }],
+    },
+  });
+  const added = game.migrateDexStages(st);
+  assert.equal(added, 2);
+  assert.deepEqual(st.pokemon.pokedex.map((e) => e.speciesId).sort((a, b) => a - b), [158, 159, 160]);
+  const final = st.pokemon.pokedex.find((e) => e.speciesId === 160);
+  assert.equal(final.name, '장크로다일');
+  assert.equal(final.graduatedAt, '2026-12-12');
+  const base = st.pokemon.pokedex.find((e) => e.speciesId === 158);
+  assert.equal(base.name, '리아코');
+  assert.equal(base.stage, 1);
+  assert.equal(base.source, 'migrate');
+  // 두 번 돌려도 더 늘지 않는다(멱등)
+  assert.equal(game.migrateDexStages(st), 0);
+  assert.equal(st.pokemon.pokedex.length, 3);
+});
+
+t('코인: 체크하면 XP와 같은 양이 쌓이고, 해제 후 재체크해도 중복 지급되지 않는다', () => {
+  const st = freshState();
+  markDone(st, 0);
+  const first = shop.reconcileCoins(st);
+  assert.equal(first.gained, 20);
+  assert.equal(st.coins, 20);
+  assert.equal(shop.reconcileCoins(st).gained, 0, '다시 계산해도 더 쌓이지 않음');
+
+  st.dailyLogs[st.meta.activeDate].items[0].status = 'pending';
+  shop.reconcileCoins(st);
+  markDone(st, 0);
+  const again = shop.reconcileCoins(st);
+  assert.equal(again.gained, 0, '해제 → 재체크로 무한 파밍되지 않음');
+  assert.equal(st.coins, 20);
+});
+
+t('코인: 하루 목표 100% 달성 시 +30 코인과 이상한 사탕 1개(하루 한 번)', () => {
+  const st = freshState();
+  for (let i = 0; i < 5; i += 1) markDone(st, i);
+  const res = shop.reconcileCoins(st);
+  assert.equal(res.gained, 100);
+  assert.equal(res.bonus, 30);
+  assert.equal(res.candy, 1);
+  assert.equal(st.coins, 130);
+  assert.equal(shop.bagCount(st, 'candy'), 1);
+  const again = shop.reconcileCoins(st);
+  assert.equal(again.gained, 0);
+  assert.equal(again.bonus, 0);
+  assert.equal(st.coins, 130);
+});
+
+t('상점 구매: 코인 차감·가방 수량·부족/재구매 차단', () => {
+  const st = freshState();
+  st.coins = 500;
+  const a = shop.buyItem(st, 'candy', 2);
+  assert.equal(a.ok, true);
+  assert.equal(a.cost, 120);
+  assert.equal(st.coins, 380);
+  assert.equal(shop.bagCount(st, 'candy'), 2);
+
+  const b = shop.buyItem(st, 'eggRare', 1);
+  assert.equal(b.ok, true);
+  assert.equal(st.coins, 80);
+  assert.equal(shop.bagCount(st, 'eggRare'), 1);
+
+  const poor = shop.buyItem(st, 'charm', 1);
+  assert.equal(poor.ok, false);
+  assert.equal(poor.reason, 'coins');
+  assert.equal(st.coins, 80, '실패 시 코인이 빠지지 않음');
+
+  st.coins = 400;
+  const c = shop.buyItem(st, 'charm', 1);
+  assert.equal(c.ok, true);
+  assert.equal(st.shinyCharm, true);
+  assert.equal(st.coins, 0);
+  assert.equal(shop.buyItem(st, 'charm', 1).reason, 'owned');
+  assert.equal(shop.buyItem(st, 'mint', 3).reason, 'coins');
+});
+
+t('가방 사용: 이상한 사탕 +25 XP로 부화가 일어난다', () => {
+  const st = freshState();
+  shop.addBagItem(st, 'candy', 2);
+  const res = shop.useCandy(st);
+  assert.equal(res.ok, true);
+  assert.equal(res.granted, 25);
+  assert.equal(shop.bagCount(st, 'candy'), 1);
+  assert.equal(game.liveXp(st.pokemon.current, st.meta.activeDate, game.dayStats(st, st.meta.activeDate).xpEarned), 25);
+  assert.equal(game.reconcileProgression(st).length, 0, '25 XP로는 아직 부화 전');
+
+  const res2 = shop.useCandy(st);
+  assert.equal(res2.granted, 25);
+  const ev = game.reconcileProgression(st);
+  assert.deepEqual(ev.map((e) => e.type), ['hatch']);
+  assert.equal(st.pokemon.pokedex.length, 1);
+  assert.equal(st.pokemon.current.xp, 50);
+  assert.equal(shop.useCandy(st).reason, 'empty');
+});
+
+t('가방 사용: 민트는 부화 후에만, 성격이 다른 성격으로 바뀐다', () => {
+  const st = freshState();
+  shop.addBagItem(st, 'mint', 2);
+  const eggUse = shop.useMint(st);
+  assert.equal(eggUse.ok, false);
+  assert.equal(eggUse.reason, 'egg');
+  assert.equal(shop.bagCount(st, 'mint'), 2, '알 상태에서는 아이템이 소모되지 않음');
+
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  const before = st.pokemon.current.nature;
+  const res = shop.useMint(st);
+  assert.equal(res.ok, true);
+  assert.notEqual(res.to, before);
+  assert.equal(st.pokemon.current.nature, res.to);
+  assert.equal(shop.bagCount(st, 'mint'), 1);
+});
+
+t('가방 사용: 등급별 알이 현재 포켓몬을 새 알로 바꾼다', () => {
+  const st = freshState();
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  const prevName = st.pokemon.current.name;
+  shop.addBagItem(st, 'eggGreat', 1);
+  const res = shop.useEgg(st, 'eggGreat');
+  assert.equal(res.ok, true);
+  assert.equal(res.tier, 'great');
+  assert.equal(res.prevName, prevName);
+  assert.equal(st.pokemon.current.stage, 'egg');
+  assert.equal(st.pokemon.current.speciesId, null);
+  assert.equal(st.pokemon.current.eggTier, 'great');
+  assert.equal(shop.bagCount(st, 'eggGreat'), 0);
+  assert.equal(shop.useEgg(st, 'eggGreat').reason, 'empty');
+  // 이미 등록된 단계는 도감에 남아 있다
+  assert.equal(st.pokemon.pokedex.length, 1);
+});
+
+t('세이브: coins·bag·shinyCharm·단계 필드가 내보내기/정규화에 모두 담긴다', () => {
+  const st = freshState();
+  st.coins = 275;
+  shop.addBagItem(st, 'candy', 2);
+  st.shinyCharm = true;
+  game.grantXp(st, 30);
+  game.reconcileProgression(st);
+  const payload = store.buildExport(st);
+  assert.equal(payload.coins, 275);
+  assert.equal(payload.bag.candy, 2);
+  assert.equal(payload.shinyCharm, true);
+  assert.equal(payload.pokemon.pokedex[0].stage, 1);
+  assert.equal(payload.pokemon.pokedex[0].stageCount, 3);
+  assert.deepEqual(payload.pokemon.current.dexStages, [0]);
+
+  const back = store.normalizeState(JSON.parse(JSON.stringify(payload)));
+  assert.equal(back.coins, 275);
+  assert.equal(back.bag.candy, 2);
+  assert.equal(back.shinyCharm, true);
+  assert.equal(back.bag.eggRare, 0);
+  assert.deepEqual(back.pokemon.current.dexStages, [0]);
+  assert.equal(back.pokemon.pokedex[0].stage, 1);
+  assert.equal(back.pokemon.pokedex[0].lastSeenAt, st.meta.activeDate);
+
+  const v = store.validateSave(JSON.parse(JSON.stringify(payload)));
+  assert.equal(v.ok, true);
+  assert.equal(v.summary.coins, 275);
+  assert.equal(v.summary.bagItems, 2);
+  assert.equal(v.summary.shinyCharm, true);
+});
+
+t('이로치 확률: 빛나는 부적 보유 시 1/8', () => {
+  const st = store.createDefaultState();
+  assert.equal(game.shinyRateOf(st), 1 / 32);
+  st.shinyCharm = true;
+  assert.equal(game.shinyRateOf(st), 1 / 8);
 });
 
 console.log(results.join('\n'));

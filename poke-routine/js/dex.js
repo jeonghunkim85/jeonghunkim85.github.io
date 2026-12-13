@@ -59,12 +59,13 @@ export function renderDex() {
   }
 
   grid.innerHTML = shown.map((e) => `
-    <button type="button" class="dex-cell ${e.isShiny ? 'shiny' : ''}" data-entry="${e.id}" aria-label="${esc(e.name)} ${dexNoText(e.dexNo)}">
+    <button type="button" class="dex-cell ${e.isShiny ? 'shiny' : ''}" data-entry="${e.id}" aria-label="${esc(e.name)} ${dexNoText(e.dexNo)} ${stageLabel(e)}">
       <span class="no">${dexNoText(e.dexNo)}</span>
+      ${stageTag(e)}
       <img alt="${esc(e.name)}" loading="lazy" decoding="async" data-id="${e.finalId}" data-shiny="${e.isShiny ? 1 : 0}">
       <span class="nm">${esc(e.name)}</span>
       ${e.isShiny ? '<span class="st" aria-hidden="true">✨</span>' : ''}
-      ${e.count > 1 ? `<span class="cnt" title="졸업 ${e.count}회">×${e.count}</span>` : ''}
+      ${e.count > 1 ? `<span class="cnt" title="등록 ${e.count}회">×${e.count}</span>` : ''}
     </button>`).join('');
 
   $all('#dexGrid img').forEach((img) => {
@@ -79,11 +80,28 @@ function findEntry(id) {
   return st.pokemon.pokedex.find((e) => e.id === id || e.key === id);
 }
 
+function stageTag(e) {
+  const total = Number(e.stageCount) || 1;
+  const stage = Number(e.stage) || 1;
+  if (total < 2) return '';
+  return `<span class="stg" title="${stage}/${total}단계">${stage}단계</span>`;
+}
+
+function stageLabel(e) {
+  const total = Number(e.stageCount) || 1;
+  const stage = Number(e.stage) || 1;
+  return total < 2 ? '' : `${stage}/${total}단계`;
+}
+
 function openDexDetail(entry) {
   if (!entry) return;
   const obtained = entry.graduatedAt ? formatDay(entry.graduatedAt) : '—';
   const hatched = entry.hatchedAt ? formatDay(entry.hatchedAt) : '—';
+  const registered = entry.firstSeenAt ? formatDay(entry.firstSeenAt) : (entry.graduatedAt ? formatDay(entry.graduatedAt) : '—');
   const chain = (entry.names && entry.names.length) ? entry.names : [entry.name];
+  const total = Number(entry.stageCount) || Math.max(1, chain.length);
+  const stage = Math.max(1, Math.min(total, Number(entry.stage) || Math.max(1, chain.indexOf(entry.name) + 1)));
+  const stageText = total > 1 ? `${stage} / ${total}단계` : '단일 진화';
 
   const box = document.createElement('div');
   box.className = 'sheet-body';
@@ -93,8 +111,10 @@ function openDexDetail(entry) {
       <div class="detail-meta">
         <dl>
           <dt>도감</dt><dd>${dexNoText(entry.dexNo)}</dd>
+          <dt>단계</dt><dd>${stageText}</dd>
           <dt>세대</dt><dd>${entry.generation || generationOf(entry.speciesId)}세대</dd>
           <dt>성격</dt><dd>${esc(entry.nature || '—')}</dd>
+          <dt>등록일</dt><dd>${registered}</dd>
           <dt>부화</dt><dd>${hatched}</dd>
           <dt>졸업</dt><dd>${obtained}</dd>
           <dt>기록</dt><dd>${entry.count > 1 ? `${entry.count}번 등록` : '첫 등록'}</dd>
@@ -105,7 +125,7 @@ function openDexDetail(entry) {
     <div class="form-row">
       <span class="form-label">진화 라인</span>
       <div class="stage-line" style="justify-content:flex-start;font-size:.82rem">
-        ${chain.map((n, i) => (i === chain.length - 1 ? `<b>${esc(n)}</b>` : `<span>${esc(n)}</span>`)).join(' <i>→</i> ')}
+        ${chain.map((n, i) => (i === stage - 1 ? `<b>${esc(n)}</b>` : `<span>${esc(n)}</span>`)).join(' <i>→</i> ')}
       </div>
     </div>
   `;
@@ -115,7 +135,7 @@ function openDexDetail(entry) {
 
   openSheet({
     title: `${entry.isShiny ? '✨ ' : ''}${entry.name}`,
-    subtitle: `${entry.generation || generationOf(entry.speciesId)}세대 · ${dexNoText(entry.dexNo)} · ${esc(entry.nature || '')}`,
+    subtitle: `${entry.generation || generationOf(entry.speciesId)}세대 · ${dexNoText(entry.dexNo)}${total > 1 ? ` · ${stageText}` : ''}${entry.nature ? ` · ${esc(entry.nature)}` : ''}`,
     content: box,
     actions: [{ label: '닫기', kind: 'ghost' }],
   });

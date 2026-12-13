@@ -701,3 +701,42 @@ body[data-view="settings"] .view-settings{display:block}
 .pin-reset-box .btn{flex:1;min-width:0}
 #driveBody.is-off{opacity:.5}
 #driveBody.is-off .sync-row,#driveBody.is-off .switch-row{pointer-events:none}
+
+/* ── 상점 · 가방(코인) ──────────────────────────── */
+.pill.shop-pill{background:#FFF6E0;border-color:#F2DDAE;color:#8A5A08;font-weight:800;gap:5px}
+.pill.shop-pill b{font-weight:850;color:#B45309;font-variant-numeric:tabular-nums}
+.pill.shop-pill:active{transform:scale(.96)}
+.shop-wrap{display:flex;flex-direction:column;gap:10px}
+.shop-head-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.shop-balance{font-size:.86rem;font-weight:700;color:var(--ink-soft)}
+.shop-balance b{font-size:1rem;font-weight:850;color:var(--amber-deep);font-variant-numeric:tabular-nums}
+.shop-tabs{display:flex;gap:4px;padding:4px;background:#F4EEE2;border-radius:12px}
+.shop-tabs button{flex:1;height:40px;border-radius:9px;font-size:.87rem;font-weight:750;color:var(--muted)}
+.shop-tabs button.active{background:#fff;color:var(--ink);box-shadow:0 1px 5px rgba(120,95,60,.18)}
+.shop-body{display:flex;flex-direction:column;gap:8px}
+.shop-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.shop-ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:1.35rem;background:#FFF8EC;border:1px solid #F3E3C4;flex:none}
+.shop-item.tier-great .shop-ico{background:#EAF2FF;border-color:#CFE0FA}
+.shop-item.tier-rare .shop-ico{background:#F3EEFF;border-color:#DCCBFF}
+.shop-main{min-width:0;flex:1}
+.shop-name{font-size:.9rem;font-weight:750;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.shop-main .hint{margin-top:2px}
+.shop-buy{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.shop-buy .btn.small{min-height:34px}
+.shop-buy .btn:disabled{opacity:.45;pointer-events:none}
+.qty-pick{display:inline-flex;align-items:center;gap:2px;background:#F7F2E7;border-radius:9px;padding:2px}
+.qty-pick button{width:28px;height:28px;border-radius:7px;font-size:1rem;font-weight:800;color:var(--ink-soft)}
+.qty-pick button:active{background:#FFF3D6}
+.qty-pick span{min-width:20px;text-align:center;font-size:.84rem;font-weight:800;font-variant-numeric:tabular-nums}
+.bag-badge{font-size:.66rem;font-weight:750;color:#0E7A55;background:#E7F8F0;border:1px solid #C9EEDC;border-radius:999px;padding:1px 6px}
+.bag-qty{font-size:.82rem;color:var(--amber-deep)}
+.owned-tag{font-size:.74rem;font-weight:800;color:#6D28D9;background:linear-gradient(120deg,#EDE4FF,#FFF0FB);border:1px solid #DCCBFF;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.shop-foot{margin-top:2px}
+.dex-stage-tag{font-size:.66rem;font-weight:750;color:#1D4ED8;background:#F2F7FF;border:1px solid #DCE7FB;border-radius:999px;padding:1px 6px}
+@media (max-width:767px){
+  .shop-item{padding:9px 10px;gap:8px}
+  .shop-ico{width:38px;height:38px;font-size:1.15rem}
+  .shop-name{font-size:.84rem}
+}
+.dex-cell .stg{position:absolute;top:5px;left:6px;font-size:.58rem;font-weight:800;color:#1D4ED8;background:#F2F7FF;border:1px solid #DCE7FB;border-radius:5px;padding:0 3px;line-height:1.5}
+.shop-buy .btn.is-poor{filter:grayscale(.35);opacity:.62}

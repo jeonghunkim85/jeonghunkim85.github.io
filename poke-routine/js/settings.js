@@ -357,6 +357,7 @@ function previewImport(text) {
       <dt class="muted">체크 항목</dt><dd>${s.items}개</dd>
       <dt class="muted">기간</dt><dd>${esc(s.dateRange)}</dd>
       <dt class="muted">현재 포켓몬</dt><dd>${s.hasCurrent ? '있음' : '없음'}</dd>
+      <dt class="muted">코인·가방</dt><dd>🪙 ${s.coins || 0} · 아이템 ${s.bagItems || 0}개${s.shinyCharm ? ' · ✨ 부적 보유' : ''}</dd>
       <dt class="muted">스키마</dt><dd>v${s.version}</dd>
     </dl>
     <p class="sub">지금 브라우저에 저장된 데이터를 이 세이브로 <b>덮어씁니다</b>.</p>`;

@@ -10,6 +10,7 @@ import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bind
 import { sfx } from './fx.js';
 import { renderDex } from './dex.js';
 import { renderSettings, openRoutineEditor } from './settings.js';
+import { openShop } from './shop.js';
 import * as lock from './lock.js';
 
 const uiState = {
@@ -60,12 +61,25 @@ export function render() {
   if (!uiState.selectedDate) uiState.selectedDate = st.meta.activeDate;
   renderHeader();
   renderStage();
+  renderCoins();
   renderToday();
   renderCalendar();
   renderDetail();
   lock.renderLockUI();
   if (uiState.view === 'dex') renderDex();
   if (uiState.view === 'settings') renderSettings();
+}
+
+/* ── 코인 표시 ─────────────────────────────────── */
+export function renderCoins() {
+  const st = state();
+  if (!st) return;
+  const n = Math.max(0, Math.round(Number(st.coins) || 0));
+  const short = n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+  const el = $sel('#coinAmount');
+  if (el) el.textContent = `🪙 ${short}`;
+  const btn = $sel('#btnShop');
+  if (btn) btn.setAttribute('aria-label', `상점과 가방 열기 — 보유 코인 ${n}`);
 }
 
 export function renderHeader() {
@@ -691,6 +705,9 @@ export function bindUI() {
 
   const spriteBtn = $sel('#stageSpriteBtn');
   if (spriteBtn) spriteBtn.addEventListener('click', onStageTap);
+
+  const shopBtn = $sel('#btnShop');
+  if (shopBtn) shopBtn.addEventListener('click', () => openShop('shop'));
 
   const lockBtn = $sel('#btnParentLock');
   if (lockBtn) lockBtn.addEventListener('click', onParentLockClick);

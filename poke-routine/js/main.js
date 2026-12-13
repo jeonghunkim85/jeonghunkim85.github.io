@@ -11,6 +11,7 @@ import { playEvents, unlockAudio, sfx } from './fx.js';
 import { toast } from './ui-kit.js';
 import * as lock from './lock.js';
 import * as sync from './sync.js';
+import * as shop from './shop.js';
 
 /* 진단용 오류 수집(콘솔을 볼 수 없는 환경에서도 상태 확인 가능) */
 window.__pkErrors = [];
@@ -48,6 +49,7 @@ function rollover() {
 
   // 자정 직전에 100 XP를 넘겼는데 화면이 닫혀 있던 경우까지 놓치지 않게 먼저 정산한다
   game.reconcileProgression(st);
+  shop.reconcileCoins(st);
 
   for (const key of Object.keys(st.dailyLogs).sort()) {
     if (key < today) game.finalizeLog(st, key);
@@ -71,7 +73,11 @@ async function ensureEgg(force) {
   if (!force && Date.now() < eggFailAt) return;
   eggBusy = true;
   try {
-    const line = await api.resolveLine(api.pickRandomSpeciesId());
+    const tier = cur.eggTier || 'normal';
+    const rate = game.shinyRateOf(getState());
+    const speciesId = await api.pickEggSpeciesId(tier);
+    if (!speciesId) throw new Error('알 종을 뽑지 못했습니다.');
+    const line = await api.resolveLine(speciesId, { shinyRate: rate });
     const now = getState();
     const target = now.pokemon.current;
     if (target && !target.speciesId) {
@@ -92,7 +98,9 @@ function refreshAll(opts = {}) {
   const st = getState();
   if (!st) return;
   ensureTodayLog();
+  game.migrateDexStages(st);
   const events = game.reconcileProgression(st);
+  const coins = shop.reconcileCoins(st);
   store.saveState(st);
   render();
   lock.renderLockUI();
@@ -104,6 +112,9 @@ function refreshAll(opts = {}) {
     if (grad) {
       setTimeout(() => toast(`🎓 도감에 ${grad}마리 등록! 새 알이 놓였어요`, { kind: 'ok', ms: 3400 }), 600);
     }
+  }
+  if (coins.bonus) {
+    setTimeout(() => toast(`🎉 오늘 목표 달성! +${coins.bonus} 🪙 과 🍬 이상한 사탕 ${coins.candy}개`, { kind: 'ok', ms: 3600 }), 1500);
   }
   const cur = st.pokemon.current;
   if (cur && !cur.speciesId) ensureEgg(false);
@@ -118,7 +129,9 @@ function start() {
 
   const rolled = rollover();
   ensureTodayLog();
+  game.migrateDexStages(st);
   game.reconcileProgression(st);
+  shop.reconcileCoins(st);
   store.saveState(st);
 
   bindUI();

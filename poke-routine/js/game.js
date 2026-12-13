@@ -9,6 +9,13 @@ export const THRESHOLDS = [30, 60, 85];
 export const STAGE_KEYS = ['egg', 'hatched', 'evolved1', 'evolved2'];
 export const BUDGET = { relaxed: 40, evolve: 100, fast: 200 };
 export const SHINY_RATE = 1 / 32;
+export const SHINY_CHARM_RATE = 1 / 8;
+export const EGG_TIER_KEYS = ['normal', 'great', 'rare'];
+
+/** 이로치 부화 확률 — 빛나는 부적을 보유하면 1/8로 크게 오른다 */
+export function shinyRateOf(state) {
+  return state && state.shinyCharm ? SHINY_CHARM_RATE : SHINY_RATE;
+}
 
 export const NATURES = [
   '명랑', '조심', '대담', '차분', '용감', '온순', '장난', '느긋', '수줍', '의젓',
@@ -135,6 +142,8 @@ export function newEgg(state, opts = {}) {
     xpBaseDate: opts.xpBaseDate || null,
     xpBaseDayValue: Number(opts.xpBaseDayValue) || 0,
     pending: true,
+    eggTier: EGG_TIER_KEYS.includes(opts.eggTier) ? opts.eggTier : null,
+    dexStages: [],
   };
 }
 
@@ -162,35 +171,191 @@ function snapshotForEvent(p, v) {
   };
 }
 
-export function addToPokedex(state, p) {
-  const finalVisual = stageVisual({ ...p, stage: 'evolved2' });
-  const entryKey = `${p.speciesId}${p.isShiny ? '-s' : ''}`;
+/* ── 도감: 진화 단계별 등록 ──────────────────────── */
+export function dexKeyOf(speciesId, isShiny) {
+  return `${Number(speciesId)}${isShiny ? '-s' : ''}`;
+}
+
+/** 1·2·3단계가 진화 라인의 몇 번째 칸인지(2단계 라인은 마지막 칸으로 모인다) */
+export function dexStageIndexFor(stageIdx, chainLen) {
+  if (!chainLen) return -1;
+  return Math.min(Math.max(stageIdx - 1, 0), chainLen - 1);
+}
+
+/**
+ * 한 개체의 해당 진화 단계(chainIdx = 0부터)를 도감에 등록한다.
+ * 같은 단계를 다시 등록해도(재계산·새로고침) 이 개체에서는 count를 두 번 올리지 않고 lastSeenAt만 갱신한다.
+ */
+export function registerDexStage(state, p, chainIdx, opts = {}) {
+  const ids = Array.isArray(p.chainIds) ? p.chainIds : [];
+  const speciesId = Number(ids[chainIdx]);
+  if (!Number.isFinite(speciesId) || speciesId <= 0) return null;
+  const names = Array.isArray(p.names) ? p.names : [];
   const now = state.meta.activeDate;
-  const existing = state.pokemon.pokedex.find((e) => e.key === entryKey);
-  if (existing) {
-    existing.count = (Number(existing.count) || 1) + 1;
-    existing.lastGraduatedAt = now;
-    return existing;
+  const key = dexKeyOf(speciesId, p.isShiny);
+  if (!Array.isArray(p.dexStages)) p.dexStages = [];
+  const firstForThisPokemon = !p.dexStages.includes(chainIdx);
+  const pokedex = state.pokemon.pokedex;
+  let entry = pokedex.find((e) => dexKeyOf(e.speciesId, e.isShiny) === key || e.key === key);
+  if (entry) {
+    if (firstForThisPokemon) entry.count = Math.max(1, Number(entry.count) || 1) + 1;
+    entry.lastSeenAt = now;
+    if (!entry.firstSeenAt) entry.firstSeenAt = now;
+    entry.key = key;
+    if (!entry.stage) entry.stage = chainIdx + 1;
+    if (!entry.stageCount) entry.stageCount = Math.max(1, ids.length);
+    if (opts.graduated) {
+      if (!entry.graduatedAt) entry.graduatedAt = now;
+      entry.lastGraduatedAt = now;
+    }
+  } else {
+    entry = {
+      key,
+      id: uid('dx'),
+      speciesId,
+      dexNo: speciesId,
+      name: names[chainIdx] || p.name || '포켓몬',
+      finalId: speciesId,
+      isShiny: !!p.isShiny,
+      nature: p.nature,
+      generation: generationOf(speciesId),
+      hatchedAt: p.hatchedAt || null,
+      graduatedAt: opts.graduated ? now : null,
+      lastGraduatedAt: opts.graduated ? now : null,
+      chainIds: ids.slice(0, 3),
+      names: names.slice(0, 3),
+      count: 1,
+      stage: chainIdx + 1,
+      stageCount: Math.max(1, ids.length),
+      firstSeenAt: now,
+      lastSeenAt: now,
+      source: opts.source || (chainIdx === 0 ? 'hatch' : 'evolve'),
+    };
+    pokedex.push(entry);
   }
-  const entry = {
-    key: entryKey,
-    id: uid('dx'),
-    speciesId: p.speciesId,
-    dexNo: p.dexNo || p.speciesId,
-    name: finalVisual.name,
-    finalId: finalVisual.spriteId || p.speciesId,
-    isShiny: !!p.isShiny,
-    nature: p.nature,
-    generation: generationOf(p.speciesId || 0),
-    hatchedAt: p.hatchedAt,
-    graduatedAt: now,
-    lastGraduatedAt: now,
-    chainIds: (p.chainIds || []).slice(0, 3),
-    names: (p.names || []).slice(0, 3),
-    count: 1,
-  };
-  state.pokemon.pokedex.push(entry);
+  if (firstForThisPokemon) p.dexStages.push(chainIdx);
   return entry;
+}
+
+/** 지금 단계까지의 모든 진화형을 도감에 올린다(부화·진화·종 정보 지연 도착 모두 커버) */
+export function registerStagesUpTo(state, p, stageIdx) {
+  if (!p || !p.speciesId) return [];
+  const ids = Array.isArray(p.chainIds) ? p.chainIds : [];
+  const out = [];
+  for (let s = 1; s <= Math.min(3, stageIdx); s += 1) {
+    const idx = dexStageIndexFor(s, ids.length);
+    if (idx < 0) continue;
+    const e = registerDexStage(state, p, idx, {});
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+/** 졸업(100%) — 마지막 진화형을 도감에 등록하고 졸업 기록을 남긴다 */
+export function addToPokedex(state, p) {
+  const ids = Array.isArray(p.chainIds) ? p.chainIds : [];
+  const lastIdx = ids.length ? Math.min(ids.length, 3) - 1 : 0;
+  registerStagesUpTo(state, p, ids.length || 1);
+  return registerDexStage(state, p, lastIdx, { graduated: true, source: 'graduate' });
+}
+
+function laterKey(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return a > b ? a : b;
+}
+
+/**
+ * 기존 세이브 보정: 예전에는 졸업할 때 최종 진화형 1마리만 등록되어 앞단계가 비어 있었다.
+ * ① 옛 항목(speciesId=라인 첫 단계, finalId=최종형)을 최종형 항목으로 바로잡고
+ * ② 앞 단계 항목을 만들어 채운다. ③ 같은 종+이로치 항목은 하나로 합친다.
+ */
+export function migrateDexStages(state) {
+  if (!state || !state.pokemon || !Array.isArray(state.pokemon.pokedex)) return 0;
+  const now = state.meta.activeDate;
+  let added = 0;
+
+  for (const e of state.pokemon.pokedex) {
+    const ids = Array.isArray(e.chainIds) ? e.chainIds : [];
+    if (ids.length > 1 && e.finalId && ids.includes(e.finalId) && Number(e.speciesId) !== Number(e.finalId)) {
+      const i = ids.indexOf(e.finalId);
+      e.speciesId = e.finalId;
+      e.dexNo = e.finalId;
+      if (e.names && e.names[i]) e.name = e.names[i];
+      e.stage = i + 1;
+      e.stageCount = ids.length;
+    }
+    if (!e.stage) e.stage = Math.max(1, (Array.isArray(e.chainIds) ? e.chainIds.indexOf(e.speciesId) : -1) + 1);
+    if (!e.stageCount) e.stageCount = Math.max(1, (Array.isArray(e.chainIds) ? e.chainIds.length : 1));
+    e.key = dexKeyOf(e.speciesId, e.isShiny);
+    if (!e.firstSeenAt) e.firstSeenAt = e.hatchedAt || e.graduatedAt || now;
+    if (!e.lastSeenAt) e.lastSeenAt = e.lastGraduatedAt || e.graduatedAt || e.hatchedAt || now;
+  }
+
+  /* 같은 종+이로치 항목 합치기 */
+  const byKey = new Map();
+  for (const e of state.pokemon.pokedex) {
+    const hit = byKey.get(e.key);
+    if (!hit) { byKey.set(e.key, e); continue; }
+    hit.count = Math.max(1, Number(hit.count) || 1) + Math.max(1, Number(e.count) || 1);
+    hit.firstSeenAt = laterKey(hit.firstSeenAt, e.firstSeenAt);
+    hit.lastSeenAt = laterKey(hit.lastSeenAt, e.lastSeenAt);
+    hit.graduatedAt = laterKey(hit.graduatedAt, e.graduatedAt);
+    hit.lastGraduatedAt = laterKey(hit.lastGraduatedAt, e.lastGraduatedAt);
+  }
+  state.pokemon.pokedex = Array.from(byKey.values());
+
+  /* 앞 단계 채우기 */
+  const have = new Set(state.pokemon.pokedex.map((e) => e.key));
+  for (const e of state.pokemon.pokedex.slice()) {
+    const ids = Array.isArray(e.chainIds) ? e.chainIds : [];
+    const stage = Math.max(1, Number(e.stage) || 1);
+    for (let i = 0; i < Math.min(stage - 1, ids.length); i += 1) {
+      const key = dexKeyOf(ids[i], e.isShiny);
+      if (have.has(key)) continue;
+      const seenAt = e.firstSeenAt || e.hatchedAt || e.graduatedAt || now;
+      state.pokemon.pokedex.push({
+        key,
+        id: uid('dx'),
+        speciesId: ids[i],
+        dexNo: ids[i],
+        name: (e.names && e.names[i]) || '포켓몬',
+        finalId: ids[i],
+        isShiny: !!e.isShiny,
+        nature: e.nature || '',
+        generation: generationOf(ids[i]),
+        hatchedAt: e.hatchedAt || null,
+        graduatedAt: null,
+        lastGraduatedAt: null,
+        chainIds: ids.slice(0, 3),
+        names: (e.names || []).slice(0, 3),
+        count: 1,
+        stage: i + 1,
+        stageCount: Math.max(1, ids.length),
+        firstSeenAt: seenAt,
+        lastSeenAt: seenAt,
+        source: 'migrate',
+      });
+      have.add(key);
+      added += 1;
+    }
+  }
+
+  /* 현재 키우는 포켓몬이 이미 지나온 단계는 다시 세지 않도록 표시한다.
+     (알 단계는 아직 등록 전이므로 건드리지 않는다 — 알을 깨면 새로 카운트되어야 함) */
+  const cur = state.pokemon.current;
+  if (cur) {
+    if (!Array.isArray(cur.dexStages)) cur.dexStages = [];
+    const reached = STAGE_KEYS.indexOf(cur.stage);
+    if (!cur.dexStages.length && reached > 0 && Array.isArray(cur.chainIds)) {
+      cur.chainIds.forEach((sid, idx) => {
+        if (idx + 1 > reached) return;
+        const exists = state.pokemon.pokedex.some((e) => Number(e.speciesId) === Number(sid) && !!e.isShiny === !!cur.isShiny);
+        if (exists) cur.dexStages.push(idx);
+      });
+    }
+  }
+  return added;
 }
 
 /** 오늘 XP를 반영해 단계 전환·졸업을 처리하고 연출용 이벤트 목록을 돌려준다. */
@@ -218,6 +383,8 @@ export function reconcileProgression(state) {
       for (let i = cur + 1; i <= idx; i += 1) {
         p.stage = STAGE_KEYS[i];
         if (i === 1 && !p.hatchedAt) p.hatchedAt = key;
+        /* 부화·진화하는 순간 해당 단계 포켓몬을 도감에 개별 등록 */
+        registerStagesUpTo(state, p, i);
         events.push({
           type: i === 1 ? 'hatch' : 'evolve',
           stageIndex: i,
@@ -229,6 +396,8 @@ export function reconcileProgression(state) {
       p.stage = STAGE_KEYS[idx];
       if (idx === 0) p.hatchedAt = null;
     }
+    /* 알 종류가 늦게 확정된 경우처럼 단계 전환 없이 지나가는 경우도 놓치지 않는다 */
+    if (idx > 0) registerStagesUpTo(state, p, idx);
 
     if (graduating) {
       // 종 정보가 아직 도착하지 않은 알은 도감에 넣지 않는다(다음 갱신 때 처리)
