@@ -7,6 +7,15 @@
 - 빌드 없음: 순수 HTML + CSS + Vanilla JS(ES Modules). `master`에 푸시하면 GitHub Pages가 바로 서빙합니다.
 - **정적 파일을 고칠 때**: `index.html`의 `css/app.css?v=…`, `js/main.js?v=…` 값과 `sw.js`의 `VERSION`을 함께 올려 주세요. 그래야 브라우저·CDN 캐시(10분)에 묶이지 않고 바로 반영됩니다.
 
+## 안드로이드 앱 (APK · 홈 화면 위젯)
+
+같은 웹앱을 WebView로 담은 안드로이드 앱이 `poke-routine-android/` 에 있습니다.
+
+- 내려받기: <https://github.com/jeonghunkim85/jeonghunkim85.github.io/releases/tag/android-v1.0.0> (`poke-routine-v1.0.0.apk`)
+- 홈 화면 위젯: 지금 키우는 포켓몬 그림·이름·단계, XP 진행률, 오늘 루틴 완료 수, 코인
+- 웹앱과의 연결점: `js/game.js` `widgetSnapshot()`, `js/main.js` `pushWidgetState()`. `window.AndroidBridge` 가 있을 때만 동작하고 브라우저에서는 아무 일도 하지 않습니다.
+- 세이브 내보내기는 앱 안에서 `AndroidBridge.saveTextFile` 로 다운로드 폴더에 저장합니다(WebView는 `blob:` 다운로드 불가).
+
 ## 핵심 동작
 
 | 단계 | 조건 | 연출 |
