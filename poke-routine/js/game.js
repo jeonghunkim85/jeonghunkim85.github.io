@@ -11,6 +11,8 @@ export const BUDGET = { relaxed: 40, evolve: 100, fast: 200 };
 export const SHINY_RATE = 1 / 32;
 export const SHINY_CHARM_RATE = 1 / 8;
 export const EGG_TIER_KEYS = ['normal', 'great', 'rare'];
+/* 홈 화면 위젯·앱 표시용 단계 이름(화면의 이모지 라벨과 같은 단계) */
+export const STAGE_LABEL = ['알', '부화', '1진화', '2진화'];
 
 /** 이로치 부화 확률 — 빛나는 부적을 보유하면 1/8로 크게 오른다 */
 export function shinyRateOf(state) {
@@ -126,6 +128,39 @@ export function stageVisual(p) {
     chainNames: names.slice(0, 3),
     chainIds: ids.slice(0, 3),
     maxStage: Math.min(Math.max(ids.length, 1), 3),
+  };
+}
+
+/* 안드로이드 위젯용 요약 — renderStage()와 같은 기준으로 이름·단계·XP·진행률·오늘 완료를 계산한다.
+   (스프라이트 URL은 순환 import를 피하려고 호출하는 쪽에서 api.js로 붙인다) */
+export function widgetSnapshot(state, key = state.meta && state.meta.activeDate) {
+  const k = key || dateKey();
+  const p = state.pokemon && state.pokemon.current;
+  const stats = dayStats(state, k);
+  const xp = p ? liveXp(p, k, stats.xpEarned) : 0;
+  const visualIdx = p && p.speciesId ? stageIndexFor(xp) : 0;
+  const isEgg = visualIdx === 0;
+  /* 화면(stageVisual+stageIndexFor)과 같은 매핑: XP 단계에 맞는 진화 전 이름·스프라이트 */
+  const ids = p && Array.isArray(p.chainIds) && p.chainIds.length ? p.chainIds : (p && p.speciesId ? [p.speciesId] : []);
+  const names = p && Array.isArray(p.names) && p.names.length
+    ? p.names
+    : (p && p.name && p.name !== '알' ? [p.name] : []);
+  const i = Math.min(Math.max(visualIdx - 1, 0), Math.max(ids.length - 1, 0));
+  const target = GRADUATE_XP;
+  return {
+    pokemonName: isEgg ? '신비한 알' : (names[i] || (p && p.name) || '포켓몬'),
+    stageLabel: STAGE_LABEL[visualIdx] || STAGE_LABEL[0],
+    stageIndex: visualIdx,
+    isEgg,
+    spriteId: isEgg ? 0 : (ids[i] || (p && p.speciesId) || 0),
+    isShiny: !!(p && p.isShiny && !isEgg),
+    xp: Math.round(xp),
+    xpTarget: target,
+    progressPct: Math.max(0, Math.min(100, Math.round((xp / target) * 100))),
+    todayDone: stats.done + stats.late,
+    todayTotal: stats.total,
+    coins: Math.max(0, Math.round(Number(state.coins) || Number(state.shop && state.shop.coins) || 0)),
+    date: k,
   };
 }
 

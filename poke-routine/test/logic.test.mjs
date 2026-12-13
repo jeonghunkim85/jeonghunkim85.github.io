@@ -526,5 +526,56 @@ t('자정 넘김: 하루 154 XP를 넘긴 새 알의 54 XP가 다음 날로 이�
   assert.equal(game.liveXp(st.pokemon.current, '2026-12-14', game.dayStats(st, '2026-12-14').xpEarned), 54);
 });
 
+t('안드로이드 위젯: 알 단계에서는 이름·단계·진행률·스프라이트가 화면과 같은 기준으로 나온다', () => {
+  const st = store.createDefaultState();
+  st.meta.activeDate = '2026-12-14';
+  game.ensureTodayLog(st, st.meta.activeDate);
+  st.pokemon.current = game.newEgg(st, { xpBaseDate: st.meta.activeDate, xpBaseDayValue: 0 });
+  game.applyEggSpecies(st.pokemon.current, {
+    baseId: 4, chainIds: [4, 5, 6], names: ['파이리', '리자드', '리자몽'], isShiny: false,
+  });
+  st.coins = 120;
+  const log = st.dailyLogs[st.meta.activeDate];
+  log.items[0].status = 'done';
+  const snap = game.widgetSnapshot(st);
+  assert.equal(snap.pokemonName, '신비한 알');
+  assert.equal(snap.stageLabel, '알');
+  assert.equal(snap.isEgg, true);
+  assert.equal(snap.spriteId, 0, '알은 스프라이트를 보여 주지 않는다');
+  assert.equal(snap.xp, 20, '5개 목표에서 1개 완료 = 20 XP');
+  assert.equal(snap.progressPct, 20);
+  assert.equal(snap.todayTotal, 5);
+  assert.equal(snap.coins, 120);
+  assert.equal(snap.xpTarget, 100);
+  assert.equal(snap.date, st.meta.activeDate);
+});
+
+t('안드로이드 위젯: 부화·진화 단계에서는 이름·스프라이트·진행률이 단계에 맞게 갱신된다', () => {
+  const st = store.createDefaultState();
+  st.meta.activeDate = '2026-12-14';
+  game.ensureTodayLog(st, st.meta.activeDate);
+  st.pokemon.current = game.newEgg(st, { xpBaseDate: st.meta.activeDate, xpBaseDayValue: 0 });
+  game.applyEggSpecies(st.pokemon.current, {
+    baseId: 4, chainIds: [4, 5, 6], names: ['파이리', '리자드', '리자몽'], isShiny: false,
+  });
+  const key = st.meta.activeDate;
+  st.pokemon.current.xp = 40;
+  st.pokemon.current.xpBase = 40;
+  st.pokemon.current.xpBaseDate = key;
+  st.pokemon.current.xpBaseDayValue = 0;
+  const hatched = game.widgetSnapshot(st);
+  assert.equal(hatched.stageLabel, '부화');
+  assert.equal(hatched.pokemonName, '파이리');
+  assert.equal(hatched.spriteId, 4);
+  assert.equal(hatched.progressPct, 40);
+  st.pokemon.current.xp = 90;
+  st.pokemon.current.xpBase = 90;
+  const evolved = game.widgetSnapshot(st);
+  assert.equal(evolved.stageLabel, '2진화');
+  assert.equal(evolved.pokemonName, '리자몽');
+  assert.equal(evolved.spriteId, 6);
+  assert.equal(evolved.progressPct, 90);
+});
+
 console.log(results.join('\n'));
 console.log(results.every((r) => r.startsWith('✅')) ? '\nALL PASS' : '\nSOME FAILED');

@@ -105,6 +105,28 @@ function notifyGoalBonus(coins, delay = 1500) {
   setTimeout(() => toast(msg, { kind: 'ok', ms: 3600 }), delay);
 }
 
+/* ── 안드로이드 앱(WebView)·홈 화면 위젯 연동 ─────────── */
+/* 네이티브 앱(AndroidBridge)에서만 동작한다. 일반 브라우저에서는 조용히 넘어간다. */
+function pushWidgetState() {
+  const bridge = window.AndroidBridge;
+  if (!bridge || typeof bridge.updateWidget !== 'function') return;
+  try {
+    const st = getState();
+    if (!st) return;
+    const snap = game.widgetSnapshot(st);
+    const payload = {
+      ...snap,
+      /* 위젯은 정지 이미지만 보여 줄 수 있어 웹 화면(움직이는 GIF) 대신 같은 포켓몬의
+         공식 일러스트 PNG를 먼저 쓰고, 실패하면 기본 스프라이트 PNG로 넘긴다. */
+      spriteUrl: snap.spriteId ? api.artwork(snap.spriteId, snap.isShiny) : '',
+      spriteFallbackUrl: snap.spriteId ? api.plainSprite(snap.spriteId, snap.isShiny) : '',
+    };
+    bridge.updateWidget(JSON.stringify(payload));
+  } catch (e) {
+    console.warn('[포켓루틴] 위젯 상태를 보내지 못했습니다.', e);
+  }
+}
+
 /* ── 전체 갱신 ──────────────────────────────────── */
 function refreshAll(opts = {}) {
   const st = getState();
@@ -116,7 +138,7 @@ function refreshAll(opts = {}) {
   store.saveState(st);
   render();
   lock.renderLockUI();
-  sync.onStateChanged();
+  pushWidgetState();
   sync.onStateChanged();
   if (events.length) {
     playEvents(events, { sound: st.settings.soundEnabled !== false && !opts.silent });
@@ -149,13 +171,13 @@ function start() {
   bindSettings();
   render();
   lock.renderLockUI();
+  pushWidgetState();
   /* 앱을 열 때 뒤늦게 정산된 목표 달성 보너스도 알린다(화면이 그려진 뒤에) */
   notifyGoalBonus(coins, 1200);
   if (location.hash === '#dex') setView('dex');
   if (location.hash === '#settings') setView('settings');
   ensureEgg(true);
   sync.preload();
-  sync.initSync();
   sync.initSync();
 
   // 첫 사용자 제스처에서 오디오 잠금 해제(iOS)

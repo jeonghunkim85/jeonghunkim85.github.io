@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">포켓루틴</string>
+    <string name="widget_name">포켓루틴 상태</string>
+    <string name="widget_description">지금 키우는 포켓몬과 경험치, 오늘 루틴 진행을 보여 줍니다.</string>
+    <string name="widget_empty_title">포켓루틴</string>
+    <string name="widget_empty_hint">포켓루틴을 열어 시작해 주세요</string>
+    <string name="widget_sprite_desc">현재 포켓몬</string>
+    <string name="widget_title_format">%1$s · %2$s</string>
+    <string name="widget_xp_format">%1$d / %2$d XP (%3$d%%)</string>
+    <string name="widget_footer_format">오늘 %1$d / %2$d · 🪙 %3$d</string>
+</resources>

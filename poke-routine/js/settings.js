@@ -296,6 +296,14 @@ function exportFileName() {
 function downloadJson() {
   const st = state();
   const text = store.exportJson(st);
+  /* 안드로이드 앱에서는 WebView가 blob: 다운로드를 지원하지 않아 네이티브 저장 경로로 넘긴다 */
+  const bridge = window.AndroidBridge;
+  if (bridge && typeof bridge.saveTextFile === 'function') {
+    try {
+      bridge.saveTextFile(exportFileName(), text);
+      return;
+    } catch (e) { /* 실패하면 아래 브라우저 저장 경로로 */ }
+  }
   try {
     const blob = new Blob([text], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
