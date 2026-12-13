@@ -3,7 +3,7 @@ import { getState, refresh } from './context.js';
 import * as game from './game.js';
 import { spriteChain, pokemonInfo } from './api.js';
 import {
-  $sel, $all, esc, formatDateLong, formatDateShort, keyToDate,
+  $sel, $all, esc, formatDateLong, formatDateShort, keyToDate, WEEKDAYS,
   minutesLeft, humanLeft, generationOf, nowMinutes,
 } from './util.js';
 import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bindSheetOnce } from './ui-kit.js';
@@ -73,7 +73,12 @@ export function renderHeader() {
   const dateEl = $sel('#headerDate');
   if (dateEl) {
     const narrow = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
-    dateEl.textContent = narrow ? formatDateShort(st.meta.activeDate) : formatDateLong(st.meta.activeDate);
+    if (narrow) {
+      const d = keyToDate(st.meta.activeDate);
+      dateEl.textContent = `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAYS[d.getDay()]})`;
+    } else {
+      dateEl.textContent = formatDateLong(st.meta.activeDate);
+    }
   }
   const streakEl = $sel('#headerStreak');
   if (streakEl) {
