@@ -2,6 +2,7 @@
 import {
   dateKey, weekdayOf, addDays, nowHHMM, hhmmToMin, uid, clamp, round1, generationOf,
 } from './util.js';
+import { DEFAULT_ROUTINES } from './store.js';
 
 export const GRADUATE_XP = 100;
 export const THRESHOLDS = [30, 60, 85];
@@ -230,6 +231,8 @@ export function reconcileProgression(state) {
     }
 
     if (graduating) {
+      // 종 정보가 아직 도착하지 않은 알은 도감에 넣지 않는다(다음 갱신 때 처리)
+      if (!p.speciesId) break;
       events.push({ type: 'graduate', pokemon: snapshotForEvent(p, stageVisual(p)), xp: GRADUATE_XP });
       addToPokedex(state, p);
       const leftover = Math.max(0, xp - GRADUATE_XP);
@@ -453,6 +456,131 @@ export function nextThresholdFor(xp) {
 
 export function levelOf(xp) {
   return clamp(5 + Math.floor(xp / 5), 1, 25);
+}
+
+/* ── 기본 체크리스트 5개 적용 ───────────────────── */
+export function applyDefaultRoutines(state) {
+  const key = state.meta.activeDate;
+  const log = state.dailyLogs[key] || null;
+  const adHoc = log ? log.items.filter((i) => i.isAdHoc) : [];
+  const prevByTitle = new Map();
+  if (log) {
+    for (const it of log.items) if (!it.isAdHoc) prevByTitle.set(it.title, it);
+  }
+  state.routines = DEFAULT_ROUTINES.map((r) => ({
+    id: uid('rt'),
+    title: r.title,
+    emoji: r.emoji,
+    deadline: r.deadline || null,
+    days: r.days.slice(),
+    active: true,
+    createdAt: new Date().toISOString(),
+  }));
+  const wd = weekdayOf(key);
+  const items = [];
+  for (const r of state.routines) {
+    if (!r.active || !r.days.includes(wd)) continue;
+    const prev = prevByTitle.get(r.title);
+    const keep = prev && ['done', 'late', 'missed'].includes(prev.status);
+    items.push({
+      id: uid('it'),
+      routineId: r.id,
+      title: r.title,
+      emoji: r.emoji,
+      deadline: r.deadline || null,
+      isAdHoc: false,
+      carryOver: false,
+      status: keep ? prev.status : 'pending',
+      completedAt: keep ? (prev.completedAt || null) : null,
+      retro: keep ? !!prev.retro : false,
+      xpEarned: 0,
+      xpMax: 0,
+    });
+  }
+  if (log) {
+    log.items = items.concat(adHoc);
+  } else if (items.length) {
+    state.dailyLogs[key] = {
+      date: key, items, goal: 0, goalAchieved: false, confirmed: false,
+      createdAt: new Date().toISOString(),
+    };
+  }
+  dayStats(state, key);
+  return state.routines.length;
+}
+
+/* ── 과거 기록 소급 적용(부모님 전용) ───────────── */
+const RETRO_STATUSES = ['pending', 'done', 'late'];
+
+/** 과거 날짜의 항목 상태를 바꾼다. 완료 시각은 알 수 없으므로 retro 표시로 남긴다. */
+export function setRetroStatus(state, key, itemId, status) {
+  const log = state.dailyLogs[key];
+  if (!log || !RETRO_STATUSES.includes(status)) return null;
+  const it = log.items.find((i) => i.id === itemId);
+  if (!it) return null;
+  it.status = status;
+  it.retro = true;
+  it.completedAt = null;
+  log.editedAt = new Date().toISOString();
+  return it;
+}
+
+/** 과거 날짜 전체를 완료(true) 또는 미완료(false)로 한 번에 채운다. */
+export function setRetroAll(state, key, complete) {
+  if (!state.dailyLogs[key]) state.dailyLogs[key] = buildLog(state, key, []);
+  const log = state.dailyLogs[key];
+  if (!log.items.length) return null;
+  for (const it of log.items) {
+    it.status = complete ? 'done' : 'pending';
+    it.retro = true;
+    it.completedAt = null;
+  }
+  log.editedAt = new Date().toISOString();
+  return log;
+}
+
+/** 히스토리만 다시 계산해 기록 확정 상태를 유지한다(오늘 날짜는 확정하지 않는다). */
+export function refreshRetroLog(state, key) {
+  const log = state.dailyLogs[key];
+  if (!log) return null;
+  dayStats(state, key);
+  if (key < state.meta.activeDate) log.confirmed = true;
+  return log;
+}
+
+/** 과거 기록에서 늘어난 XP를 현재 포켓몬에게 실제로 지급한다(중복 지급 방지는 차분 계산). */
+export function grantXp(state, delta) {
+  const add = round1(Number(delta) || 0);
+  if (!(add > 0)) return 0;
+  const key = state.meta.activeDate;
+  const stats = dayStats(state, key);
+  if (!state.pokemon.current) {
+    state.pokemon.current = newEgg(state, { xpBaseDate: key, xpBaseDayValue: stats.xpEarned });
+  }
+  const p = state.pokemon.current;
+  const before = liveXp(p, key, stats.xpEarned);
+  const next = Math.max(0, round1(before + add));
+  p.xpBase = next;
+  p.xpBaseDate = key;
+  p.xpBaseDayValue = stats.xpEarned;
+  p.xp = next;
+  return round1(next - before);
+}
+
+/**
+ * 과거 기록 소급으로 얻은 XP를 현재 포켓몬에게 지급한다.
+ * log.xpGranted(이 날짜에서 지금까지 지급한 누적 XP)와 비교해 차분만 준다.
+ * 완료를 잠갔다 다시 켜도 이미 준 몫은 다시 주지 않는다(중복 지급 방지).
+ */
+export function creditRetroXp(state, key, afterXp) {
+  const log = state.dailyLogs[key];
+  if (!log) return 0;
+  const already = Number(log.xpGranted) || 0;
+  const delta = round1((Number(afterXp) || 0) - already);
+  if (!(delta > 0)) return 0;
+  const granted = grantXp(state, delta);
+  log.xpGranted = round1(already + granted);
+  return granted;
 }
 
 export function todayKey() { return dateKey(); }

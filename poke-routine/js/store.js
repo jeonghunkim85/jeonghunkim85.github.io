@@ -6,13 +6,16 @@ export const SCHEMA_VERSION = 1;
 export const GROWTH_MODES = ['relaxed', 'evolve', 'fast'];
 export const STATUSES = ['pending', 'done', 'late', 'missed'];
 
-const SAMPLE_ROUTINES = [
-  { title: '아침 물 한 잔 마시기', emoji: '💧', deadline: '08:30', days: [0, 1, 2, 3, 4, 5, 6] },
-  { title: '스트레칭 10분', emoji: '🧘', deadline: '09:00', days: [1, 2, 3, 4, 5] },
-  { title: '영양제 챙겨 먹기', emoji: '💊', deadline: '20:00', days: [0, 1, 2, 3, 4, 5, 6] },
-  { title: '샤워 끝내기', emoji: '🚿', deadline: '21:30', days: [0, 1, 2, 3, 4, 5, 6] },
-  { title: '독서 15분', emoji: '📖', deadline: null, days: [0, 1, 2, 3, 4, 5, 6] },
-  { title: '책상 정리하기', emoji: '🧹', deadline: null, days: [1, 2, 3, 4, 5] },
+export const DEFAULT_PIN = '0000';
+export const PIN_PATTERN = /^\d{4}$/;
+
+/** 서은이의 실제 데일리 체크리스트 5개 (신규 사용자·'기본 체크리스트 적용' 시 사용) */
+export const DEFAULT_ROUTINES = [
+  { title: '아침에 일찍 일어나기', emoji: '⏰', deadline: '07:50', days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '수학 1 페이지', emoji: '✏️', deadline: null, days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '영어(라즈) 1권', emoji: '📚', deadline: null, days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '줄넘기 20회', emoji: '🏃', deadline: null, days: [0, 1, 2, 3, 4, 5, 6] },
+  { title: '샤워하기', emoji: '🚿', deadline: '21:30', days: [0, 1, 2, 3, 4, 5, 6] },
 ];
 
 export function makeRoutine(src = {}) {
@@ -37,9 +40,15 @@ export function createDefaultState() {
     version: SCHEMA_VERSION,
     createdAt: now,
     settings: { dailyGoalCount: 0, growthMode: 'evolve', soundEnabled: true },
-    routines: SAMPLE_ROUTINES.map((r) => makeRoutine(r)),
+    routines: DEFAULT_ROUTINES.map((r) => makeRoutine(r)),
     dailyLogs: {},
     pokemon: { current: null, pokedex: [], counter: 0 },
+    /* 부모님 잠금(PIN)과 서버 동기화 설정은 이 기기에만 남는다(세이브 내보내기·서버 업로드 제외) */
+    security: { pin: DEFAULT_PIN, pinChanged: false, updatedAt: now },
+    sync: {
+      enabled: false, autoSync: true, clientId: '', user: null,
+      lastSyncAt: null, driveFileId: null, driveModifiedTime: null,
+    },
     meta: { activeDate: today, lastOpenedAt: now, savedAt: now },
   };
 }
@@ -61,6 +70,19 @@ function normItem(raw) {
     completedAt: isTimeString(raw.completedAt) ? raw.completedAt : null,
     xpEarned: Number(raw.xpEarned) || 0,
     xpMax: Number(raw.xpMax) || 0,
+    retro: !!raw.retro,
+  };
+}
+
+function normSyncUser(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const sub = String(raw.sub || '').slice(0, 64);
+  if (!sub) return null;
+  return {
+    sub,
+    email: String(raw.email || '').slice(0, 120),
+    name: String(raw.name || '').slice(0, 80),
+    picture: String(raw.picture || '').slice(0, 400),
   };
 }
 
@@ -72,6 +94,8 @@ function normLog(key, raw) {
     goal: Number(raw?.goal) || 0,
     goalAchieved: !!raw?.goalAchieved,
     confirmed: !!raw?.confirmed,
+    xpGranted: Math.max(0, Number(raw?.xpGranted) || 0),
+    editedAt: typeof raw?.editedAt === 'string' ? raw.editedAt : null,
     createdAt: raw?.createdAt || new Date().toISOString(),
   };
 }
@@ -162,6 +186,23 @@ export function normalizeState(raw) {
     base.pokemon.current.xpBaseDate = dateKey();
     base.pokemon.current.xpBaseDayValue = 0;
   }
+
+  const sec = raw.security && typeof raw.security === 'object' ? raw.security : {};
+  const pin = String(sec.pin || '');
+  if (PIN_PATTERN.test(pin)) {
+    base.security.pin = pin;
+    base.security.pinChanged = !!sec.pinChanged || pin !== DEFAULT_PIN;
+  }
+  if (typeof sec.updatedAt === 'string') base.security.updatedAt = sec.updatedAt;
+
+  const sy = raw.sync && typeof raw.sync === 'object' ? raw.sync : {};
+  base.sync.enabled = !!sy.enabled;
+  base.sync.autoSync = sy.autoSync !== false;
+  base.sync.clientId = String(sy.clientId || '').trim().slice(0, 200);
+  base.sync.lastSyncAt = typeof sy.lastSyncAt === 'string' ? sy.lastSyncAt : null;
+  base.sync.driveFileId = typeof sy.driveFileId === 'string' ? sy.driveFileId.slice(0, 200) : null;
+  base.sync.driveModifiedTime = typeof sy.driveModifiedTime === 'string' ? sy.driveModifiedTime : null;
+  base.sync.user = normSyncUser(sy.user);
 
   base.createdAt = raw.createdAt || base.createdAt;
   base.meta.activeDate = isDateKey(raw.meta?.activeDate) ? raw.meta.activeDate : dateKey();

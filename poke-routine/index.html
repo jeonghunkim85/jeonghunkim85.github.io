@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="포켓루틴">
-<link rel="stylesheet" href="css/app.css?v=20261212c">
+<link rel="stylesheet" href="css/app.css?v=20261213b">
 </head>
 <body data-view="today">
 <a class="skip-link" href="#checklist">본문으로 건너뛰기</a>
@@ -29,6 +29,7 @@
       <span class="streak" id="headerStreak" title="연속 달성">🔥 0일 연속</span>
     </div>
     <div class="topbar-actions">
+      <button type="button" class="btn ghost lock-btn" id="btnParentLock" aria-pressed="false" aria-label="부모님 잠금 — 눌러서 잠금 해제"><span class="lock-ico" aria-hidden="true">🔒</span> <span class="btn-label lock-label">부모님 잠금</span></button>
       <button type="button" class="btn ghost" id="btnDex" aria-label="도감 열기">📖 <span class="btn-label">도감</span></button>
       <button type="button" class="btn ghost" id="btnSettings" aria-label="설정 열기">⚙️ <span class="btn-label">설정</span></button>
     </div>
@@ -182,7 +183,19 @@
       <button type="button" class="btn ghost close-view" data-close-view>닫기</button>
     </div>
 
-    <div class="setting-block">
+    <div class="setting-block lock-block">
+      <div class="lock-line">
+        <span class="lock-status" id="settingsLockStatus" data-lock-state>🔒 부모님 잠금</span>
+        <span class="badge urgent" id="pinDefaultHint" hidden>초기 비밀번호 0000</span>
+      </div>
+      <p class="hint">루틴·성장 설정·동기화·세이브는 부모님만 바꿀 수 있어요. 아이는 오늘 체크리스트를 잠금 없이 자유롭게 체크할 수 있습니다.</p>
+      <div class="btn-row">
+        <button type="button" class="btn" id="btnLockToggle">🔓 잠금 해제</button>
+        <button type="button" class="btn" id="btnChangePin">🔑 비밀번호 변경</button>
+      </div>
+    </div>
+
+    <div class="setting-block parent-only">
       <h3>성장 설정</h3>
       <label class="field">
         <span class="field-label">오늘의 목표 개수</span>
@@ -207,16 +220,63 @@
       </label>
     </div>
 
-    <div class="setting-block">
+    <div class="setting-block parent-only">
       <div class="block-head">
         <h3>고정 루틴</h3>
-        <button type="button" class="btn small" id="btnAddRoutine">＋ 루틴 추가</button>
+        <div class="head-btns">
+          <button type="button" class="btn small" id="btnDefaultRoutines">기본 5개 적용</button>
+          <button type="button" class="btn small" id="btnAddRoutine">＋ 루틴 추가</button>
+        </div>
       </div>
       <p class="hint">매일 자정에 오늘의 체크리스트로 자동 생성됩니다. 요일을 지정해 평일만·주말만으로도 쓸 수 있어요.</p>
       <ul class="routine-list" id="routineList"></ul>
     </div>
 
-    <div class="setting-block">
+    <div class="setting-block parent-only" id="driveBlock">
+      <h3>Google Drive 동기화 <span class="badge ad">선택</span></h3>
+      <p class="hint">기본은 이 기기(localStorage)에만 저장됩니다. 켜면 Google 계정으로 연결해 세이브를 <b>Drive의 앱 전용 숨김 공간(drive.appdata)</b>에 백업합니다. 서버 없이 태블릿과 폰에서 같은 세이브를 이어 쓸 수 있어요.</p>
+
+      <label class="switch-row">
+        <span class="field-label">Drive 동기화 사용</span>
+        <input id="setSyncEnabled" class="switch" type="checkbox">
+        <span class="switch-ui" aria-hidden="true"></span>
+      </label>
+      <p class="hint" id="driveOffHint" hidden>동기화를 켜면 아래 설정이 열립니다. 꺼 두면 이 브라우저에만 저장되고 Google에 아무것도 보내지 않아요.</p>
+
+      <div id="driveBody">
+        <div class="form-row sync-row">
+          <label for="setSyncClient">Google OAuth Client ID</label>
+          <input id="setSyncClient" class="input" type="text" autocomplete="off" placeholder="1234567890-abc.apps.googleusercontent.com">
+          <p class="hint">Google Cloud Console에서 <b>Google Drive API</b>를 사용 설정하고 <b>OAuth 클라이언트 ID(웹 애플리케이션)</b>를 만들어, 승인된 JavaScript 원본에 <code>https://jeonghunkim85.github.io</code>를 넣어 주세요. 이 값은 이 기기에만 저장됩니다.</p>
+        </div>
+
+        <div id="driveUserBox"></div>
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="btnDriveConnect">Google 계정 연결</button>
+          <button type="button" class="btn" id="btnDriveDisconnect" hidden>연결 해제</button>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn" id="btnDriveBackup">⬆ 지금 백업</button>
+          <button type="button" class="btn" id="btnDriveRestore">⬇ Drive에서 복원</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn small" id="btnDriveCheck">🔄 최신 상태 확인</button>
+        </div>
+
+        <label class="switch-row">
+          <span class="field-label">자동 백업</span>
+          <input id="setSyncAuto" class="switch" type="checkbox">
+          <span class="switch-ui" aria-hidden="true"></span>
+        </label>
+        <p class="hint">체크·과거 기록 소급·설정이 바뀌면 2.5초 뒤 조용히 업로드합니다. 앱을 열 때는 Drive의 최신 세이브와 이 기기를 비교해 더 새 것을 씁니다.</p>
+      </div>
+
+      <p class="sub" id="driveMeta">Drive 동기화 꺼짐 · 이 기기에만 저장</p>
+      <p class="hint">Google 연결은 약 1시간 뒤 만료돼요(그때 다시 연결). 연결을 해제해도 Drive 백업은 지워지지 않습니다.</p>
+    </div>
+
+    <div class="setting-block parent-only">
       <h3>세이브</h3>
       <div class="btn-row">
         <button type="button" class="btn" id="btnExportFile">⬇ 파일로 내보내기</button>
@@ -234,7 +294,7 @@
     <div class="setting-block about">
       <h3>정보</h3>
       <p class="sub">
-        포켓루틴(PokéRoutine) v1.0.0 · MIT License<br>
+        포켓루틴(PokéRoutine) v1.1.0 · MIT License<br>
         포켓몬 데이터와 스프라이트는 <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a> ·
         <a href="https://github.com/PokeAPI/sprites" target="_blank" rel="noopener">PokeAPI/sprites</a>에서 실행 중에 불러옵니다.
         저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.<br>
@@ -270,6 +330,6 @@
   <p style="padding:24px;text-align:center">포켓루틴을 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</p>
 </noscript>
 
-<script type="module" src="js/main.js?v=20261212c"></script>
+<script type="module" src="js/main.js?v=20261213b"></script>
 </body>
 </html>

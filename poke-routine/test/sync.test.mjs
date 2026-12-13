@@ -1,0 +1,53 @@
+// Google Drive 동기화 판단·요청 본문 자체 점검(개발용): node test/sync.test.mjs
+import assert from 'node:assert';
+import { planSync, buildMultipart, hashOf } from '../js/sync.js';
+
+const out = [];
+function t(name, fn) {
+  try { fn(); out.push(`✅ ${name}`); } catch (e) { out.push(`❌ ${name} — ${e.message}`); process.exitCode = 1; }
+}
+
+const LAST = '2026-12-13T01:00:00.000Z';
+
+t('Drive에 파일이 없으면 업로드', () => {
+  assert.equal(planSync({ remoteTime: null, lastSyncAt: LAST, localSaved: LAST }), 'upload');
+});
+
+t('처음 연결(동기화 이력 없음) + Drive에 파일 있음 → 충돌로 물어본다', () => {
+  assert.equal(planSync({ remoteTime: '2026-12-13T02:00:00.000Z', lastSyncAt: null, localSaved: LAST }), 'conflict');
+});
+
+t('Drive가 더 새롭고 이 기기는 그대로 → pull', () => {
+  assert.equal(planSync({ remoteTime: '2026-12-13T02:00:00.000Z', lastSyncAt: LAST, localSaved: '2026-12-13T00:30:00.000Z' }), 'pull');
+});
+
+t('이 기기가 더 새롭고 Drive는 그대로 → push', () => {
+  assert.equal(planSync({ remoteTime: '2026-12-13T00:59:00.000Z', lastSyncAt: LAST, localSaved: '2026-12-13T02:00:00.000Z' }), 'push');
+});
+
+t('양쪽 다 바뀌면 → conflict', () => {
+  assert.equal(planSync({ remoteTime: '2026-12-13T02:00:00.000Z', lastSyncAt: LAST, localSaved: '2026-12-13T03:00:00.000Z' }), 'conflict');
+});
+
+t('양쪽 다 그대로 → same', () => {
+  assert.equal(planSync({ remoteTime: LAST, lastSyncAt: LAST, localSaved: '2026-12-12T23:00:00.000Z' }), 'same');
+});
+
+t('multipart 업로드 본문: 메타데이터(appDataFolder) + JSON 본문 + 경계', () => {
+  const json = JSON.stringify({ version: 1, settings: {} });
+  const { boundary, body } = buildMultipart({ name: 'poke-routine-save.json', parents: ['appDataFolder'], mimeType: 'application/json' }, json);
+  assert.ok(body.includes(`--${boundary}`));
+  assert.ok(body.includes('"parents":["appDataFolder"]'));
+  assert.ok(body.includes('poke-routine-save.json'));
+  assert.ok(body.includes(json));
+  assert.ok(body.trimEnd().endsWith(`--${boundary}--`));
+  assert.ok(!body.includes('undefined'));
+});
+
+t('자동 업로드 해시: 같은 내용은 같고, 바뀌면 달라진다', () => {
+  assert.equal(hashOf('{"a":1}'), hashOf('{"a":1}'));
+  assert.notEqual(hashOf('{"a":1}'), hashOf('{"a":2}'));
+});
+
+console.log(out.join('\n'));
+console.log(out.every((r) => r.startsWith('✅')) ? '\nALL PASS' : '\nSOME FAILED');

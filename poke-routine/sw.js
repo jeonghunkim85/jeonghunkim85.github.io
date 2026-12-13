@@ -2,7 +2,7 @@
    - 앱 셸(HTML/CSS/JS/아이콘/manifest): 네트워크 우선 + 캐시 폴백
    - PokéAPI · PokeAPI sprites(외부): 네트워크 우선 + 런타임 캐시 폴백
    - 자정에 앱을 열지 않아도 다음 실행 때 날짜가 넘어가므로, 셸은 오프라인에서도 뜬다. */
-const VERSION = 'v4';
+const VERSION = 'v6';
 const SHELL_CACHE = `pokeroutine-shell-${VERSION}`;
 const RUNTIME_CACHE = `pokeroutine-runtime-${VERSION}`;
 
@@ -16,6 +16,9 @@ const SHELL = [
   './js/settings.js',
   './js/game.js',
   './js/store.js',
+  './js/lock.js',
+  './js/sync.js',
+  './js/sync.js',
   './js/api.js',
   './js/util.js',
   './js/ui-kit.js',
@@ -30,6 +33,8 @@ const SHELL = [
 ];
 
 const API_HOSTS = ['pokeapi.co', 'raw.githubusercontent.com'];
+/* Google 로그인·Drive API 요청은 절대 캐시하지 않는다(항상 네트워크 직통) */
+const NETWORK_ONLY_HOSTS = ['accounts.google.com', 'www.googleapis.com', 'oauth2.googleapis.com'];
 const RUNTIME_MAX = 400;
 
 self.addEventListener('install', (event) => {
@@ -103,6 +108,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(networkFirstShell(req));
     return;
+  }
+  if (NETWORK_ONLY_HOSTS.includes(url.hostname)) {
+    return; // respondWith 없음 → 브라우저 기본 네트워크로 그대로 나간다
   }
   if (API_HOSTS.includes(url.hostname)) {
     event.respondWith(networkFirstApi(req));

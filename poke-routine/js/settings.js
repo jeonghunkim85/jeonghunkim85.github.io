@@ -2,6 +2,8 @@
 import { getState, refresh } from './context.js';
 import * as game from './game.js';
 import * as store from './store.js';
+import * as lock from './lock.js';
+import * as sync from './sync.js';
 import { $sel, $all, esc, daysLabel, WEEKDAYS, dateKey, formatDateLong } from './util.js';
 import { toast, openSheet, closeSheet, confirmSheet } from './ui-kit.js';
 
@@ -33,6 +35,8 @@ export function renderSettings() {
   const sound = $sel('#setSound');
   if (sound) sound.checked = st.settings.soundEnabled !== false;
 
+  renderLockBlock();
+  renderDriveBlock();
   renderRoutineList();
 
   const meta = $sel('#saveMeta');
@@ -56,6 +60,65 @@ export function renderSettings() {
 }
 
 function St(v) { return String(v); }
+
+function renderLockBlock() {
+  const unlocked = lock.isUnlocked();
+  const view = $sel('#settingsView');
+  if (view) view.classList.toggle('is-locked', !unlocked);
+
+  const status = $sel('#settingsLockStatus');
+  if (status) {
+    status.textContent = unlocked
+      ? `🔓 부모님 모드${lock.remainingText() ? ` · ${lock.remainingText()} 남음` : ''}`
+      : '🔒 부모님 잠금';
+    status.classList.toggle('unlocked', unlocked);
+  }
+  const toggle = $sel('#btnLockToggle');
+  if (toggle) toggle.textContent = unlocked ? '🔒 지금 잠그기' : '🔓 잠금 해제';
+  const hint = $sel('#pinDefaultHint');
+  if (hint) hint.hidden = !lock.isDefaultPin();
+}
+
+function renderDriveBlock() {
+  const st = state();
+  const c = st.sync || {};
+  const enabled = $sel('#setSyncEnabled');
+  if (enabled) enabled.checked = !!c.enabled;
+  const auto = $sel('#setSyncAuto');
+  if (auto) auto.checked = c.autoSync !== false;
+  const cid = $sel('#setSyncClient');
+  if (cid && document.activeElement !== cid) cid.value = c.clientId || '';
+
+  const userBox = $sel('#driveUserBox');
+  if (userBox) {
+    const u = c.user;
+    if (u && sync.connected()) {
+      const initial = (u.name || u.email || 'G').slice(0, 1);
+      userBox.innerHTML = `<div class="sync-user-card">
+        <span class="sync-avatar" aria-hidden="true">${esc(initial)}</span>
+        <div class="sync-user-text"><b>${esc(u.name || 'Google 사용자')}</b><span class="sub">${esc(u.email || '')}</span></div>
+        <span class="badge ad">연결됨</span>
+      </div>`;
+    } else {
+      userBox.innerHTML = '<p class="hint">아직 Google 계정을 연결하지 않았어요. 연결하면 이 기기 세이브를 Drive의 앱 전용 숨김 공간(<code>drive.appdata</code>)에 백업합니다.</p>';
+    }
+  }
+
+  const meta = $sel('#driveMeta');
+  if (meta) meta.textContent = sync.syncStatusText();
+  const login = $sel('#btnDriveConnect');
+  if (login) login.hidden = sync.connected();
+  const logout = $sel('#btnDriveDisconnect');
+  if (logout) logout.hidden = !sync.connected();
+  const off = $sel('#driveOffHint');
+  if (off) off.hidden = !!c.enabled;
+  const body = $sel('#driveBody');
+  if (body) body.classList.toggle('is-off', !c.enabled);
+  ['btnDriveBackup', 'btnDriveRestore', 'btnDriveCheck'].forEach((id) => {
+    const b = $sel(`#${id}`);
+    if (b) b.disabled = !c.enabled;
+  });
+}
 
 function renderRoutineList() {
   const st = state();
@@ -319,9 +382,14 @@ function previewImport(text) {
 function applyImported(normalized) {
   const st = state();
   const today = dateKey();
+  const keepSecurity = st.security;
+  const keepSync = st.sync;
   normalized.meta.activeDate = today;
   Object.keys(st).forEach((k) => { delete st[k]; });
   Object.assign(st, normalized);
+  /* 불러온 세이브가 부모님 잠금·동기화 설정을 덮어쓰지 않게 한다 */
+  st.security = keepSecurity || st.security;
+  st.sync = keepSync || st.sync;
   if (!st.dailyLogs[today]) st.dailyLogs[today] = game.buildLog(st, today);
   store.saveState(st);
   refresh();
@@ -332,6 +400,7 @@ export function bindSettings() {
   const goal = $sel('#setGoal');
   if (goal) {
     goal.addEventListener('change', () => {
+      if (!lock.isUnlocked()) return;
       const st = state();
       const v = Math.max(0, Math.min(30, Math.round(Number(goal.value) || 0)));
       goal.value = String(v);
@@ -345,7 +414,7 @@ export function bindSettings() {
   if (seg) {
     seg.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-mode]');
-      if (!b) return;
+      if (!b || !lock.isUnlocked()) return;
       const st = state();
       st.settings.growthMode = b.dataset.mode;
       refresh();
@@ -362,13 +431,109 @@ export function bindSettings() {
   }
 
   const addRoutine = $sel('#btnAddRoutine');
-  if (addRoutine) addRoutine.addEventListener('click', () => openRoutineEditor(null));
+  if (addRoutine) addRoutine.addEventListener('click', async () => {
+    if (!(await lock.requireParent('고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.'))) return;
+    openRoutineEditor(null);
+  });
+
+  const defaults = $sel('#btnDefaultRoutines');
+  if (defaults) defaults.addEventListener('click', async () => {
+    if (!(await lock.requireParent('기본 체크리스트를 적용하려면 부모님 비밀번호가 필요해요.'))) return;
+    const st = state();
+    const ok = await confirmSheet({
+      title: '기본 체크리스트 5개를 적용할까요?',
+      message: '지금 고정 루틴을 <b>아침에 일찍 일어나기·수학 1 페이지·영어(라즈) 1권·줄넘기 20회·샤워하기</b> 5개로 바꾸고 오늘 체크리스트도 새로 만듭니다. 지난 기록은 그대로 남아요.',
+      confirmText: '적용',
+    });
+    if (!ok) return;
+    const n = game.applyDefaultRoutines(st);
+    refresh();
+    toast(`기본 체크리스트 ${n}개를 적용했어요`, { kind: 'ok' });
+  });
+
+  const lockToggle = $sel('#btnLockToggle');
+  if (lockToggle) {
+    lockToggle.addEventListener('click', async () => {
+      if (lock.isUnlocked()) lock.lockNow();
+      else await lock.promptUnlock('루틴·성장·동기화·세이브는 부모님만 바꿀 수 있어요.');
+    });
+  }
+  const changePin = $sel('#btnChangePin');
+  if (changePin) {
+    changePin.addEventListener('click', async () => {
+      if (!(await lock.requireParent('비밀번호를 바꾸려면 먼저 잠금을 풀어 주세요.'))) return;
+      lock.openPinChange();
+    });
+  }
+
+  /* ── Google Drive 동기화 ── */
+  const syncEnabled = $sel('#setSyncEnabled');
+  if (syncEnabled) {
+    syncEnabled.addEventListener('change', () => {
+      sync.saveSyncConfig({ enabled: syncEnabled.checked });
+      refresh();
+      toast(syncEnabled.checked
+        ? 'Drive 동기화를 켜 두었어요. Client ID를 넣고 Google 계정을 연결해 주세요.'
+        : 'Drive 동기화를 껐어요. 이 기기에만 저장합니다.', { kind: 'ok', ms: 3400 });
+    });
+  }
+  const syncAuto = $sel('#setSyncAuto');
+  if (syncAuto) {
+    syncAuto.addEventListener('change', () => {
+      sync.saveSyncConfig({ autoSync: syncAuto.checked });
+      refresh();
+      toast(syncAuto.checked ? '바뀔 때마다 자동으로 Drive에 백업해요' : '자동 백업을 껐어요. ‘지금 백업’으로 직접 올릴 수 있어요.', { kind: 'ok' });
+    });
+  }
+
+  const syncClient = $sel('#setSyncClient');
+  if (syncClient) {
+    syncClient.addEventListener('change', () => {
+      const v = syncClient.value.trim();
+      if (v && !/\.apps\.googleusercontent\.com$/i.test(v)) {
+        toast('Client ID는 보통 …apps.googleusercontent.com으로 끝나요. 그래도 저장했어요.', { kind: 'warn', ms: 3600 });
+      }
+      sync.saveSyncConfig({ clientId: v });
+      refresh();
+      sync.preload();
+    });
+  }
+
+  const driveConnect = $sel('#btnDriveConnect');
+  if (driveConnect) driveConnect.addEventListener('click', () => { sync.googleConnect(); });
+  const driveDisconnect = $sel('#btnDriveDisconnect');
+  if (driveDisconnect) {
+    driveDisconnect.addEventListener('click', async () => {
+      const ok = await confirmSheet({
+        title: 'Google 연결을 해제할까요?',
+        message: '이 기기의 Drive 동기화만 끓니다. <b>Drive에 백업한 세이브는 그대로 남아 있어요.</b>',
+        confirmText: '해제',
+      });
+      if (ok) sync.disconnect();
+    });
+  }
+  const driveCheck = $sel('#btnDriveCheck');
+  if (driveCheck) driveCheck.addEventListener('click', async () => {
+    await sync.checkDrive({ interactive: true });
+    refresh();
+  });
+  const driveBackup = $sel('#btnDriveBackup');
+  if (driveBackup) driveBackup.addEventListener('click', async () => {
+    await sync.backupNow({ interactive: true });
+    refresh();
+  });
+  const driveRestore = $sel('#btnDriveRestore');
+  if (driveRestore) driveRestore.addEventListener('click', async () => {
+    await sync.restoreNow();
+    refresh();
+  });
 
   const list = $sel('#routineList');
   if (list) {
-    list.addEventListener('click', (e) => {
+    list.addEventListener('click', async (e) => {
       const row = e.target.closest('[data-rid]');
       if (!row) return;
+      if (!(await lock.requireParent('고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.'))) return;
       const act = e.target.closest('[data-act]');
       const st = state();
       const r = st.routines.find((x) => x.id === row.dataset.rid);
@@ -437,9 +602,10 @@ export function bindSettings() {
   const reset = $sel('#btnReset');
   if (reset) {
     reset.addEventListener('click', async () => {
+      if (!(await lock.requireParent('모든 데이터를 초기화하려면 부모님 비밀번호가 필요해요.'))) return;
       const ok = await confirmSheet({
         title: '모든 데이터를 초기화할까요?',
-        message: '루틴·기록·도감이 모두 사라지고 처음 상태로 돌아갑니다. 되돌릴 수 없으니 먼저 <b>파일로 내보내기</b>를 권해요.',
+        message: '루틴·기록·도감과 <b>부모님 비밀번호·동기화 설정</b>이 모두 사라지고 처음 상태(비밀번호 0000)로 돌아갑니다. 되돌릴 수 없으니 먼저 <b>파일로 내보내기</b>를 권해요.',
         confirmText: '초기화',
         danger: true,
       });

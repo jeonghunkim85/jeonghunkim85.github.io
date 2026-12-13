@@ -624,3 +624,75 @@ body[data-view="settings"] .view-settings{display:block}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
 }
+
+/* ── 부모님 잠금 ────────────────────────────────── */
+.lock-btn{min-height:40px;padding:0 12px;font-size:.82rem;font-weight:750;border-color:#F0DCB4;background:#FFFBF0;color:#8A5A08}
+@media (hover:hover){.lock-btn:hover{background:#FFF4DC;box-shadow:0 3px 10px rgba(200,150,20,.18)}}
+.lock-btn.is-unlocked{background:#E9F8EF;border-color:#C9EEDC;color:#0E7A55}
+@media (hover:hover){.lock-btn.is-unlocked:hover{background:#DEF4E8}}
+.lock-btn .lock-ico{font-size:.98rem;line-height:1}
+.view-settings.is-locked .parent-only{display:none !important}
+.lock-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.lock-status{font-size:.92rem;font-weight:800;color:#8A5A08;background:#FFF6E0;border:1px solid #F5E3B8;border-radius:999px;padding:3px 10px}
+.lock-status.unlocked{color:#0E7A55;background:#E7F8F0;border-color:#C9EEDC}
+.lock-block .btn-row .btn{flex:1}
+.lock-notice{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px;border-radius:14px;background:#FFF9EE;border:1px dashed #EBD6A9;margin-bottom:6px}
+.lock-notice-title{font-size:.86rem;font-weight:800;color:#8A5A08}
+.lock-notice .btn{min-height:40px}
+
+/* ── 과거 기록 소급 편집 ────────────────────────── */
+.retro-bar{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:#F2F7FF;border:1px solid #DCE7FB;margin-bottom:6px}
+.retro-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.retro-title{font-size:.84rem;font-weight:800;color:#1D4ED8}
+.retro-bar .btn-row{margin:0}
+.retro-bar .btn.small{flex:1;min-width:0}
+.retro-row{gap:6px}
+.retro-seg{display:inline-flex;gap:2px;padding:2px;background:#F1EADA;border-radius:10px;flex:none}
+.retro-seg button{width:38px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:.9rem;opacity:.5;transition:background .12s ease,opacity .12s ease}
+.retro-seg button:active{transform:scale(.94)}
+.retro-seg button[aria-pressed="true"]{background:#fff;opacity:1;box-shadow:0 1px 4px rgba(120,95,60,.22)}
+
+/* ── PIN 숫자 패드 ──────────────────────────────── */
+.pin-pad{display:flex;flex-direction:column;align-items:center;gap:8px}
+.pin-reason{font-size:.82rem;color:var(--muted);text-align:center;line-height:1.45}
+.pin-dots{display:flex;gap:12px;padding:6px 0}
+.pin-dots i{width:15px;height:15px;border-radius:50%;background:#EFE7DA;border:1px solid #E2D5BE;transition:transform .12s ease,background .12s ease}
+.pin-dots i.on{background:#2B2B33;border-color:#2B2B33;transform:scale(1.06)}
+.pin-dots.shake{animation:pinShake .34s ease}
+.pin-msg{font-size:.78rem;color:var(--red);min-height:1.1em;text-align:center}
+.pin-keys{display:grid;grid-template-columns:repeat(3,72px);gap:8px;justify-content:center}
+.pin-keys button{height:56px;border-radius:14px;background:#FCFAF5;border:1px solid var(--line);font-size:1.15rem;font-weight:750;color:var(--ink)}
+.pin-keys button:active{background:#FFF3D6;transform:scale(.97)}
+.pin-hint{font-size:.74rem;color:var(--faint);text-align:center}
+.pin-forgot{margin-top:2px;font-size:.74rem;color:var(--faint);text-decoration:underline;background:none;border:0}
+.pin-change{display:flex;flex-direction:column;gap:12px}
+
+/* ── 서버 동기화 ────────────────────────────────── */
+.sync-row{margin-bottom:14px}
+.sync-user-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:#F7F9FF;border:1px solid #DCE7FB;margin-bottom:8px}
+.sync-avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#2B2B33;color:#FFE6A8;font-weight:800;flex:none}
+.sync-user-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.sync-user-text b{font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sync-user-text .sub{font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsi-host{display:flex;justify-content:flex-start;margin:4px 0 8px;min-height:0}
+.gsi-host:empty{display:none}
+.hint.ok-hint{color:var(--green-deep)}
+.hint.warn-hint{color:#B45309}
+.head-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sync-choice{display:flex;flex-direction:column;gap:8px}
+.sync-choice .btn{width:100%}
+.setting-block code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:#F6F0E3;border-radius:5px;padding:0 4px}
+
+@media (max-width:767px){
+  .lock-btn{min-height:40px;padding:0 9px;font-size:.76rem}
+  .retro-seg button{width:34px;height:32px;font-size:.82rem}
+  .pin-keys{grid-template-columns:repeat(3,64px);gap:7px}
+  .pin-keys button{height:52px}
+  .head-btns{justify-content:flex-start}
+}
+.pin-reset-box{padding:10px 12px;border-radius:12px;background:#FFF7F7;border:1px solid #F6D5D5;font-size:.78rem;color:#9B1C1C;text-align:center;line-height:1.55}
+.pin-reset-box p{margin-bottom:8px}
+.pin-reset-box .btn-row{margin:0}
+.pin-reset-box .btn{flex:1;min-width:0}
+#driveBody.is-off{opacity:.5}
+#driveBody.is-off .sync-row,#driveBody.is-off .switch-row{pointer-events:none}

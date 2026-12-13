@@ -10,6 +10,7 @@ import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bind
 import { sfx } from './fx.js';
 import { renderDex } from './dex.js';
 import { renderSettings, openRoutineEditor } from './settings.js';
+import * as lock from './lock.js';
 
 const uiState = {
   view: 'today',
@@ -17,9 +18,10 @@ const uiState = {
   calMonth: null,
 };
 
-const EMOJI_SET = ['💧', '🧘', '🚿', '📖', '🧹', '💊', '🏃', '🦷', '🛏️', '🍎', '🧴', '📝', '🎧', '🌱', '☀️', '🧺'];
+const EMOJI_SET = ['💧', '🧘', '🚿', '📖', '🧹', '💊', '🏃', '🦷', '🛏️', '🍎', '🧴', '📝', '🎧', '🌱', '☀️', '🧺', '⏰', '✏️', '📚'];
 
 let lastTickMin = -1;
+let lockWasUnlocked = false;
 
 const STAGE_LABEL = ['🥚 알', '🐣 부화', '✨ 2단계', '💫 3단계'];
 
@@ -61,6 +63,7 @@ export function render() {
   renderToday();
   renderCalendar();
   renderDetail();
+  lock.renderLockUI();
   if (uiState.view === 'dex') renderDex();
   if (uiState.view === 'settings') renderSettings();
 }
@@ -314,6 +317,56 @@ function shiftMonth(delta) {
 }
 
 /* ── 날짜 상세 ──────────────────────────────────── */
+function lockNoticeHTML() {
+  return `<div class="lock-notice">
+    <span class="lock-notice-title">🔒 부모님 잠금 해제 시 소급 수정 가능</span>
+    <p class="hint">과거 기록은 부모님만 고칠 수 있어요. 아이는 오늘 체크리스트를 자유롭게 체크할 수 있습니다.</p>
+    <button type="button" class="btn primary" data-unlock="1">🔓 부모님 잠금 해제</button>
+  </div>`;
+}
+
+function retroBarHTML(log) {
+  const edited = log && log.editedAt ? '<span class="badge ad">소급 수정됨</span>' : '';
+  return `<div class="retro-bar">
+    <div class="retro-head"><span class="retro-title">🛠 과거 기록 소급 적용</span>${edited}</div>
+    <p class="hint">각 항목을 ⬜ 미완료 · ✅ 완료 · ⏰ 지각으로 바꾸면 달성률·연속 달성일·XP가 바로 다시 계산돼요. 늘어난 XP는 지금 키우는 포켓몬에게 들어갑니다.</p>
+    <div class="btn-row">
+      <button type="button" class="btn small" data-retro="all">✅ 전체 완료</button>
+      <button type="button" class="btn small" data-retro="clear">⬜ 전체 미완료</button>
+    </div>
+  </div>`;
+}
+
+function retroEmptyHTML() {
+  return `<p class="empty">이 날은 기록이 없어요.</p>
+  <div class="retro-bar">
+    <div class="retro-head"><span class="retro-title">🛠 과거 기록 소급 적용</span></div>
+    <p class="hint">여행·아픈 날처럼 체크를 못 한 날을 채울 수 있어요. 그 요일의 고정 루틴으로 기록을 만듭니다.</p>
+    <div class="btn-row"><button type="button" class="btn primary" data-retro-fill="1">✅ 이 날 전체 완료로 채우기</button></div>
+  </div>`;
+}
+
+function detailRow(it, editable) {
+  const icon = it.status === 'done' ? '✅' : it.status === 'late' ? '⏰' : it.status === 'missed' ? '❌' : '⬜';
+  const cls = it.status === 'done' ? 'done' : it.status === 'late' ? 'late' : it.status === 'missed' ? 'missed' : '';
+  const time = it.retro && (it.status === 'done' || it.status === 'late')
+    ? '소급 입력'
+    : it.completedAt ? `${it.completedAt} 완료` : (it.status === 'missed' ? '미완료' : `마감 ${it.deadline || '23:59'}`);
+  const title = `<span class="tt">${esc(it.emoji || '')} ${esc(it.title)}</span>`;
+  if (!editable) {
+    return `<div class="d-row ${cls}"><span class="st" aria-hidden="true">${icon}</span>${title}<span class="tm">${time}</span></div>`;
+  }
+  const isPending = it.status === 'pending' || it.status === 'missed';
+  return `<div class="d-row retro-row ${cls}" data-rid="${it.id}">
+    <span class="st" aria-hidden="true">${icon}</span>${title}<span class="tm">${time}</span>
+    <div class="retro-seg" role="group" aria-label="${esc(it.title)} 상태 바꾸기">
+      <button type="button" data-set="pending" aria-pressed="${isPending ? 'true' : 'false'}" aria-label="미완료">⬜</button>
+      <button type="button" data-set="done" aria-pressed="${it.status === 'done' ? 'true' : 'false'}" aria-label="기한 내 완료">✅</button>
+      <button type="button" data-set="late" aria-pressed="${it.status === 'late' ? 'true' : 'false'}" aria-label="지각 완료">⏰</button>
+    </div>
+  </div>`;
+}
+
 export function renderDetail() {
   const st = state();
   const key = uiState.selectedDate || st.meta.activeDate;
@@ -323,11 +376,14 @@ export function renderDetail() {
   const body = $sel('#detailBody');
   if (!body) return;
 
+  const isPast = key < st.meta.activeDate;
+  const editable = isPast && lock.isUnlocked();
+
   if (titleEl) titleEl.textContent = formatDateShort(key);
 
   if (!log || !log.items.length) {
     if (subEl) subEl.textContent = '';
-    body.innerHTML = `<p class="empty">이 날은 기록이 없어요.</p>`;
+    body.innerHTML = isPast ? (editable ? retroEmptyHTML() : `<p class="empty">이 날은 기록이 없어요.</p>${lockNoticeHTML()}`) : '<p class="empty">이 날은 기록이 없어요.</p>';
     return;
   }
 
@@ -335,15 +391,9 @@ export function renderDetail() {
   if (subEl) subEl.textContent = `${s.done} / ${s.total} 완료`;
   const xp = Math.round(s.xp);
   const summary = `<div class="summary-line"><span>${s.done} / ${s.total} 완료 · ${Math.round(s.ratio * 100)}%</span><span>${s.achieved ? '⭐ ' : ''}+${xp} XP</span></div>`;
-
-  const rows = log.items.map((it) => {
-    const icon = it.status === 'done' ? '✅' : it.status === 'late' ? '⏰' : it.status === 'missed' ? '❌' : '⬜';
-    const cls = it.status === 'done' ? 'done' : it.status === 'late' ? 'late' : it.status === 'missed' ? 'missed' : '';
-    const time = it.completedAt ? `${it.completedAt} 완료` : (it.status === 'missed' ? '미완료' : `마감 ${it.deadline || '23:59'}`);
-    return `<div class="d-row ${cls}"><span class="st" aria-hidden="true">${icon}</span><span class="tt">${esc(it.emoji || '')} ${esc(it.title)}</span><span class="tm">${time}</span></div>`;
-  }).join('');
-
-  body.innerHTML = summary + rows;
+  const rows = log.items.map((it) => detailRow(it, editable)).join('');
+  const retro = isPast ? (editable ? retroBarHTML(log) : lockNoticeHTML()) : '';
+  body.innerHTML = summary + retro + rows;
 }
 
 /* ── 말풍선 ─────────────────────────────────────── */
@@ -389,7 +439,8 @@ function showBubble() {
 }
 
 /* ── 할 일 추가 시트 ────────────────────────────── */
-export function openAddItem() {
+export async function openAddItem() {
+  if (!(await lock.requireParent('오늘 할 일을 추가하려면 부모님 비밀번호가 필요해요.'))) return;
   const wrap = document.createElement('div');
   wrap.className = 'form-row';
   let picked = '📌';
@@ -470,7 +521,8 @@ export function openAddItem() {
 }
 
 /* ── 항목 메뉴 ──────────────────────────────────── */
-export function openItemMenu(itemId) {
+export async function openItemMenu(itemId) {
+  if (!(await lock.requireParent('항목을 수정하거나 삭제하려면 부모님 비밀번호가 필요해요.'))) return;
   const st = state();
   const log = st.dailyLogs[st.meta.activeDate];
   const it = log && log.items.find((i) => i.id === itemId);
@@ -514,6 +566,74 @@ export function openItemMenu(itemId) {
     content: box,
     actions: [{ label: '닫기', kind: 'ghost' }],
   });
+}
+
+/* ── 부모님 잠금 메뉴 ───────────────────────────── */
+export async function onParentLockClick() {
+  if (!lock.isUnlocked()) {
+    await lock.promptUnlock('루틴 설정·과거 기록 소급·동기화는 부모님만 바꿀 수 있어요.');
+    return;
+  }
+  const box = document.createElement('div');
+  box.className = 'sheet-body';
+  const mk = (label, cls, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn ${cls}`;
+    b.style.width = '100%';
+    b.textContent = label;
+    b.addEventListener('click', fn);
+    box.appendChild(b);
+  };
+  mk('🔒 지금 잠그기', '', () => { closeSheet(); lock.lockNow(); });
+  mk('⏱ 10분 더 열어 두기', '', () => { lock.touch(); closeSheet(); toast('부모님 모드를 10분 더 유지해요', { kind: 'ok' }); });
+  mk('🔑 비밀번호 변경', '', () => { closeSheet(); lock.openPinChange(); });
+  mk('🛠 과거 기록 소급 적용', '', () => {
+    closeSheet();
+    const st = state();
+    if (uiState.selectedDate && uiState.selectedDate >= st.meta.activeDate) uiState.selectedDate = st.meta.activeDate;
+    toast('달력에서 고칠 과거 날짜를 눌러 주세요', { kind: 'info', ms: 3200 });
+    setView('record');
+  });
+  openSheet({
+    title: '🔓 부모님 모드',
+    subtitle: `지금부터 ${lock.remainingText() || '10분'} 동안 부모님 메뉴가 열려 있어요. 끝나면 자동으로 다시 잠깁니다.`,
+    content: box,
+    actions: [{ label: '닫기', kind: 'ghost' }],
+  });
+}
+
+async function onDetailBodyClick(e) {
+  const unlockBtn = e.target.closest('[data-unlock]');
+  if (unlockBtn) {
+    await lock.promptUnlock('과거 기록을 고치려면 부모님 비밀번호가 필요해요.');
+    return;
+  }
+  const fillBtn = e.target.closest('[data-retro-fill]');
+  const allBtn = e.target.closest('[data-retro]');
+  const setBtn = e.target.closest('[data-set]');
+  if (!fillBtn && !allBtn && !setBtn) return;
+  if (!(await lock.requireParent('과거 기록은 부모님만 고칠 수 있어요.'))) return;
+
+  const st = state();
+  const key = uiState.selectedDate || st.meta.activeDate;
+  if (!(key < st.meta.activeDate)) return;
+
+  if (fillBtn) game.setRetroAll(st, key, true);
+  else if (allBtn) game.setRetroAll(st, key, allBtn.dataset.retro === 'all');
+  else {
+    const row = setBtn.closest('[data-rid]');
+    if (row) game.setRetroStatus(st, key, row.dataset.rid, setBtn.dataset.set);
+  }
+  game.refreshRetroLog(st, key);
+
+  const afterLog = st.dailyLogs[key];
+  const after = afterLog ? game.summarize(st, afterLog).xp : 0;
+  const granted = game.creditRetroXp(st, key, after);
+
+  refresh();
+  if (granted > 0) toast(`소급 반영 · +${granted} XP를 지금 포켓몬에게 줬어요`, { kind: 'ok', ms: 3200 });
+  else toast('과거 기록을 고쳤어요', { kind: 'ok' });
 }
 
 /* ── 이벤트 연결 ────────────────────────────────── */
@@ -564,6 +684,12 @@ export function bindUI() {
   const spriteBtn = $sel('#stageSpriteBtn');
   if (spriteBtn) spriteBtn.addEventListener('click', onStageTap);
 
+  const lockBtn = $sel('#btnParentLock');
+  if (lockBtn) lockBtn.addEventListener('click', onParentLockClick);
+
+  const detailBody = $sel('#detailBody');
+  if (detailBody) detailBody.addEventListener('click', onDetailBodyClick);
+
   const prev = $sel('#calPrev');
   if (prev) prev.addEventListener('click', () => shiftMonth(-1));
   const next = $sel('#calNext');
@@ -595,6 +721,14 @@ export function bindUI() {
 export function tick() {
   const st = state();
   if (!st) return;
+  lock.renderLockUI();
+  if (lockWasUnlocked && !lock.isUnlocked()) {
+    lockWasUnlocked = false;
+    render();
+    toast('부모님 모드가 10분 지나 다시 잠겼어요', { kind: 'info', ms: 3000 });
+    return;
+  }
+  lockWasUnlocked = lock.isUnlocked();
   const m = nowMinutes();
   if (m === lastTickMin) return;
   lastTickMin = m;

@@ -9,6 +9,8 @@ import { bindDex } from './dex.js';
 import { bindSettings } from './settings.js';
 import { playEvents, unlockAudio, sfx } from './fx.js';
 import { toast } from './ui-kit.js';
+import * as lock from './lock.js';
+import * as sync from './sync.js';
 
 /* 진단용 오류 수집(콘솔을 볼 수 없는 환경에서도 상태 확인 가능) */
 window.__pkErrors = [];
@@ -93,6 +95,9 @@ function refreshAll(opts = {}) {
   const events = game.reconcileProgression(st);
   store.saveState(st);
   render();
+  lock.renderLockUI();
+  sync.onStateChanged();
+  sync.onStateChanged();
   if (events.length) {
     playEvents(events, { sound: st.settings.soundEnabled !== false && !opts.silent });
     const grad = events.filter((e) => e.type === 'graduate').length;
@@ -120,9 +125,13 @@ function start() {
   bindDex();
   bindSettings();
   render();
+  lock.renderLockUI();
   if (location.hash === '#dex') setView('dex');
   if (location.hash === '#settings') setView('settings');
   ensureEgg(true);
+  sync.preload();
+  sync.initSync();
+  sync.initSync();
 
   // 첫 사용자 제스처에서 오디오 잠금 해제(iOS)
   const unlock = () => {
@@ -170,7 +179,7 @@ function start() {
   // 진단용(개발자 도구 없이 확인할 때 사용)
   window.__pk = {
     get state() { return getState(); },
-    api, game, store, render, setView,
+    api, game, store, render, setView, lock, sync,
     errors: window.__pkErrors,
   };
 }
