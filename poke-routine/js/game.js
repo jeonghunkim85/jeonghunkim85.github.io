@@ -52,7 +52,9 @@ export function dayStats(state, key) {
     it.xpMax = round1(per);
     it.xpEarned = round1(e);
   }
-  const xpEarned = Math.min(budget, round1(earned));
+  /* 하루 XP 상한 없음 — 목표 개수를 넘겨 완료한 만큼 전부 적립한다(지각 70%).
+     budget·goal 은 항목당 기본 XP(per = budget / goal)와 목표 달성 판정의 기준으로만 쓴다. */
+  const xpEarned = round1(earned);
   const ratio = total ? (done + late) / total : 0;
   /* 목표 달성 = 오늘 목표 개수를 다 채쳤거나(지각 포함) XP 예산을 채웠을 때 */
   const goalAchieved = (done + late) >= goal || xpEarned >= budget - 0.001;
@@ -62,7 +64,11 @@ export function dayStats(state, key) {
   }
   return {
     log, budget, goal, per, total, done, late, pending, missed, xpEarned, ratio,
+    /* percent = 진행 바 너비용(100%에서 멈춘다). 상한이 없어 예산을 넘길 수 있으므로
+       실제 획득 비율은 percentActual 로 따로 둔다. */
     percent: budget ? Math.min(100, Math.round((xpEarned / budget) * 100)) : 0,
+    percentActual: budget ? Math.round((xpEarned / budget) * 100) : 0,
+    xpOver: budget ? round1(Math.max(0, xpEarned - budget)) : round1(Math.max(0, xpEarned)),
     goalAchieved,
   };
 }
@@ -86,7 +92,8 @@ export function summarize(state, log) {
     achieved: total > 0 && done >= total,
     goalReached: earned >= budget - 0.001,
     hasData: true,
-    xp: Math.min(budget, round1(earned)),
+    /* 하루 상한 없이 그날 완료한 만큼 전부(지각 70%) */
+    xp: round1(earned),
   };
 }
 
@@ -370,8 +377,11 @@ export function reconcileProgression(state) {
   }
   const events = [];
   let guard = 0;
+  /* 하루 상한이 없어 하루 XP가 100을 크게 넘을 수 있으므로(여러 마리 졸업),
+     그날 XP에 맞춰 반복 한도를 넉넉히 잡는다. */
+  const guardMax = 12 + Math.ceil(Math.max(0, dayXp) / GRADUATE_XP);
 
-  while (guard < 12) {
+  while (guard < guardMax) {
     guard += 1;
     const p = state.pokemon.current;
     if (!p) break;

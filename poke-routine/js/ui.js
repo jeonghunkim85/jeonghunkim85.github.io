@@ -184,7 +184,7 @@ export function renderStage() {
   if (hint) {
     const per = Math.round(stats.per);
     hint.textContent = stats.total
-      ? `오늘 목표 ${stats.goal}개 · 체크 1개 ≈ ${per} XP (지각 70%)`
+      ? `오늘 목표 ${stats.goal}개 · 체크 1개 ≈ ${per} XP (지각 70%)${stats.xpOver > 0 ? ` · 예산보다 +${Math.round(stats.xpOver)} XP 더 벌었어요` : ''}`
       : '오늘 체크리스트가 비어 있어요';
   }
 }
@@ -254,8 +254,9 @@ export function renderToday() {
   const bar = $sel('#todayProgress');
 
   if (sub) {
+    /* 상한이 없어 하루 XP가 예산을 넘을 수 있으므로 실제 적립 XP를 그대로 보여 준다 */
     sub.textContent = stats.total
-      ? `${stats.done + stats.late} / ${stats.total} 완료 · ${Math.round(stats.ratio * 100)}%`
+      ? `${stats.done + stats.late} / ${stats.total} 완료 · ${Math.round(stats.ratio * 100)}%${stats.xpEarned > 0 ? ` · +${Math.round(stats.xpEarned)} XP` : ''}`
       : '오늘 할 일이 없어요';
   }
   if (bar) bar.style.width = `${Math.round(stats.ratio * 100)}%`;

@@ -65,7 +65,10 @@ export function addBagItem(state, id, n) {
 
 /**
  * 오늘 루틴 XP와 같은 양(1 XP = 1 코인)을 코인으로 지급한다.
- * log.coinsGranted에 지금까지 준 몫을 남겨 체크 해제→재체크로 무한 파밍되지 않게 한다.
+ * 하루 XP 상한이 없으므로 코인도 상한 없이 쌓인다 — 목표 개수를 넘겨 완료한 만큼 그대로.
+ * log.coinsGranted 에 지금까지 준 몫을 남겨 체크 해제→재체크로 무한 파밍되지 않게 한다.
+ * 예전 상한 코드로 100 XP(100 코인)까지만 받아 둔 세이브도, 앱을 열어 이 함수가 돌 때
+ * target - already 만큼이 자동으로 채워져 소급 지급된다(예: 154 XP → +54 코인).
  * 하루 목표 100% 달성 시 보너스 코인 + 이상한 사탕 1개(하루 한 번).
  */
 export function reconcileCoins(state) {

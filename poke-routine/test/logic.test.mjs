@@ -443,5 +443,88 @@ t('이로치 확률: 빛나는 부적 보유 시 1/8', () => {
   assert.equal(game.shinyRateOf(st), 1 / 8);
 });
 
+/* ── 하루 XP 상한 없음 · 상한 초과 소급 ─────────────── */
+/** 목표 5개(루틴 5 + 오늘만 3 = 8개) 상태. 항목당 20 XP, 8개 다 하면 160 XP. */
+function overGoalState(day = '2026-12-13') {
+  const st = freshState(LINE, day);
+  st.settings.dailyGoalCount = 5;
+  for (const title of ['받아쓰기', '독서록', '줄넘기 100회']) game.addAdHoc(st, { title });
+  return st;
+}
+
+t('하루 XP 상한 없음: 목표를 넘겨 완료하면 154 XP 전부 적립된다', () => {
+  const st = overGoalState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  assert.equal(log.items.length, 8);
+  for (let i = 0; i < 8; i += 1) markDone(st, i);
+  log.items[0].status = 'late';            // 20 XP×7 + 14 XP = 154
+  const s = game.dayStats(st, st.meta.activeDate);
+  assert.equal(s.per, 20);
+  assert.equal(s.xpEarned, 154, '상한 100 XP로 잘리지 않는다');
+  assert.equal(s.xpOver, 54);
+  assert.equal(s.percent, 100, '진행 바 너비는 100%에서 머문다');
+  assert.equal(s.percentActual, 154);
+  assert.equal(s.goalAchieved, true);
+  assert.equal(game.summarize(st, log).xp, 154, '달력·기록도 154 XP');
+});
+
+t('상한 초과 소급: 상한 100 XP로 저장된 오늘 세이브가 앱을 열면 +54 XP·+54 코인까지 반영', () => {
+  const st = overGoalState();
+  const key = st.meta.activeDate;
+  const log = st.dailyLogs[key];
+  for (let i = 0; i < 8; i += 1) markDone(st, i);
+  log.items[0].status = 'late';
+  // 예전 코드가 저장한 상태: 이미 졸업해 새 알이 놓였고 남은 몫은 0으로 잘렸다. 코인도 100까지.
+  st.pokemon.current = game.newEgg(st, { xpBase: 0, xpBaseDate: key, xpBaseDayValue: 100 });
+  game.applyEggSpecies(st.pokemon.current, LINE);
+  log.coinsGranted = 100;
+  log.goalBonusGranted = true;      // 목표 보너스(+30)는 이미 받은 상태
+  st.coins = 130;
+
+  const events = game.reconcileProgression(st);
+  assert.deepEqual(events.map((e) => e.type), ['hatch'], `이벤트: ${events.map((e) => e.type)}`);
+  assert.equal(st.pokemon.current.xp, 54, '못 받은 54 XP가 새 알에 소급');
+  assert.equal(st.pokemon.current.stage, 'hatched');
+
+  const coins = shop.reconcileCoins(st);
+  assert.equal(coins.gained, 54, '못 받은 54 코인도 소급 지급');
+  assert.equal(coins.bonus, 0, '목표 보너스는 다시 주지 않는다');
+  assert.equal(st.coins, 184);
+  assert.equal(shop.reconcileCoins(st).gained, 0, '다시 열어도 중복 지급 없음');
+  assert.equal(st.coins, 184);
+});
+
+t('코인도 상한 없음: 목표를 넘겨 벌면 1 XP = 1 코인으로 전부 쌓인다', () => {
+  const st = overGoalState();
+  for (let i = 0; i < 8; i += 1) markDone(st, i);   // 8 × 20 = 160 XP
+  const res = shop.reconcileCoins(st);
+  assert.equal(res.gained, 160);
+  assert.equal(res.bonus, 30, '목표 달성 보너스는 그대로 하루 한 번');
+  assert.equal(st.coins, 190);
+  assert.equal(shop.reconcileCoins(st).gained, 0);
+  // 체크를 풀었다 다시 켜도 이미 준 몫은 다시 주지 않는다
+  st.dailyLogs[st.meta.activeDate].items[5].status = 'pending';
+  shop.reconcileCoins(st);
+  markDone(st, 5);
+  assert.equal(shop.reconcileCoins(st).gained, 0);
+  assert.equal(st.coins, 190);
+});
+
+t('자정 넘김: 하루 154 XP를 넘긴 새 알의 54 XP가 다음 날로 이어진다', () => {
+  const st = overGoalState();
+  const key = st.meta.activeDate;
+  const log = st.dailyLogs[key];
+  for (let i = 0; i < 8; i += 1) markDone(st, i);
+  log.items[0].status = 'late';
+  const events = game.reconcileProgression(st);
+  assert.ok(events.some((e) => e.type === 'graduate'));
+  assert.equal(st.pokemon.current.xp, 54);
+  game.normalizePokemonForNewDay(st, key, '2026-12-14');
+  assert.equal(st.pokemon.current.xpBase, 54);
+  st.meta.activeDate = '2026-12-14';
+  game.ensureTodayLog(st, '2026-12-14');
+  assert.equal(game.liveXp(st.pokemon.current, '2026-12-14', game.dayStats(st, '2026-12-14').xpEarned), 54);
+});
+
 console.log(results.join('\n'));
 console.log(results.every((r) => r.startsWith('✅')) ? '\nALL PASS' : '\nSOME FAILED');
