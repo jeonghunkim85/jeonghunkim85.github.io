@@ -87,7 +87,9 @@ function renderDriveBlock() {
   const auto = $sel('#setSyncAuto');
   if (auto) auto.checked = c.autoSync !== false;
   const cid = $sel('#setSyncClient');
-  if (cid && document.activeElement !== cid) cid.value = c.clientId || '';
+  if (cid && document.activeElement !== cid) cid.value = sync.resolveClientId(c.clientId);
+  const cidHint = $sel('#setSyncClientHint');
+  if (cidHint) cidHint.hidden = !!c.clientId;
 
   const userBox = $sel('#driveUserBox');
   if (userBox) {
@@ -474,7 +476,7 @@ export function bindSettings() {
       sync.saveSyncConfig({ enabled: syncEnabled.checked });
       refresh();
       toast(syncEnabled.checked
-        ? 'Drive 동기화를 켜 두었어요. Client ID를 넣고 Google 계정을 연결해 주세요.'
+        ? 'Drive 동기화를 켜 두었어요. 아래에서 Google 계정을 연결해 주세요.'
         : 'Drive 동기화를 껐어요. 이 기기에만 저장합니다.', { kind: 'ok', ms: 3400 });
     });
   }
@@ -491,10 +493,11 @@ export function bindSettings() {
   if (syncClient) {
     syncClient.addEventListener('change', () => {
       const v = syncClient.value.trim();
-      if (v && !/\.apps\.googleusercontent\.com$/i.test(v)) {
+      const custom = v && v !== sync.DEFAULT_CLIENT_ID;
+      if (custom && !/\.apps\.googleusercontent\.com$/i.test(v)) {
         toast('Client ID는 보통 …apps.googleusercontent.com으로 끝나요. 그래도 저장했어요.', { kind: 'warn', ms: 3600 });
       }
-      sync.saveSyncConfig({ clientId: v });
+      sync.saveSyncConfig({ clientId: v === sync.DEFAULT_CLIENT_ID ? '' : v });
       refresh();
       sync.preload();
     });

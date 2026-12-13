@@ -1,6 +1,6 @@
 // Google Drive 동기화 판단·요청 본문 자체 점검(개발용): node test/sync.test.mjs
 import assert from 'node:assert';
-import { planSync, buildMultipart, hashOf } from '../js/sync.js';
+import { planSync, buildMultipart, hashOf, DEFAULT_CLIENT_ID, resolveClientId } from '../js/sync.js';
 import * as store from '../js/store.js';
 
 const out = [];
@@ -68,6 +68,20 @@ t('Drive 백업 본문(세이브 내보내기)에 코인·가방·빛나는 부�
   assert.equal(back.bag.candy, 3);
   assert.equal(back.bag.eggRare, 1);
   assert.equal(back.shinyCharm, true);
+});
+
+t('Client ID 기본값: 저장값이 비어 있으면 포켓루틴 기본 클라이언트를 쓴다', () => {
+  assert.match(DEFAULT_CLIENT_ID, /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  assert.equal(resolveClientId(''), DEFAULT_CLIENT_ID);
+  assert.equal(resolveClientId(null), DEFAULT_CLIENT_ID);
+  assert.equal(resolveClientId('   '), DEFAULT_CLIENT_ID);
+  assert.equal(resolveClientId(undefined), DEFAULT_CLIENT_ID);
+});
+
+t('Client ID 기본값: 사용자가 넣은 다른 ID가 있으면 그것을 그대로 쓴다', () => {
+  const custom = '9999-zzz.apps.googleusercontent.com';
+  assert.equal(resolveClientId(custom), custom);
+  assert.equal(resolveClientId(`  ${custom}  `), custom);
 });
 
 console.log(out.join('\n'));

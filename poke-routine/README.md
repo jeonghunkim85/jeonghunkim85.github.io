@@ -60,7 +60,8 @@
 - 동작: `지금 백업`(없으면 multipart 생성, 있으면 media PATCH) · `Drive에서 복원`(다운로드 후 미리보기 확인) · `최신 상태 확인` · **자동 백업**(체크·소급·설정 변경 시 2.5초 디바운스 업로드, 앱 진입 시 더 새로운 쪽으로 맞춤).
 - 충돌은 `마지막 동기화 시각` / 이 기기의 마지막 저장 시각 / Drive 파일 `modifiedTime`을 비교해 **양쪽이 모두 바뀐 경우에만** 사용자에게 어느 쪽을 남길지 묻습니다.
 - 서비스 워커는 `accounts.google.com`, `www.googleapis.com` 요청을 **캐시하지 않고 네트워크 직통**으로 보냅니다.
-- Google Cloud Console 준비: **Google Drive API 사용 설정** → **OAuth 동의 화면** → **OAuth 클라이언트 ID(웹 애플리케이션)**, 승인된 JavaScript 원본에 `https://jeonghunkim85.github.io`. Client ID를 앱 설정에 넣고 계정을 연결하면 됩니다. 액세스 토큰은 약 1시간 뒤 만료되어 다시 연결합니다.
+- Google Cloud Console 준비 상태: 프로젝트 `poke-routine`(번호 153898637235) · **Google Drive API 사용 설정** · **OAuth 클라이언트 ID(웹 애플리케이션, 이름 `포켓루틴 웹앱`)** — 승인된 JavaScript 원본 `https://jeonghunkim85.github.io`, 리디렉션 URI 없음 · 동의 화면은 외부(External)+**테스트** 상태, 테스트 사용자 `shockshot@gmail.com` 1명.
+- **기본 Client ID가 코드에 들어 있습니다**(`js/sync.js`의 `DEFAULT_CLIENT_ID`). 설정의 Client ID 칸은 비어 있으면 이 값을 쓰고, 다른 프로젝트 ID를 넣으면 그것을 우선합니다(칸을 비우면 다시 기본값). 클라이언트 보안 비밀번호는 GIS 브라우저 방식에 필요 없어 코드에 넣지 않습니다. 액세스 토큰은 약 1시간 뒤 만료되어 다시 연결합니다.
 - PIN·동기화 설정은 세이브 내보내기와 Drive 백업에 포함되지 않습니다(기기별 설정).
 
 ## 상점 🛒 · 가방 🎒 (코인)

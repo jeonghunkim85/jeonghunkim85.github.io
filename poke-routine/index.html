@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="포켓루틴">
-<link rel="stylesheet" href="css/app.css?v=20261213n">
+<link rel="stylesheet" href="css/app.css?v=20261213p">
 </head>
 <body data-view="today">
 <a class="skip-link" href="#checklist">본문으로 건너뛰기</a>
@@ -248,7 +248,8 @@
         <div class="form-row sync-row">
           <label for="setSyncClient">Google OAuth Client ID</label>
           <input id="setSyncClient" class="input" type="text" autocomplete="off" placeholder="1234567890-abc.apps.googleusercontent.com">
-          <p class="hint">Google Cloud Console에서 <b>Google Drive API</b>를 사용 설정하고 <b>OAuth 클라이언트 ID(웹 애플리케이션)</b>를 만들어, 승인된 JavaScript 원본에 <code>https://jeonghunkim85.github.io</code>를 넣어 주세요. 이 값은 이 기기에만 저장됩니다.</p>
+          <p class="hint" id="setSyncClientHint">포켓루틴 기본 Client ID가 채워져 있어요. 그대로 두고 <b>Google 계정 연결</b>만 누르면 됩니다.</p>
+          <p class="hint">다른 프로젝트 ID를 쓰려면 위 칸을 덮어쓰세요(비우면 기본값으로 돌아갑니다). Google Cloud Console에서 <b>Google Drive API</b> 사용 설정과 <b>OAuth 클라이언트 ID(웹 애플리케이션)</b>의 승인된 JavaScript 원본에 <code>https://jeonghunkim85.github.io</code>가 들어 있어야 합니다. 이 값은 이 기기에만 저장됩니다.</p>
         </div>
 
         <div id="driveUserBox"></div>
@@ -331,6 +332,6 @@
   <p style="padding:24px;text-align:center">포켓루틴을 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</p>
 </noscript>
 
-<script type="module" src="js/main.js?v=20261213n"></script>
+<script type="module" src="js/main.js?v=20261213p"></script>
 </body>
 </html>

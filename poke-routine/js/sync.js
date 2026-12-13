@@ -13,6 +13,16 @@ const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
 ].join(' ');
+/* 포켓루틴 기본 OAuth 클라이언트(웹 애플리케이션). 비밀값이 아니라 공개되는 식별자이며,
+   설정에서 다른 Client ID를 넣으면 그 값이 우선한다. */
+export const DEFAULT_CLIENT_ID = '153898637235-j4903o22emsevbnci1g8t8igdjq9quui.apps.googleusercontent.com';
+
+/** 저장된 Client ID가 비어 있으면 기본값을 쓴다 */
+export function resolveClientId(stored) {
+  const v = String(stored == null ? '' : stored).trim();
+  return v || DEFAULT_CLIENT_ID;
+}
+
 const FILE_NAME = 'poke-routine-save.json';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -113,8 +123,7 @@ function loadGsi() {
 }
 
 export function preload() {
-  const c = syncConfig();
-  if (c && c.clientId) loadGsi().catch(() => {});
+  loadGsi().catch(() => {});
 }
 
 function finishAuth(err, resp) {
@@ -185,20 +194,17 @@ function failureMessage(err) {
 
 /** Google 계정 연결 (사용자 클릭에서 호출) */
 export async function googleConnect(opts = {}) {
-  const c = syncConfig();
-  if (!c || !c.clientId) {
-    toast('먼저 Google OAuth Client ID를 입력해 주세요.', { kind: 'warn' });
-    return false;
-  }
+  const c = syncConfig() || {};
+  const clientId = resolveClientId(c.clientId);
   if (busy) return false;
   busy = true;
   try {
-    const resp = await requestToken(c.clientId, opts.prompt === undefined ? (c.user ? '' : 'consent') : opts.prompt);
+    const resp = await requestToken(clientId, opts.prompt === undefined ? (c.user ? '' : 'consent') : opts.prompt);
     if (!resp || !resp.access_token) throw new Error('Google 액세스 토큰을 받지 못했어요.');
     setToken(resp.access_token, resp.expires_in);
     const user = await fetchUserInfo();
     if (!user) throw new Error('Google 계정 정보를 확인하지 못했어요. 연결을 다시 시도해 주세요.');
-    saveSyncConfig({ user, enabled: true, clientId: c.clientId });
+    saveSyncConfig({ user, enabled: true });
     refresh({ silent: true });
     toast(`${user.email || user.name || 'Google'} 계정을 연결했어요`, { kind: 'ok' });
     await checkDrive({ interactive: true, firstConnect: true });
@@ -563,7 +569,6 @@ export function syncStatusText() {
   const c = syncConfig();
   if (!c) return '';
   if (!c.enabled) return 'Drive 동기화 꺼짐 · 이 기기에만 저장';
-  if (!c.clientId) return 'Client ID를 입력해 주세요';
   if (!connected()) return `마지막 백업 ${fmtTime(c.lastSyncAt)} · Google 연결 필요`;
   if (!c.lastSyncAt) return '연결됨 · 아직 백업 전';
   return `마지막 백업 ${fmtTime(c.lastSyncAt)} · Drive ${fmtTime(c.driveModifiedTime)}${c.autoSync ? ' · 자동' : ''}`;
