@@ -685,7 +685,9 @@ body[data-view="settings"] .view-settings{display:block}
 .setting-block code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:#F6F0E3;border-radius:5px;padding:0 4px}
 
 @media (max-width:767px){
-  .lock-btn{min-height:40px;padding:0 8px;font-size:.76rem;gap:4px}
+  .topbar-inner{gap:6px}
+  .topbar-actions{gap:6px}
+  .lock-btn{min-height:40px;padding:0 7px;font-size:.76rem;gap:3px}
   .lock-btn .lock-label{display:none}
   .lock-btn .lock-short{display:inline;font-size:.72rem;font-weight:750}
   .retro-seg button{width:34px;height:32px;font-size:.82rem}
