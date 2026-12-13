@@ -161,6 +161,15 @@ export function useEgg(state, id) {
 }
 
 /* ── 화면 ───────────────────────────────────────── */
+/** 받침 유무에 맞는 조사를 고른다(리아코를 / 고래왕을, 고급 알을 / 민트를) */
+function josa(word, withBatchim, withoutBatchim) {
+  const s = String(word || '').trim();
+  if (!s) return withoutBatchim;
+  const code = s.charCodeAt(s.length - 1);
+  if (code < 0xac00 || code > 0xd7a3) return withoutBatchim;
+  return ((code - 0xac00) % 28) ? withBatchim : withoutBatchim;
+}
+
 const view = { tab: 'shop', qty: {} };
 
 function qtyOf(id) {
@@ -309,10 +318,10 @@ async function onShopClick(e) {
 
   if (item.egg) {
     const cur = st.pokemon.current;
-    const curName = cur ? (cur.stage === 'egg' ? '지금 키우는 알' : `지금 키우는 ${cur.name}`) : '빈 자리';
+    const curName = cur ? (cur.stage === 'egg' ? '알' : (cur.name || '포켓몬')) : null;
     const ok = await confirmSheet({
-      title: `${item.name}을(를) 쓸까요?`,
-      message: `${curName}이(가) 새 ${item.name}으로 바뀝니다.${cur && cur.stage !== 'egg' ? ' <b>지금까지 쌓은 XP는 사라지고</b>, 이미 도감에 등록된 진화형은 그대로 남아요.' : ' 알에 쌓인 XP는 사라져요.'}`,
+      title: `${item.name}${josa(item.name, '을', '를')} 쓸까요?`,
+      message: `${curName ? `지금 키우는 ${curName}${josa(curName, '을', '를')} 버리고 ` : ''}새 ${item.name}${josa(item.name, '을', '를')} 받습니다.${cur && cur.stage !== 'egg' ? ' <b>지금까지 쌓은 XP는 사라지고</b>, 이미 도감에 등록된 진화형은 그대로 남아요.' : ' 알에 쌓인 XP는 사라져요.'}`,
       confirmText: '새 알로 바꾸기',
     });
     if (!ok) return;
@@ -321,7 +330,7 @@ async function onShopClick(e) {
     refresh();
     const wrap = document.querySelector('.shop-wrap');
     if (wrap) renderShop(wrap);
-    toast(`${item.emoji} ${item.name}이(가) 도착했어요! 곧 종이 정해져요`, { kind: 'ok', ms: 3200 });
+    toast(`${item.emoji} ${item.name}${josa(item.name, '이', '가')} 도착했어요! 곧 종이 정해져요`, { kind: 'ok', ms: 3200 });
     closeSheet();
   }
 }
