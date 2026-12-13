@@ -71,7 +71,10 @@ export function render() {
 export function renderHeader() {
   const st = state();
   const dateEl = $sel('#headerDate');
-  if (dateEl) dateEl.textContent = formatDateLong(st.meta.activeDate);
+  if (dateEl) {
+    const narrow = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    dateEl.textContent = narrow ? formatDateShort(st.meta.activeDate) : formatDateLong(st.meta.activeDate);
+  }
   const streakEl = $sel('#headerStreak');
   if (streakEl) {
     const n = game.streak(st);
@@ -711,9 +714,7 @@ export function bindUI() {
   });
 
   window.addEventListener('resize', () => {
-    if (Math.abs(window.innerWidth) && uiState.view === 'today') {
-      // 뷰포트 전환 시 레이아웃만 CSS가 처리한다
-    }
+    renderHeader();
   });
 }
 
