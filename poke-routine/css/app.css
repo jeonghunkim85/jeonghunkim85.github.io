@@ -631,6 +631,7 @@ body[data-view="settings"] .view-settings{display:block}
 .lock-btn.is-unlocked{background:#E9F8EF;border-color:#C9EEDC;color:#0E7A55}
 @media (hover:hover){.lock-btn.is-unlocked:hover{background:#DEF4E8}}
 .lock-btn .lock-ico{font-size:.98rem;line-height:1}
+.lock-short{display:none}
 .view-settings.is-locked .parent-only{display:none !important}
 .lock-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .lock-status{font-size:.92rem;font-weight:800;color:#8A5A08;background:#FFF6E0;border:1px solid #F5E3B8;border-radius:999px;padding:3px 10px}
@@ -684,7 +685,9 @@ body[data-view="settings"] .view-settings{display:block}
 .setting-block code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:#F6F0E3;border-radius:5px;padding:0 4px}
 
 @media (max-width:767px){
-  .lock-btn{min-height:40px;padding:0 9px;font-size:.76rem}
+  .lock-btn{min-height:40px;padding:0 8px;font-size:.76rem;gap:4px}
+  .lock-btn .lock-label{display:none}
+  .lock-btn .lock-short{display:inline;font-size:.72rem;font-weight:750}
   .retro-seg button{width:34px;height:32px;font-size:.82rem}
   .pin-keys{grid-template-columns:repeat(3,64px);gap:7px}
   .pin-keys button{height:52px}

@@ -100,8 +100,10 @@ export function renderLockUI() {
     btn.setAttribute('aria-label', unlocked ? `부모님 모드 사용 중, 남은 시간 ${remainingText() || '없음'}` : '부모님 잠금 — 눌러서 잠금 해제');
     const icon = btn.querySelector('.lock-ico');
     const label = btn.querySelector('.lock-label');
+    const short = btn.querySelector('.lock-short');
     if (icon) icon.textContent = unlocked ? '🔓' : '🔒';
     if (label) label.textContent = unlocked ? '부모님 모드' : '부모님 잠금';
+    if (short) short.textContent = unlocked ? '부모님' : '잠금';
   }
   document.querySelectorAll('[data-lock-state]').forEach((el) => {
     el.textContent = unlocked ? `🔓 부모님 모드${remainingText() ? ` · ${remainingText()} 남음` : ''}` : '🔒 부모님 잠금';
