@@ -93,6 +93,18 @@ async function ensureEgg(force) {
   }
 }
 
+/* 목표 달성 보너스(코인·이상한 사탕) 정산 알림 — start()와 refreshAll()이 같은 문구를 쓴다 */
+function notifyGoalBonus(coins, delay = 1500) {
+  if (!coins) return;
+  const bonus = Math.round(Number(coins.bonus) || 0);
+  const candy = Math.round(Number(coins.candy) || 0);
+  if (!bonus && !candy) return;
+  const msg = candy
+    ? `🎉 오늘 목표 달성! +${bonus} 🪙 과 🍬 이상한 사탕 ${candy}개`
+    : `🎉 오늘 목표 달성! +${bonus} 🪙`;
+  setTimeout(() => toast(msg, { kind: 'ok', ms: 3600 }), delay);
+}
+
 /* ── 전체 갱신 ──────────────────────────────────── */
 function refreshAll(opts = {}) {
   const st = getState();
@@ -113,9 +125,7 @@ function refreshAll(opts = {}) {
       setTimeout(() => toast(`🎓 도감에 ${grad}마리 등록! 새 알이 놓였어요`, { kind: 'ok', ms: 3400 }), 600);
     }
   }
-  if (coins.bonus) {
-    setTimeout(() => toast(`🎉 오늘 목표 달성! +${coins.bonus} 🪙 과 🍬 이상한 사탕 ${coins.candy}개`, { kind: 'ok', ms: 3600 }), 1500);
-  }
+  notifyGoalBonus(coins);
   const cur = st.pokemon.current;
   if (cur && !cur.speciesId) ensureEgg(false);
 }
@@ -131,7 +141,7 @@ function start() {
   ensureTodayLog();
   game.migrateDexStages(st);
   game.reconcileProgression(st);
-  shop.reconcileCoins(st);
+  const coins = shop.reconcileCoins(st);
   store.saveState(st);
 
   bindUI();
@@ -139,6 +149,8 @@ function start() {
   bindSettings();
   render();
   lock.renderLockUI();
+  /* 앱을 열 때 뒤늦게 정산된 목표 달성 보너스도 알린다(화면이 그려진 뒤에) */
+  notifyGoalBonus(coins, 1200);
   if (location.hash === '#dex') setView('dex');
   if (location.hash === '#settings') setView('settings');
   ensureEgg(true);
