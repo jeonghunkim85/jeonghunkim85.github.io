@@ -83,7 +83,9 @@ export function reconcileCoins(state) {
     log.coinsGranted = already + add;
     out.gained = add;
   }
-  if (stats.goalAchieved && !log.goalBonusGranted) {
+  /* 보너스 기준: 오늘 목표 개수를 다 채쳤거나(지각 포함) XP 예산을 채웠을 때 */
+  const cleared = stats.total > 0 && (stats.done + stats.late) >= stats.goal;
+  if ((cleared || stats.goalAchieved) && !log.goalBonusGranted) {
     state.coins = coinBalance(state) + DAILY_GOAL_BONUS_COINS;
     log.goalBonusGranted = true;
     addBagItem(state, 'candy', DAILY_GOAL_BONUS_CANDY);

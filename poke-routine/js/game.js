@@ -54,7 +54,8 @@ export function dayStats(state, key) {
   }
   const xpEarned = Math.min(budget, round1(earned));
   const ratio = total ? (done + late) / total : 0;
-  const goalAchieved = xpEarned >= budget - 0.001;
+  /* 목표 달성 = 오늘 목표 개수를 다 채쳤거나(지각 포함) XP 예산을 채웠을 때 */
+  const goalAchieved = (done + late) >= goal || xpEarned >= budget - 0.001;
   if (log) {
     log.goal = goal;
     log.goalAchieved = goalAchieved;

@@ -307,6 +307,20 @@ t('코인: 하루 목표 100% 달성 시 +30 코인과 이상한 사탕 1개(하
   assert.equal(st.coins, 130);
 });
 
+t('하루 목표를 다 채우면 지각이 있어도 보너스 코인·사탕을 받는다', () => {
+  const st = freshState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  log.items[0].status = 'late';
+  log.items[0].completedAt = '08:40';
+  for (let i = 1; i < 5; i += 1) markDone(st, i);
+  const res = shop.reconcileCoins(st);
+  assert.equal(Math.round(res.gained), 94);
+  assert.equal(res.bonus, 30);
+  assert.equal(res.candy, 1);
+  assert.equal(st.coins, 94 + 30);
+  assert.equal(game.dayStats(st, st.meta.activeDate).goalAchieved, true);
+});
+
 t('상점 구매: 코인 차감·가방 수량·부족/재구매 차단', () => {
   const st = freshState();
   st.coins = 500;
