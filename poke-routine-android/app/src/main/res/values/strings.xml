@@ -9,4 +9,5 @@
     <string name="widget_title_format">%1$s · %2$s</string>
     <string name="widget_xp_format">%1$d / %2$d XP (%3$d%%)</string>
     <string name="widget_footer_format">오늘 %1$d / %2$d · 🪙 %3$d</string>
+    <string name="widget_footer_stale">어제 기록 · 포켓루틴을 열어 갱신해 주세요</string>
 </resources>

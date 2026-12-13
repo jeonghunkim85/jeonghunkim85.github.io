@@ -49,12 +49,16 @@ object WidgetRenderer {
         )
         views.setTextViewText(
             R.id.widgetFooter,
-            context.getString(
-                R.string.widget_footer_format,
-                state.todayDone,
-                state.todayTotal,
-                state.coins,
-            ),
+            if (isStale(state)) {
+                context.getString(R.string.widget_footer_stale)
+            } else {
+                context.getString(
+                    R.string.widget_footer_format,
+                    state.todayDone,
+                    state.todayTotal,
+                    state.coins,
+                )
+            },
         )
         views.setViewVisibility(R.id.widgetProgress, View.VISIBLE)
         views.setProgressBar(R.id.widgetProgress, 100, state.progressPct, false)
@@ -66,6 +70,13 @@ object WidgetRenderer {
             views.setImageViewResource(R.id.widgetSprite, R.mipmap.ic_launcher)
         }
         return views
+    }
+
+    /** 앱을 열지 않아 상태가 어제에 머물렀는지 — 어제 숫자를 오늘처럼 보여 주지 않는다. */
+    private fun isStale(state: WidgetState): Boolean {
+        if (state.date.isEmpty()) return false
+        val today = java.time.LocalDate.now(java.time.ZoneId.systemDefault()).toString()
+        return state.date != today
     }
 
     /** 앱에서 아직 상태를 받지 못했을 때 — 열어서 시작하라는 안내만 깔끔히 보여 준다. */
