@@ -324,7 +324,8 @@ async function onShopClick(e) {
       message: `${curName ? `지금 키우는 ${curName}${josa(curName, '을', '를')} 버리고 ` : ''}새 ${item.name}${josa(item.name, '을', '를')} 받습니다.${cur && cur.stage !== 'egg' ? ' <b>지금까지 쌓은 XP는 사라지고</b>, 이미 도감에 등록된 진화형은 그대로 남아요.' : ' 알에 쌓인 XP는 사라져요.'}`,
       confirmText: '새 알로 바꾸기',
     });
-    if (!ok) return;
+    /* 취소하면 가방으로 돌아온다(알은 그대로 보관) */
+    if (!ok) { openShop('bag'); return; }
     const res = useEgg(st, id);
     if (!res.ok) { toast('가방에 그 알이 없어요', { kind: 'warn' }); return; }
     refresh();
