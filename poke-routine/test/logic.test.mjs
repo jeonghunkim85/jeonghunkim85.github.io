@@ -263,6 +263,19 @@ t('기존 세이브 보정: 최종형 1마리만 있던 도감에 앞단계가 �
   assert.equal(st.pokemon.pokedex.length, 3);
 });
 
+t('진화 연출 카드에는 진화한 단계의 도감 번호가 찍힌다', () => {
+  const st = freshState();
+  markDone(st, 0);
+  markDone(st, 1);
+  game.reconcileProgression(st);
+  markDone(st, 2);
+  const ev = game.reconcileProgression(st);
+  const evolve = ev.find((e) => e.type === 'evolve');
+  assert.ok(evolve, 'evolve 이벤트 없음');
+  assert.equal(evolve.pokemon.dexNo, 159);
+  assert.equal(evolve.pokemon.name, '엘리게이');
+});
+
 t('코인: 체크하면 XP와 같은 양이 쌓이고, 해제 후 재체크해도 중복 지급되지 않는다', () => {
   const st = freshState();
   markDone(st, 0);

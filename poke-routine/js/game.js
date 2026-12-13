@@ -164,10 +164,11 @@ function snapshotForEvent(p, v) {
     spriteId: v.spriteId,
     isShiny: p.isShiny,
     nature: p.nature,
-    dexNo: p.dexNo || p.speciesId || 0,
+    /* 연출 카드에는 그 단계의 도감 번호를 보여 준다(진화형은 진화 후 번호) */
+    dexNo: v.spriteId || p.dexNo || p.speciesId || 0,
     stageIndex: v.stageIndex,
     chainNames: v.chainNames,
-    generation: generationOf(p.speciesId || 0),
+    generation: generationOf(v.spriteId || p.speciesId || 0),
   };
 }
 
