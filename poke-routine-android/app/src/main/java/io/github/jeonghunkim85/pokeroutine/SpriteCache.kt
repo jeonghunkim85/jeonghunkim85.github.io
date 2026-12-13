@@ -45,8 +45,11 @@ object SpriteCache {
         val url = state.spriteUrl
         if (url.isEmpty()) {
             // 알 단계 등 그림이 없는 상태 → 예전 그림이 남아 보이지 않게 지운다.
-            if (file(appContext).exists()) file(appContext).delete()
-            WidgetStore.setCachedSpriteUrl(appContext, "")
+            if (file(appContext).exists()) {
+                file(appContext).delete()
+                WidgetStore.setCachedSpriteUrl(appContext, "")
+                WidgetRenderer.updateAll(appContext)
+            }
             return
         }
         if (url == WidgetStore.cachedSpriteUrl(appContext) && file(appContext).exists()) return
