@@ -25,7 +25,7 @@ gradle assembleDebug
 
 ## 설치
 
-1. 릴리스에서 `poke-routine-v1.0.4.apk` 내려받기 — 이미 v1.0.0~v1.0.3이 깔려 있으면 덮어쓰면 됩니다(서명 동일)
+1. 릴리스에서 `poke-routine-v1.0.5.apk` 내려받기 — 이미 v1.0.0~v1.0.4가 깔려 있으면 덮어쓰면 됩니다(서명 동일)
 2. 파일을 눌러 설치 — 처음이면 "출처를 알 수 없는 앱" 허용이 필요합니다(debug 서명 APK)
 3. 홈 화면을 길게 눌러 위젯 → **포켓루틴 상태** 추가 (기본 2×2, 모서리를 끌어 **1×1 한 칸까지 줄이거나 3×2·4×2 로 키울 수 있어요**)
 4. 앱을 열어 루틴을 체크하면 위젯 그림이 바로 따라 바뀝니다
@@ -55,6 +55,28 @@ gradle assembleDebug
 - 그림은 공식 일러스트 PNG를 먼저 받고, 실패하면 기본 스프라이트 PNG로 넘어감
 - 움직이는 GIF를 받았으면 프레임 8장을 뽑아 위젯이 번갈아 그린다(아래 참고)
 - 알 단계이거나 앱에서 아직 상태를 못 받은 위젯은 기본(알) 아이콘만 보여 줌
+
+## Google 로그인 (v1.0.5 — 팝업이 '잠시만 기다려 주세요'에서 멈추던 문제)
+
+Google Identity Services 는 동의 화면을 `window.open` 팝업으로 띄우고, 끝나면 `window.opener.postMessage` +
+`window.close()` 로 부모(웹앱)에 토큰 결과를 넘깁니다. v1.0.4 까지는 팝업 WebView 의 `shouldOverrideUrlLoading` 이
+`return !isInAppUrl(url)` 이어서, 허용 목록(호스트 8개)에 없는 호스트로 넘어가면 `true` 를 돌려주고 아무것도 열지 않아
+**팝업이 그 화면에서 영원히 멈췄습니다.** v1.0.5 에서 바꾼 것:
+
+- **도메인 전체 허용** — `IN_APP_DOMAIN_SUFFIXES`(`google.com`, `google.co.kr`, `googleapis.com`, `gstatic.com`,
+  `googleusercontent.com`, `ggpht.com`, `gvt1.com`, `gvt2.com`, `youtube.com`, `ytimg.com`)의 하위 도메인을 모두 앱 안에서 연다.
+  `consent.google.com` · `myaccount.google.com` · `ogs.google.com` · `gds.google.com` · `accounts.google.co.kr` · `lh3.googleusercontent.com` 포함.
+- **팝업은 흐름을 끊지 않는다** — 팝업의 `shouldOverrideUrlLoading` 은 http(s)면 어느 호스트든 `false`(팝업 안에서 계속),
+  `about:` · `javascript:` · `data:` · `blob:` · `file:` · `content:` 는 WebView 에 맡기고, `intent://` · `market://` · `tel:` 같은
+  기기 앱 이동만 `ACTION_VIEW` 로 넘긴다. 외부 브라우저로 보내면 `window.opener` 가 사라져 OAuth 가 완료되지 않는다.
+- **팝업 설정·중첩 창** — 팝업 WebView 에도 `allowFileAccess=false` · `allowContentAccess=true` ·
+  `mixedContentMode=COMPATIBILITY` · `mediaPlaybackRequiresUserGesture=false` 를 적용하고, `webChromeClient.onCreateWindow` 를
+  넣어 팝업 안에서 또 창을 열어도(계정 선택·추가 인증) 같은 방식으로 뜨게 했다. 팝업은 `LinkedHashMap` 으로 스택 관리하고
+  `onCloseWindow`(=`window.close()`)는 그 팝업만 닫는다.
+- **User-Agent** — `WebSettings.getDefaultUserAgent()` 에서 `; wv`, `Version/4.0 `, ` Build/...` 토큰을 지워 일반 안드로이드
+  Chrome 과 같은 UA 로 만든다(`Mozilla/5.0 (Linux; Android 13; SM-X700) … Chrome/119.0.6045.193 Safari/537.36`).
+- **안전장치** — 팝업이 우리 앱 주소(`jeonghunkim85.github.io`)로 되돌아오면 스스로 닫을 시간 1.2초를 준 뒤 정리한다.
+- 웹앱(`js/sync.js`)의 GIS 호출(`initTokenClient` → `requestAccessToken`)은 팝업 방식 그대로가 맞아 고치지 않았다.
 
 ## 위젯 크기 (v1.0.4 — 1×1 부터 2×2·3×2 까지)
 

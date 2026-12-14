@@ -44,20 +44,39 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val START_URL = "https://jeonghunkim85.github.io/poke-routine/"
         private const val HOME_HOST = "jeonghunkim85.github.io"
-        private val IN_APP_HOSTS = listOf(
-            HOME_HOST,
-            "accounts.google.com",
-            "accounts.youtube.com",
-            "www.googleapis.com",
-            "oauth2.googleapis.com",
-            "content.googleapis.com",
-            "ssl.gstatic.com",
-            "www.gstatic.com",
+
+        /** 앱 안에서 그대로 열 호스트 — 우리 사이트만 직접 나열한다 */
+        private val IN_APP_HOSTS = listOf(HOME_HOST)
+
+        /**
+         * 앱 안에서 그대로 열 도메인 — Google 로그인·동의·계정·정적 리소스 전체.
+         * v1.0.4 까지는 hosts 8개만 허용해서 consent.google.com·myaccount.google.com·ogs.google.com 같은
+         * 동의 화면 호스트로 넘어가는 순간 팝업의 shouldOverrideUrlLoading 이 true 를 돌려주고
+         * 아무것도 열지 않아 '잠시만 기다려 주세요' 화면에서 멈췄다. 하위 도메인 전체를 허용한다.
+         */
+        private val IN_APP_DOMAIN_SUFFIXES = listOf(
+            "google.com",
+            "google.co.kr",
+            "googleapis.com",
+            "gstatic.com",
+            "googleusercontent.com",
+            "ggpht.com",
+            "gvt1.com",
+            "gvt2.com",
+            "youtube.com",
+            "ytimg.com",
+        )
+
+        /** WebView 가 스스로 처리해야 하는 스킴 — 가로채면 로딩이 그대로 멈춘다 */
+        private val WEBVIEW_SCHEMES = setOf(
+            "http", "https", "about", "javascript", "data", "blob", "file", "content", "chrome-error",
         )
     }
 
     private lateinit var webView: WebView
-    private var popupDialog: Dialog? = null
+
+    /** 열려 있는 OAuth 팝업들 — GIS 는 팝업 안에서 또 팝업을 열 수 있어 스택으로 관리한다 */
+    private val popupDialogs = LinkedHashMap<WebView, Dialog>()
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooserLauncher: ActivityResultLauncher<Intent> =
@@ -80,7 +99,7 @@ class MainActivity : ComponentActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     when {
-                        popupDialog != null -> dismissPopup()
+                        popupDialogs.isNotEmpty() -> dismissPopup()
                         webView.canGoBack() -> webView.goBack()
                         else -> {
                             isEnabled = false
@@ -111,8 +130,8 @@ class MainActivity : ComponentActivity() {
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // 구글 로그인은 User-Agent 에 '; wv'(WebView 표시)가 있으면 차단한다.
-            userAgentString = userAgentString.replace("; wv", "")
+            // 구글 로그인은 User-Agent 에 '; wv'·'Version/4.0'(WebView 표시)가 있으면 차단한다.
+            userAgentString = chromeLikeUserAgent()
         }
 
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
@@ -123,15 +142,12 @@ class MainActivity : ComponentActivity() {
                 request: WebResourceRequest?,
             ): Boolean {
                 val url = request?.url ?: return false
-                // 앱 안에서 다룰 도메인은 WebView 안에서 그대로 연다
+                // about:blank·javascript:·data:·blob: 등은 WebView 가 직접 처리해야 한다
+                if (!isWebViewScheme(url)) return openExternal(url)
+                // 앱 안에서 다룰 도메인(우리 사이트 + Google 인증 계열)은 WebView 안에서 그대로 연다
                 if (isInAppUrl(url)) return false
-                // 그 밖의 링크는 기본 브라우저로 넘긴다
-                return try {
-                    startActivity(Intent(Intent.ACTION_VIEW, url))
-                    true
-                } catch (e: Exception) {
-                    false
-                }
+                // 그 밖의 http(s) 링크는 기본 브라우저로 넘긴다
+                return openExternal(url)
             }
         }
 
@@ -179,9 +195,35 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /**
+     * 일반 Chrome 처럼 보이는 User-Agent.
+     * WebView 표시인 '; wv', 'Version/4.0 ', 그리고 안드로이드 Chrome 에는 없는 ' Build/...' 토큰을 지운다.
+     * (Google 로그인·동의 화면이 WebView 로 판단해 '잠시만 기다려 주세요'에서 멈추는 것을 막는다)
+     */
+    private fun chromeLikeUserAgent(): String = WebSettings.getDefaultUserAgent(this)
+        .replace("; wv)", ")")
+        .replace("; wv", "")
+        .replace("Version/4.0 ", "")
+        .replace(Regex(" Build/[^;)]+"), "")
+
+    /** http(s) 이면서 우리 사이트이거나 Google 인증 계열 도메인이면 앱 안에서 연다 */
     private fun isInAppUrl(url: Uri): Boolean {
-        val host = url.host ?: return false
-        return IN_APP_HOSTS.any { host == it || host.endsWith(".$it") }
+        val scheme = (url.scheme ?: "").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val host = (url.host ?: return false).lowercase()
+        if (IN_APP_HOSTS.any { host == it || host.endsWith(".$it") }) return true
+        return IN_APP_DOMAIN_SUFFIXES.any { host == it || host.endsWith(".$it") }
+    }
+
+    private fun isWebViewScheme(url: Uri): Boolean =
+        WEBVIEW_SCHEMES.contains((url.scheme ?: "").lowercase())
+
+    /** intent://·market://·tel: 처럼 기기 앱으로 넘길 주소. 실패하면 WebView 가 직접 처리하게 둔다 */
+    private fun openExternal(url: Uri): Boolean = try {
+        startActivity(Intent(Intent.ACTION_VIEW, url))
+        true
+    } catch (e: Exception) {
+        false
     }
 
     // ── OAuth 팝업 창 ────────────────────────────────────────────
@@ -191,8 +233,6 @@ class MainActivity : ComponentActivity() {
      * Dialog 안의 WebView 로 보여 주어야 로그인이 진행된다.
      */
     private fun openPopupWindow(resultMsg: Message): Boolean {
-        dismissPopup()
-
         val popup = WebView(this)
         with(popup.settings) {
             javaScriptEnabled = true
@@ -202,8 +242,13 @@ class MainActivity : ComponentActivity() {
             javaScriptCanOpenWindowsAutomatically = true
             useWideViewPort = true
             loadWithOverviewMode = true
-            userAgentString = webView.settings.userAgentString
+            allowFileAccess = false
+            allowContentAccess = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mediaPlaybackRequiresUserGesture = false
+            userAgentString = chromeLikeUserAgent()
         }
+        CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
 
         popup.webViewClient = object : WebViewClient() {
@@ -212,12 +257,38 @@ class MainActivity : ComponentActivity() {
                 request: WebResourceRequest?,
             ): Boolean {
                 val url = request?.url ?: return false
-                return !isInAppUrl(url)
+                // OAuth 팝업은 흐름이 한 번 끊기면 '잠시만 기다려 주세요'에서 영원히 멈춘다.
+                // http(s)는 어느 호스트든 이 팝업 안에서 계속 연다(구글 동의·계정·정적 리소스,
+                // 약관 같은 바깥 링크까지). 웹 스킴은 WebView 가 직접 처리하게 false 를 돌려준다.
+                if (isWebViewScheme(url)) return false
+                // intent://·market://·tel: 같은 기기 앱 이동만 기본 앱으로 넘긴다
+                return openExternal(url)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                // 혹시 팝업이 우리 앱 주소로 되돌아왔다면(리다이렉트 마무리) 스스로 닫을 시간을 준 뒤 정리한다
+                val landed = url?.let { Uri.parse(it) } ?: return
+                if (landed.scheme?.lowercase()?.startsWith("http") != true) return
+                if (landed.host?.lowercase() != HOME_HOST) return
+                val webViewRef = view ?: return
+                webViewRef.postDelayed({ closePopup(webViewRef) }, 1200)
             }
         }
         popup.webChromeClient = object : WebChromeClient() {
+            /** 팝업 안에서 또 창을 여는 경우(계정 선택·추가 인증)도 같은 방식으로 띄운다 */
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?,
+            ): Boolean {
+                if (resultMsg == null) return false
+                return openPopupWindow(resultMsg)
+            }
+
             override fun onCloseWindow(window: WebView?) {
-                dismissPopup()
+                closePopup(window)
             }
         }
 
@@ -234,9 +305,9 @@ class MainActivity : ComponentActivity() {
         val dialog = Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         dialog.setContentView(container)
         dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnCancelListener { dialog.dismiss() }
+        dialog.setOnCancelListener { closePopup(popup) }
         dialog.setOnDismissListener {
-            popupDialog = null
+            popupDialogs.remove(popup)
             try {
                 popup.destroy()
             } catch (e: Exception) {
@@ -248,10 +319,11 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        popupDialog = dialog
+        popupDialogs[popup] = dialog
 
-        val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
-            dismissPopup()
+        val transport = resultMsg.obj as? WebView.WebViewTransport
+        if (transport == null) {
+            closePopup(popup)
             return false
         }
         transport.webView = popup
@@ -259,14 +331,25 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
-    private fun dismissPopup() {
-        val dialog = popupDialog ?: return
-        popupDialog = null
+    /** 이 팝업(WebView) 하나만 닫는다 */
+    private fun closePopup(popup: WebView?) {
+        if (popup == null) return
+        val dialog = popupDialogs.remove(popup) ?: return
         try {
             if (dialog.isShowing) dialog.dismiss()
         } catch (e: Exception) {
             // 정리 중 오류는 무시
         }
+    }
+
+    /** 맨 위에 뜬 팝업 하나를 닫는다(뒤로가기) */
+    private fun dismissPopup() {
+        closePopup(popupDialogs.keys.lastOrNull())
+    }
+
+    /** 열린 팝업을 모두 닫는다(앱 종료) */
+    private fun dismissAllPopups() {
+        popupDialogs.keys.toList().asReversed().forEach { closePopup(it) }
     }
 
     // ── 다운로드·파일 저장 ───────────────────────────────────────
@@ -414,7 +497,7 @@ class MainActivity : ComponentActivity() {
 
     // ── 생명주기 ─────────────────────────────────────────────────
     override fun onDestroy() {
-        dismissPopup()
+        dismissAllPopups()
         try {
             webView.removeJavascriptInterface("AndroidBridge")
             webView.destroy()
