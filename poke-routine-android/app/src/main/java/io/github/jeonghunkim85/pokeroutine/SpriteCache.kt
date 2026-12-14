@@ -107,13 +107,16 @@ object SpriteCache {
         }
     }
 
-    /** GIF 가 바뀌거나 지워지면 프레임 캐시를 버린다. */
+    /**
+     * GIF 가 바뀌거나 지워지면 프레임 캐시를 버린다.
+     * 비트맵은 recycle 하지 않는다 — 위젯을 그리는 사이(RemoteViews 를 바인더로 넘기는 사이) 다른 스레드가
+     * 회수해 버리면 "recycled bitmap" 으로 그리기가 깨질 수 있어서, 참조만 놓아 GC 가 가져가게 둔다.
+     * (프레임 8장 ≈ 512KB 라 잠깐 겹쳐도 부담이 없다.)
+     */
     fun invalidateFrames() {
         synchronized(frameLock) {
-            val old = frameCache
             frameCache = null
             frameKey = ""
-            old?.forEach { runCatching { if (!it.isRecycled) it.recycle() } }
         }
     }
 
@@ -231,6 +234,11 @@ object SpriteCache {
                     }
                 }
             }
+        }
+        if (maxX < minX || maxY < minY) {
+            /* 모든 프레임이 비어 있다(디코딩 실패) — 빈 그림을 넘기느니 정지 그림으로 폴백한다 */
+            raw.forEach { runCatching { it.recycle() } }
+            return null
         }
         var left = 0
         var top = 0
