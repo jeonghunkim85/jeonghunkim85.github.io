@@ -3,7 +3,13 @@
   홈 화면 위젯 — 배경 투명, 포켓몬 그림 하나만.
   이름·XP 바·코인 같은 글자는 두지 않고, 원하는 크기(2×2 기본 → 3×2·4×2)로 늘리면
   fitCenter 가 위젯 안에 그림을 최대한 크게 채운다.
-  RemoteViews 에서 지원되는 뷰만 쓴다(FrameLayout/ImageView).
+
+  움직이는 그림(v1.0.2):
+  · widgetFlipper — GIF 에서 뽑은 프레임 8장을 flipInterval(180ms)마다 바꿔 그린다.
+    RemoteViews 는 Bitmap 만 그릴 수 있어서, GIF 파일을 넘기는 대신 프레임을 미리 잘라 둔다.
+  · widgetStaticSprite — 프레임을 못 뽑았거나(알 단계·GIF 없음) 정지 그림만 있을 때 쓰는 자리.
+
+  RemoteViews 에서 지원되는 뷰만 쓴다(FrameLayout / ViewFlipper / ImageView).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widgetRoot"
@@ -12,11 +18,94 @@
     android:background="@android:color/transparent"
     android:padding="2dp">
 
+    <ViewFlipper
+        android:id="@+id/widgetFlipper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="180"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/widgetFrame0"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame2"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame3"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame4"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame5"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame6"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+        <ImageView
+            android:id="@+id/widgetFrame7"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_sprite_desc"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
+    </ViewFlipper>
+
     <ImageView
-        android:id="@+id/widgetSprite"
+        android:id="@+id/widgetStaticSprite"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@string/widget_sprite_desc"
+        android:padding="2dp"
         android:scaleType="fitCenter"
         android:src="@mipmap/ic_launcher" />
 

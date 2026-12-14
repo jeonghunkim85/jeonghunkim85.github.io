@@ -25,7 +25,7 @@ gradle assembleDebug
 
 ## 설치
 
-1. 릴리스에서 `poke-routine-v1.0.1.apk` 내려받기 — 이미 v1.0.0이 깔려 있으면 덮어쓰면 됩니다(서명 동일)
+1. 릴리스에서 `poke-routine-v1.0.2.apk` 내려받기 — 이미 v1.0.0/v1.0.1이 깔려 있으면 덮어쓰면 됩니다(서명 동일)
 2. 파일을 눌러 설치 — 처음이면 "출처를 알 수 없는 앱" 허용이 필요합니다(debug 서명 APK)
 3. 홈 화면을 길게 눌러 위젯 → **포켓루틴 상태** 추가 (기본 2×2, 모서리를 끌어 키울 수 있어요)
 4. 앱을 열어 루틴을 체크하면 위젯 그림이 바로 따라 바뀝니다
@@ -37,8 +37,8 @@ gradle assembleDebug
 | `MainActivity.kt` | WebView 설정, OAuth 팝업 창, 파일 선택, 다운로드/세이브 저장 |
 | `AndroidBridge.kt` | `window.AndroidBridge.updateWidget(json)` · `saveTextFile(name, text)` |
 | `WidgetState.kt` | 위젯 상태(JSON) 파싱과 `SharedPreferences` 보관 |
-| `SpriteCache.kt` | 그림 캐시 — `filesDir/widget_sprites/sprite.png`(투명 여백 제거) · `sprite.gif`(원본) |
-| `WidgetRenderer.kt` | RemoteViews 구성(투명 배경 + 포켓몬), 런처에 GIF 읽기 권한 부여 |
+| `SpriteCache.kt` | 그림 캐시 — `filesDir/widget_sprites/sprite.png`(투명 여백 제거) · `sprite.gif`(원본) · GIF 에서 뽑은 프레임 8장(메모리) |
+| `WidgetRenderer.kt` | RemoteViews 구성(투명 배경 + ViewFlipper/정지 그림), 런처에 GIF 읽기 권한 부여 |
 | `PokeWidgetProvider.kt` | `AppWidgetProvider` — 앱 갱신 + 1시간 주기 갱신 |
 
 ## 웹앱 쪽 연결점
@@ -53,18 +53,22 @@ gradle assembleDebug
 - 앱에서 체크·상점 사용·날짜 전환 등으로 화면이 갱신될 때마다 즉시 반영
 - 시스템 주기 갱신 `updatePeriodMillis` 1시간(최소 허용값 30분보다 길게 잡음)
 - 그림은 공식 일러스트 PNG를 먼저 받고, 실패하면 기본 스프라이트 PNG로 넘어감
+- 움직이는 GIF를 받았으면 프레임 8장을 뽑아 위젯이 번갈아 그린다(아래 참고)
 - 알 단계이거나 앱에서 아직 상태를 못 받은 위젯은 기본(알) 아이콘만 보여 줌
 
-## 움직이는 GIF 테스트
+## 움직이는 그림 (v1.0.2 — ViewFlipper 프레임)
 
-`RemoteViews.setImageViewBitmap()`은 1프레임 비트맵만 넘길 수 있어, GIF 애니메이션은 **파일 자체를 넘기는 방식**으로 시험합니다.
+`RemoteViews.setImageViewBitmap()`은 정지 비트맵만 넘길 수 있고, GIF 파일을 `content://`로 넘기는 방식(v1.0.1)은
+레노버 ZUI 런처에서 첫 프레임만 멈춰 보였습니다. 그래서 **GIF를 미리 프레임으로 잘라** 위젯 안에서 넘기는 방식으로 바꿨습니다.
 
-1. `SpriteCache`가 Showdown GIF(`.../other/showdown/{id}.gif`)를 `filesDir/widget_sprites/sprite.gif`로 받는다.
-   없으면 예전 흑백 animated GIF로 넘어간다.
-2. `FileProvider`(`io.github.jeonghunkim85.pokeroutine.widgetsprites`)로 `content://` URI를 만들고
-3. 홈 화면(런처) 패키지들에 `grantUriPermission(..., FLAG_GRANT_READ_URI_PERMISSION)`으로 읽기 권한만 빌려 준 뒤
-4. `RemoteViews.setImageViewUri()`로 ImageView에 넘긴다. Android 9(API 28)+의 ImageView는 ImageDecoder로
-   GIF를 읽어 `AnimatedImageDrawable`로 그린다.
+1. `SpriteCache`가 Showdown GIF(`.../other/showdown/{id}.gif`)를 받아 `android.graphics.Movie`로 디코딩한다
+   (GIF89a 프레임 지연·disposal을 Movie가 내부에서 처리하므로 캔버스를 비우고 `setTime(t)` → `draw`만 하면 됨).
+2. 애니메이션 길이를 8등분한 시각의 프레임 8장을 뽑는다. `duration()`이 0이면 800ms를 기준으로 삼는다.
+3. 8장 **전체의 알파 합집합 바운딩 박스**로 똑같이 잘라(프레임마다 위치가 튀지 않음) 최대 변 128px로 줄인다.
+   8장 × 128×128×ARGB_8888 ≈ 512KB — RemoteViews 바인더 한도(약 1MB) 안에 들어간다.
+4. `WidgetRenderer`가 `widgetFrame0~7`에 프레임을 넣고 `widgetFlipper`만 보이게 한다(`flipInterval=180ms`, `autoStart=true`).
+5. 프레임을 못 뽑으면(알 단계·GIF 없음) `widgetStaticSprite`에 고해상도 정지 일러스트를 그리고,
+   그것도 없으면 알 아이콘을 그린다. 이때는 v1.0.1처럼 GIF를 `content://`로도 한 번 더 시도한다.
 
-정지 비트맵을 **먼저** 넣고 URI로 덮어쓰기 때문에, 런처가 RemoteViews 안에서 애니메이션을 재생하지 않는 기기에서는
-정지 그림이 그대로 남습니다(깨지지 않음). GIF 애니메이션 재생 여부는 런처 구현에 달려 있어 **태블릿 실기기에서 확인이 필요합니다.**
+`ViewFlipper`는 RemoteViews가 지원하는 뷰지만, **런처가 위젯 안의 뷰 애니메이션을 돌리는지는 런처 구현에 달려 있습니다.**
+애니메이션이 막히면 첫 프레임이 그대로 멈춰 보입니다(깨지지 않음).

@@ -8,14 +8,31 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 
 /**
  * 위젯 화면(RemoteViews)을 만드는 곳.
  * 위젯은 배경이 투명한 포켓몬 그림 하나뿐이다 — 이름·XP 같은 글자는 그리지 않는다.
- * 그림은 정지 비트맵을 먼저 넣고, 움직이는 GIF 파일이 있으면 content:// 주소로 덮어 애니메이션을 시험한다.
+ *
+ * 움직이는 그림은 두 단계로 시도한다.
+ * 1) GIF 에서 뽑은 프레임 8장을 ViewFlipper(widgetFrame0~7)에 넣고 180ms 마다 바꾼다.
+ *    — RemoteViews 는 정지 Bitmap 만 그릴 수 있어 이렇게 프레임을 직접 넘긴다.
+ * 2) 프레임을 못 뽑았으면 고해상도 정지 일러스트를, 그것도 없으면 알 아이콘을 그린다.
  */
 object WidgetRenderer {
+
+    /** 레이아웃의 widgetFrame0 ~ widgetFrame7 과 순서대로 맞춘다. */
+    private val FRAME_IDS = intArrayOf(
+        R.id.widgetFrame0,
+        R.id.widgetFrame1,
+        R.id.widgetFrame2,
+        R.id.widgetFrame3,
+        R.id.widgetFrame4,
+        R.id.widgetFrame5,
+        R.id.widgetFrame6,
+        R.id.widgetFrame7,
+    )
 
     fun updateAll(context: Context) {
         val appContext = context.applicationContext
@@ -38,12 +55,14 @@ object WidgetRenderer {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.widgetRoot, pending)
-        views.setOnClickPendingIntent(R.id.widgetSprite, pending)
+        views.setOnClickPendingIntent(R.id.widgetFlipper, pending)
+        views.setOnClickPendingIntent(R.id.widgetStaticSprite, pending)
 
         val state = WidgetStore.load(context)
         if (state == null || state.pokemonName.isEmpty() || state.spriteUrl.isEmpty()) {
             /* 아직 상태를 받지 못했거나 알 단계 — 기본(알) 아이콘만 보여 준다 */
-            views.setImageViewResource(R.id.widgetSprite, R.mipmap.ic_launcher)
+            showStatic(views)
+            views.setImageViewResource(R.id.widgetStaticSprite, R.mipmap.ic_launcher)
             return views
         }
         applySprite(context, views)
@@ -51,24 +70,39 @@ object WidgetRenderer {
     }
 
     /**
-     * 정지 그림을 먼저 넣고, 움직이는 GIF 가 있으면 그 파일의 content:// 주소로 덮어쓴다.
-     * Android 9(API 28)+ 의 ImageView 는 ImageDecoder 로 GIF 를 읽어 AnimatedImageDrawable 로 그린다.
-     * 런처가 RemoteViews 안에서 그 애니메이션을 재생하는지는 기기·런처에 달려 있어, 재생하지 않으면
-     * 먼저 넣어 둔 정지 그림이 그대로 보인다.
+     * 프레임이 있으면 ViewFlipper 로 움직이고, 없으면 정지 그림을 보여 준다.
+     * 정지 그림 자리에서는 GIF 원본을 content:// 주소로 한 번 더 시도한다(재생 여부는 런처에 달림).
      */
     private fun applySprite(context: Context, views: RemoteViews) {
-        val bitmap = SpriteCache.bitmapOrNull(context)
-        if (bitmap != null) {
-            views.setImageViewBitmap(R.id.widgetSprite, bitmap)
-        } else {
-            views.setImageViewResource(R.id.widgetSprite, R.mipmap.ic_launcher)
+        val frames = SpriteCache.framesOrNull(context)
+        if (frames != null && frames.size == FRAME_IDS.size) {
+            for (i in FRAME_IDS.indices) {
+                views.setImageViewBitmap(FRAME_IDS[i], frames[i])
+            }
+            views.setViewVisibility(R.id.widgetFlipper, View.VISIBLE)
+            views.setViewVisibility(R.id.widgetStaticSprite, View.GONE)
+            return
         }
 
+        showStatic(views)
+        val bitmap = SpriteCache.bitmapOrNull(context)
+        if (bitmap != null) {
+            views.setImageViewBitmap(R.id.widgetStaticSprite, bitmap)
+        } else {
+            views.setImageViewResource(R.id.widgetStaticSprite, R.mipmap.ic_launcher)
+        }
+
+        /* 마지막 수단 — v1.0.1 처럼 GIF 를 content:// 로 넘겨 본다(AnimatedImageDrawable 을 그리는 런처에서만 움직임) */
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         val gif = SpriteCache.animatedFileOrNull(context) ?: return
         val uri = SpriteCache.contentUri(context, gif) ?: return
         WidgetUriGrant.grantToLaunchers(context, uri)
-        views.setImageViewUri(R.id.widgetSprite, uri)
+        views.setImageViewUri(R.id.widgetStaticSprite, uri)
+    }
+
+    private fun showStatic(views: RemoteViews) {
+        views.setViewVisibility(R.id.widgetFlipper, View.GONE)
+        views.setViewVisibility(R.id.widgetStaticSprite, View.VISIBLE)
     }
 }
 
