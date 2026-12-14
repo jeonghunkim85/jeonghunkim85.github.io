@@ -15,6 +15,7 @@ import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * 위젯에 넣을 포켓몬 그림을 백그라운드에서 내려받아 filesDir/widget_sprites/ 에 캐시한다.
@@ -36,11 +37,20 @@ object SpriteCache {
     /** 위젯이 번갈아 그릴 프레임 수 — 레이아웃의 widgetFrame0 ~ widgetFrame7 과 맞춰야 한다. */
     const val FRAME_COUNT = 8
 
+    /** 프레임 한 장의 최대 변(px) 상한 — 원본이 커도 이보다 크게는 넘기지 않는다. */
+    private const val FRAME_MAX_PX = 168
+
     /**
-     * 프레임 한 장의 최대 변(px). 8장 × 128px × ARGB_8888 ≈ 128×128×4×8 = 512KB 로,
-     * RemoteViews 가 바인더로 넘길 때의 한도(약 1MB, TransactionTooLargeException) 안에 넉넉히 들어간다.
+     * 프레임 8장 합계 바이트 예산(약 850KB).
+     * RemoteViews 가 Bitmap 을 바인더로 넘길 때의 한도(약 1MB, TransactionTooLargeException) 아래로 잡는다.
      */
-    private const val FRAME_MAX_PX = 128
+    private const val FRAME_BYTE_BUDGET = 850 * 1024
+
+    /** Nearest-Neighbor 로 키울 때 쓰는 최대 정수 배율. (2배·3배까지) */
+    private const val MAX_NEAREST_SCALE = 3
+
+    /** ARGB_8888 = 픽셀당 4바이트 — 프레임 8장 합계 바이트를 계산할 때 쓴다. */
+    private const val BYTES_PER_PIXEL = 4
     /** GIF 에 프레임 지연 정보가 없어 duration() 이 0 일 때 쓰는 방어값(ms) */
     private const val DEFAULT_FRAME_MS = 800
 
@@ -265,19 +275,68 @@ object SpriteCache {
                 frame
             }
             if (cropped !== frame) frame.recycle()
-            out += scaleToMax(cropped, FRAME_MAX_PX)
+            out += upscaleNearest(cropped)
         }
         return out
     }
 
-    /** 프레임을 최대 변 FRAME_MAX_PX 에 맞춘다(비율 유지, 보간으로 부드럽게). */
-    private fun scaleToMax(src: Bitmap, maxPx: Int): Bitmap {
-        val longest = max(src.width, src.height)
-        if (longest <= 0) return src
-        val scale = maxPx.toFloat() / longest
-        val tw = max(1, (src.width * scale).roundToInt())
-        val th = max(1, (src.height * scale).roundToInt())
-        if (tw == src.width && th == src.height) return src
+    /**
+     * 픽셀 아트 프레임을 Nearest-Neighbor(보간 없음)로 정수 배 확대한다.
+     *
+     * Showdown GIF 원본은 60~80px(큰 개체는 130~140px)짜리 작은 도트 그림이다. 이걸 그대로 넘기면
+     * ImageView 가 fitCenter 로 위젯 크기(2×2 ≈ 200px 안팎)에 맞춰 그리면서 bilinear 로 뭉개져
+     * 도트가 흐리고 깨져 보인다. 미리 정수 배로 키워 두면 확대 지점이 픽셀 격자에 맞아 또렷하게 남는다.
+     *
+     * 배율은 3 → 2 → 1 중에서, 8장 합계가 FRAME_BYTE_BUDGET 을 넘지 않고 최대 변이 FRAME_MAX_PX 이하인
+     * 가장 큰 값을 고른다(IPC 1MB 한도 방어). 예)
+     * · 60×60  → 3배 180px 는 8장 1.2MB 라 한도 초과 → **2배 120px**(8장 460KB)
+     * · 42×45  → 3배 126×135 (8장 545KB) 가능 → **3배**
+     * · 133×140 → 1배 그대로(8장 596KB) — 이미 커서 키우지 않는다
+     */
+    private fun upscaleNearest(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w <= 0 || h <= 0) return src
+        var scale = MAX_NEAREST_SCALE
+        while (scale > 1) {
+            val sw = w * scale
+            val sh = h * scale
+            val total = sw.toLong() * sh.toLong() * BYTES_PER_PIXEL * FRAME_COUNT
+            if (max(sw, sh) <= FRAME_MAX_PX && total <= FRAME_BYTE_BUDGET) break
+            scale--
+        }
+        if (scale <= 1) {
+            /* 원본이 이미 커서 1배로도 예산을 넘는 경우에만 줄인다 */
+            val total = w.toLong() * h.toLong() * BYTES_PER_PIXEL * FRAME_COUNT
+            if (total > FRAME_BYTE_BUDGET || max(w, h) > FRAME_MAX_PX) return downscaleToFit(src)
+            return src
+        }
+        val sw = w * scale
+        val sh = h * scale
+        return try {
+            /* filter = false → Nearest-Neighbor. 픽셀 경계가 뭉개지지 않는다 */
+            val scaled = Bitmap.createScaledBitmap(src, sw, sh, false)
+            if (scaled !== src) src.recycle()
+            scaled
+        } catch (e: Exception) {
+            src
+        }
+    }
+
+    /** 원본이 예산보다 큰 드문 경우의 축소(비율 유지, 보간). */
+    private fun downscaleToFit(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w <= 0 || h <= 0) return src
+        val perFramePixels = (FRAME_BYTE_BUDGET / (BYTES_PER_PIXEL * FRAME_COUNT)).toDouble()
+        val ratio = minOf(
+            1.0,
+            sqrt(perFramePixels / (w.toDouble() * h.toDouble())),
+            FRAME_MAX_PX.toDouble() / max(w, h),
+        )
+        if (ratio >= 1.0) return src
+        val tw = max(1, (w * ratio).roundToInt())
+        val th = max(1, (h * ratio).roundToInt())
         return try {
             val scaled = Bitmap.createScaledBitmap(src, tw, th, true)
             if (scaled !== src) src.recycle()

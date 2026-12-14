@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  기본 크기 2×2 — 홈 화면에 꺼내면 2×2 로 깔끔하게 들어간다.
-  resizeMode 를 양방향으로 두어 3×2·4×2 로 늘리면 WidgetRenderer 가 와이드 레이아웃으로 다시 그린다.
-  2 셀 = 2 × 70 − 30 = 110dp
+  위젯 크기 (v1.0.4) — 1×1 부터 2×2·3×2 까지 모두 지원.
+
+  · targetCellWidth/Height = 2 → 홈 화면에 꺼내면 기본 2×2 로 들어간다(Android 12+ 런처).
+  · minWidth/minHeight = 48dp, minResizeWidth/Height = 48dp
+    → 모서리를 끌어 1×1 한 칸까지 줄일 수 있다. (1 셀 ≈ 40~70dp, 2 셀 ≈ 110dp)
+    예전에는 110dp 로 잠겨 있어 1×1 로 줄일 수 없었다.
+  · resizeMode = horizontal|vertical → 1×1·2×2·3×2 어느 쪽으로도 자유롭게 조절.
+  · 레이아웃은 그림을 칸에 꽉 채우므로(match_parent) 칸 크기 그대로 작게/크게 그려진다.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_poke_routine"
-    android:minHeight="110dp"
-    android:minResizeHeight="110dp"
-    android:minResizeWidth="110dp"
-    android:minWidth="110dp"
+    android:minHeight="48dp"
+    android:minResizeHeight="48dp"
+    android:minResizeWidth="48dp"
+    android:minWidth="48dp"
     android:previewLayout="@layout/widget_poke_routine"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"

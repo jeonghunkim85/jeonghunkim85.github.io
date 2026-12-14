@@ -4,7 +4,7 @@
 화면·데이터·Google Drive 동기화는 모두 웹앱이 처리하고, 앱은 다음 세 가지만 더합니다.
 
 1. **전체 화면 WebView** — 폰·10인치 패드 모두 대응(회전해도 다시 로드되지 않음)
-2. **홈 화면 위젯** — 배경이 투명한 포켓몬 그림 하나(2×2 기본, 원하면 늘려서 사용)
+2. **홈 화면 위젯** — 배경이 투명한 포켓몬 그림 하나(1×1 ~ 2×2+ 어느 크기로도)
 3. **네이티브 보조** — Google OAuth 팝업, 세이브 파일 선택/저장, 일반 다운로드
 
 ## 빌드
@@ -25,9 +25,9 @@ gradle assembleDebug
 
 ## 설치
 
-1. 릴리스에서 `poke-routine-v1.0.3.apk` 내려받기 — 이미 v1.0.0~v1.0.2가 깔려 있으면 덮어쓰면 됩니다(서명 동일)
+1. 릴리스에서 `poke-routine-v1.0.4.apk` 내려받기 — 이미 v1.0.0~v1.0.3이 깔려 있으면 덮어쓰면 됩니다(서명 동일)
 2. 파일을 눌러 설치 — 처음이면 "출처를 알 수 없는 앱" 허용이 필요합니다(debug 서명 APK)
-3. 홈 화면을 길게 눌러 위젯 → **포켓루틴 상태** 추가 (기본 2×2, 모서리를 끌어 키울 수 있어요)
+3. 홈 화면을 길게 눌러 위젯 → **포켓루틴 상태** 추가 (기본 2×2, 모서리를 끌어 **1×1 한 칸까지 줄이거나 3×2·4×2 로 키울 수 있어요**)
 4. 앱을 열어 루틴을 체크하면 위젯 그림이 바로 따라 바뀝니다
 
 ## 구조
@@ -56,11 +56,30 @@ gradle assembleDebug
 - 움직이는 GIF를 받았으면 프레임 8장을 뽑아 위젯이 번갈아 그린다(아래 참고)
 - 알 단계이거나 앱에서 아직 상태를 못 받은 위젯은 기본(알) 아이콘만 보여 줌
 
-## 그림 크기 (v1.0.3 — 가운데 96dp)
+## 위젯 크기 (v1.0.4 — 1×1 부터 2×2·3×2 까지)
 
-GIF 원본이 60~80px 대 작은 도트 그림이라, 위젯을 꽉 채우면 확대되면서 도트가 뭉개져 깨져 보였습니다.
-그래서 `widgetFlipper`·`widgetStaticSprite`를 **96dp × 96dp**, `layout_gravity="center"`, `padding=0dp`로 두어
-2×2 위젯(약 110dp) 한가운데에 원본과 비슷한 크기로만 그립니다. 위젯을 3×2·4×2로 늘려도 그림은 같은 크기로 가운데에 머뭅니다.
+`widgetFlipper`·`widgetStaticSprite`는 **`match_parent` × `match_parent`** 라 그림이 위젯 칸을 그대로 채웁니다.
+1×1 로 줄이면 한 칸 크기만큼 작게, 2×2·3×2 로 키우면 그만큼 크게 그려집니다.
+(`poke_widget_info.xml`: `targetCellWidth/Height=2` 로 기본 2×2, `minWidth/minHeight/minResizeWidth/minResizeHeight=48dp` 로 1×1 까지 축소 허용,
+`resizeMode=horizontal|vertical`.)
+
+## 도트 확대 (v1.0.4 — Nearest-Neighbor)
+
+Showdown GIF 원본은 45~140px 짜리 작은 도트 그림입니다. 예전에는 이걸 위젯 크기에 맞춰 `ImageView` 가
+bilinear 로 늘려 그려서 도트가 뭉개졌습니다. 이제 `SpriteCache` 가 프레임 8장을 자른 뒤 **Nearest-Neighbor
+(`createScaledBitmap(cropped, w, h, filter = false)`) 정수 배(3·2·1배)** 로 미리 키워 넘깁니다.
+
+배율은 8장 합계가 **850KB(ARGB_8888 픽셀당 4바이트)** 를 넘지 않고 최대 변이 **168px** 이하인 가장 큰 정수 배를 고릅니다 —
+`RemoteViews` 바인더 한도(약 1MB, `TransactionTooLargeException`)를 넘지 않게 하기 위해서입니다.
+
+| 원본(자른 뒤) | 배율 | 결과 | 8장 합계 |
+| --- | --- | --- | --- |
+| 피카츄 60×60 | 2배 | 120×120 | 450KB |
+| 이상해씨 45×49 | 3배 | 135×147 | 620KB |
+| 이브이 64×55 | 2배 | 128×110 | 440KB |
+| 리자몽 128×140 | 1배 | 128×140 | 560KB |
+
+원본이 이미 큰 그림(최대 변 84px 초과)은 2배로 키우면 168px·850KB 를 넘어 1배 그대로 넘어갑니다(그림 자체가 커서 괜찮음).
 
 ## 움직이는 그림 (v1.0.2 — ViewFlipper 프레임)
 
@@ -70,8 +89,8 @@ GIF 원본이 60~80px 대 작은 도트 그림이라, 위젯을 꽉 채우면 �
 1. `SpriteCache`가 Showdown GIF(`.../other/showdown/{id}.gif`)를 받아 `android.graphics.Movie`로 디코딩한다
    (GIF89a 프레임 지연·disposal을 Movie가 내부에서 처리하므로 캔버스를 비우고 `setTime(t)` → `draw`만 하면 됨).
 2. 애니메이션 길이를 8등분한 시각의 프레임 8장을 뽑는다. `duration()`이 0이면 800ms를 기준으로 삼는다.
-3. 8장 **전체의 알파 합집합 바운딩 박스**로 똑같이 잘라(프레임마다 위치가 튀지 않음) 최대 변 128px로 줄인다.
-   8장 × 128×128×ARGB_8888 ≈ 512KB — RemoteViews 바인더 한도(약 1MB) 안에 들어간다.
+3. 8장 **전체의 알파 합집합 바운딩 박스**로 똑같이 잘라(프레임마다 위치가 튀지 않음) Nearest-Neighbor 정수 배로 키운다
+   (8장 합계 850KB 이하 · 최대 변 168px 이하 — 위 "도트 확대" 참고).
 4. `WidgetRenderer`가 `widgetFrame0~7`에 프레임을 넣고 `widgetFlipper`만 보이게 한다(`flipInterval=180ms`, `autoStart=true`).
 5. 프레임을 못 뽑으면(알 단계·GIF 없음) `widgetStaticSprite`에 고해상도 정지 일러스트를 그리고,
    그것도 없으면 알 아이콘을 그린다. 이때는 v1.0.1처럼 GIF를 `content://`로도 한 번 더 시도한다.
