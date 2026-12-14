@@ -658,7 +658,7 @@ async function onDetailBodyClick(e) {
       const checkedCount = items.filter(isChecked).length;
       if (!checkedCount) { toast('이미 모두 미완료예요', { kind: 'info' }); return; }
       const ok = await confirmUncheck(
-        `이 날 완료 기록 ${checkedCount}개를 모두 미완료로 되돌릴까요?<br>이 날 기록으로 받은 XP도 함께 줄어들어요.`,
+        `이 날 완료 기록 ${checkedCount}개를 모두 미완료로 되돌릴까요?<br>달성률과 연속 달성일이 다시 계산돼요.`,
       );
       if (!ok) return;
     }
@@ -670,7 +670,7 @@ async function onDetailBodyClick(e) {
       /* 완료 → 미완료로 되돌릴 때만 확인한다(미완료 → 완료는 한 번에) */
       if (setBtn.dataset.set === 'pending' && isChecked(target)) {
         const ok = await confirmUncheck(
-          `‘${esc(target.title)}’ 완료를 취소할까요?<br>이 날 기록으로 받은 XP도 함께 줄어들어요.`,
+          `‘${esc(target.title)}’ 완료를 취소할까요?<br>달성률과 연속 달성일이 다시 계산돼요.`,
         );
         if (!ok) return;
       }
