@@ -23,6 +23,8 @@ const EMOJI_SET = ['💧', '🧘', '🚿', '📖', '🧹', '💊', '🏃', '🦷
 
 let lastTickMin = -1;
 let lockWasUnlocked = false;
+/* 체크 해제 확인 팝업이 떠 있는 동안 같은 항목을 또 누르지 않게 막는다 */
+let uncheckPrompting = false;
 
 const STAGE_LABEL = ['🥚 알', '🐣 부화', '✨ 2단계', '💫 3단계'];
 
@@ -644,11 +646,36 @@ async function onDetailBodyClick(e) {
   const key = uiState.selectedDate || st.meta.activeDate;
   if (!(key < st.meta.activeDate)) return;
 
+  const log = st.dailyLogs[key];
+  const items = log ? log.items : [];
+  const isChecked = (it) => it.status === 'done' || it.status === 'late';
+
   if (fillBtn) game.setRetroAll(st, key, true);
-  else if (allBtn) game.setRetroAll(st, key, allBtn.dataset.retro === 'all');
-  else {
+  else if (allBtn) {
+    const complete = allBtn.dataset.retro === 'all';
+    /* 전체 미완료로 되돌리기도 해제이므로 확인을 거친다 */
+    if (!complete) {
+      const checkedCount = items.filter(isChecked).length;
+      if (!checkedCount) { toast('이미 모두 미완료예요', { kind: 'info' }); return; }
+      const ok = await confirmUncheck(
+        `이 날 완료 기록 ${checkedCount}개를 모두 미완료로 되돌릴까요?<br>이 날 기록으로 받은 XP도 함께 줄어들어요.`,
+      );
+      if (!ok) return;
+    }
+    game.setRetroAll(st, key, complete);
+  } else {
     const row = setBtn.closest('[data-rid]');
-    if (row) game.setRetroStatus(st, key, row.dataset.rid, setBtn.dataset.set);
+    const target = row ? items.find((i) => i.id === row.dataset.rid) : null;
+    if (row && target) {
+      /* 완료 → 미완료로 되돌릴 때만 확인한다(미완료 → 완료는 한 번에) */
+      if (setBtn.dataset.set === 'pending' && isChecked(target)) {
+        const ok = await confirmUncheck(
+          `‘${esc(target.title)}’ 완료를 취소할까요?<br>이 날 기록으로 받은 XP도 함께 줄어들어요.`,
+        );
+        if (!ok) return;
+      }
+      game.setRetroStatus(st, key, row.dataset.rid, setBtn.dataset.set);
+    }
   }
   game.refreshRetroLog(st, key);
 
@@ -662,7 +689,24 @@ async function onDetailBodyClick(e) {
 }
 
 /* ── 이벤트 연결 ────────────────────────────────── */
-function onChecklistClick(e) {
+/** 완료된 항목을 해제할 때 앱 안 확인 팝업을 띄운다. 체크는 팝업 없이 한 번에 된다. */
+async function confirmUncheck(messageHTML) {
+  if (uncheckPrompting) return false;
+  uncheckPrompting = true;
+  try {
+    return await confirmSheet({
+      title: '완료 취소',
+      message: messageHTML,
+      cancelText: '취소',
+      confirmText: '해제',
+      danger: true,
+    });
+  } finally {
+    uncheckPrompting = false;
+  }
+}
+
+async function onChecklistClick(e) {
   const moreBtn = e.target.closest('[data-more]');
   if (moreBtn) {
     e.stopPropagation();
@@ -672,6 +716,16 @@ function onChecklistClick(e) {
   const row = e.target.closest('[data-id]');
   if (!row) return;
   const st = state();
+  const log = st.dailyLogs[st.meta.activeDate];
+  const target = log ? log.items.find((i) => i.id === row.dataset.id) : null;
+  if (!target) return;
+  /* 이미 완료(또는 지각 완료)된 항목은 확인을 거친 뒤에만 해제한다 */
+  if (target.status === 'done' || target.status === 'late') {
+    const ok = await confirmUncheck(
+      `‘${esc(target.title)}’ 완료를 취소할까요?<br>해제하면 오늘 얻은 XP도 함께 줄어들어요.`,
+    );
+    if (!ok) return;
+  }
   const it = game.toggleItem(st, row.dataset.id);
   if (!it) return;
   sfx[it.status === 'pending' ? 'uncheck' : 'check'](st.settings.soundEnabled);
