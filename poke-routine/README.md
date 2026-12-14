@@ -11,8 +11,8 @@
 
 같은 웹앱을 WebView로 담은 안드로이드 앱이 `poke-routine-android/` 에 있습니다.
 
-- 내려받기: <https://github.com/jeonghunkim85/jeonghunkim85.github.io/releases/tag/android-v1.0.2> (`poke-routine-v1.0.2.apk`)
-- 홈 화면 위젯: 배경 투명 · 포켓몬 그림 하나만 (기본 2×2, 원하면 늘려서 크게) · 움직이는 그림은 GIF 프레임 8장을 `ViewFlipper` 로 180ms 마다 넘겨서 그립니다
+- 내려받기: <https://github.com/jeonghunkim85/jeonghunkim85.github.io/releases/tag/android-v1.0.3> (`poke-routine-v1.0.3.apk`)
+- 홈 화면 위젯: 배경 투명 · 포켓몬 그림 하나만 (가운데 96dp 상자, 기본 2×2) · 움직이는 그림은 GIF 프레임 8장을 `ViewFlipper` 로 180ms 마다 넘겨서 그립니다
 - 웹앱과의 연결점: `js/game.js` `widgetSnapshot()`, `js/main.js` `pushWidgetState()`. `window.AndroidBridge` 가 있을 때만 동작하고 브라우저에서는 아무 일도 하지 않습니다.
 - 세이브 내보내기는 앱 안에서 `AndroidBridge.saveTextFile` 로 다운로드 폴더에 저장합니다(WebView는 `blob:` 다운로드 불가).
 
