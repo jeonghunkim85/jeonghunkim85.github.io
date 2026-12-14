@@ -120,6 +120,10 @@ function pushWidgetState() {
          공식 일러스트 PNG를 먼저 쓰고, 실패하면 기본 스프라이트 PNG로 넘긴다. */
       spriteUrl: snap.spriteId ? api.artwork(snap.spriteId, snap.isShiny) : '',
       spriteFallbackUrl: snap.spriteId ? api.plainSprite(snap.spriteId, snap.isShiny) : '',
+      /* 위젯 GIF 애니메이션 테스트용 — 앱이 GIF 파일을 그대로 넘겨 보여 준다.
+         Showdown GIF가 없는 포켓몬은 예전 흑백 animated GIF로 넘어간다. */
+      animatedSpriteUrl: snap.spriteId ? api.showdownSprite(snap.spriteId, snap.isShiny) : '',
+      animatedSpriteFallbackUrl: snap.spriteId ? api.animatedSprite(snap.spriteId, snap.isShiny) : '',
     };
     bridge.updateWidget(JSON.stringify(payload));
   } catch (e) {

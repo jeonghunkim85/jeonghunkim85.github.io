@@ -206,6 +206,8 @@ function itemRow(it) {
   ].filter(Boolean).join(' ');
 
   const metas = [];
+  /* 어려운 항목의 2배 XP — 아이가 보상을 바로 알 수 있게 항상 맨 앞에 붙인다 */
+  if (it.doubleXp) metas.push('<span class="badge double">⭐ 2배 XP</span>');
   if (it.status === 'done') {
     metas.push(`<span class="dt">${esc(it.completedAt || '')} 완료</span>`);
     if (it.isAdHoc) metas.push('<span class="badge ad">오늘만</span>');

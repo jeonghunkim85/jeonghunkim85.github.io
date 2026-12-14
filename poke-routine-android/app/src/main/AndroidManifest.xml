@@ -4,6 +4,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 홈 화면(런처) 패키지를 찾아 위젯 GIF 의 content:// 읽기 권한을 넘긴다(Android 11+ 패키지 가시성) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
     <!-- 폰·태블릿 모두 지원(화면 크기 제한 없음) -->
     <supports-screens
         android:anyDensity="true"
@@ -43,6 +51,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/poke_widget_info" />
         </receiver>
+
+        <!-- 위젯의 움직이는 GIF 파일을 런처에 content:// URI로 넘기기 위한 파일 제공자 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.widgetsprites"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/widget_file_paths" />
+        </provider>
     </application>
 
 </manifest>

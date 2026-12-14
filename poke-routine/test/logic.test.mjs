@@ -577,5 +577,87 @@ t('안드로이드 위젯: 부화·진화 단계에서는 이름·스프라이�
   assert.equal(evolved.progressPct, 90);
 });
 
+t('⭐ 2배 XP: doubleXp 루틴은 오늘 항목에 이어지고, 완료·지각 XP와 코인이 두 배', () => {
+  const st = store.createDefaultState();
+  st.meta.activeDate = '2026-12-14';
+  game.ensureTodayLog(st, st.meta.activeDate);
+  const routine = st.routines.find((r) => r.title === '샤워하기');
+  game.updateRoutine(st, { id: routine.id, doubleXp: true });
+  const log = st.dailyLogs[st.meta.activeDate];
+  const shower = log.items.find((i) => i.routineId === routine.id);
+  assert.equal(shower.doubleXp, true, '오늘 항목에 2배 표시가 따라온다');
+  const base = game.dayStats(st, st.meta.activeDate);
+  assert.equal(base.per, 20);
+  assert.equal(shower.xpMax, 40, '기본 20 XP의 두 배');
+
+  shower.status = 'done';
+  const doneStats = game.dayStats(st, st.meta.activeDate);
+  assert.equal(shower.xpEarned, 40);
+  assert.equal(doneStats.xpEarned, 40);
+  assert.equal(doneStats.goalAchieved, false, '한 항목으로 목표를 채우지는 않는다');
+
+  shower.status = 'late';
+  game.dayStats(st, st.meta.activeDate);
+  assert.equal(shower.xpEarned, 28, '지각은 두 배 기준의 70%(40 × 0.7)');
+
+  shower.status = 'done';
+  game.dayStats(st, st.meta.activeDate);
+  const coins = shop.reconcileCoins(st);
+  assert.equal(coins.gained, 40, '1 XP = 1 코인이므로 코인도 두 배');
+  assert.equal(st.coins, 40);
+  assert.equal(game.summarize(st, log).xp, 40, '달력·기록 요약도 같은 계산');
+});
+
+t('⭐ 2배 XP 플래그는 세이브 정규화·내보내기를 거쳐도 남고, 옛 세이브는 false로 읽힌다', () => {
+  const st = store.createDefaultState();
+  st.routines[0].doubleXp = true;
+  const back = store.normalizeState(JSON.parse(store.exportJson(st)));
+  assert.equal(back.routines[0].doubleXp, true);
+  const log = game.buildLog(back, '2026-12-14');
+  assert.equal(log.items[0].doubleXp, true, '새로 만드는 오늘 항목에도 두 배가 붙는다');
+
+  const old = store.normalizeState({ version: 1, routines: [{ title: '옛 루틴' }], settings: {} });
+  assert.equal(old.routines[0].doubleXp, false);
+  const oldLog = store.normalizeState({
+    version: 1,
+    routines: [{ title: '옛 루틴' }],
+    dailyLogs: { '2026-12-14': { items: [{ title: '옛 항목', status: 'done' }] } },
+  }).dailyLogs['2026-12-14'];
+  assert.equal(oldLog.items[0].doubleXp, false);
+});
+
+t('가방 되팔기: 구매가 100% 환불, 수량 1개 차감, 0개일 때 방어', () => {
+  const st = store.createDefaultState();
+  st.coins = 0;
+  shop.addBagItem(st, 'candy', 2);
+  const res = shop.sellItem(st, 'candy');
+  assert.equal(res.ok, true);
+  assert.equal(res.refund, 60, '이상한 사탕 60 🪙 전액');
+  assert.equal(st.coins, 60);
+  assert.equal(shop.bagCount(st, 'candy'), 1);
+
+  assert.equal(shop.sellItem(st, 'candy').refund, 60);
+  assert.equal(shop.bagCount(st, 'candy'), 0);
+  assert.equal(st.coins, 120);
+
+  const empty = shop.sellItem(st, 'candy');
+  assert.equal(empty.ok, false);
+  assert.equal(empty.reason, 'empty');
+  assert.equal(st.coins, 120, '못 팔면 코인이 늘지 않는다');
+
+  shop.addBagItem(st, 'eggGreat', 1);
+  assert.equal(shop.sellItem(st, 'eggGreat').refund, 150);
+  assert.equal(st.coins, 270);
+
+  /* 빛나는 부적은 보유 중일 때만 팔 수 있고, 팔면 보유 플래그가 꺼진다 */
+  assert.equal(shop.sellItem(st, 'charm').ok, false);
+  st.shinyCharm = true;
+  const charm = shop.sellItem(st, 'charm');
+  assert.equal(charm.ok, true);
+  assert.equal(charm.refund, 400);
+  assert.equal(st.shinyCharm, false);
+  assert.equal(st.coins, 670);
+});
+
 console.log(results.join('\n'));
 console.log(results.every((r) => r.startsWith('✅')) ? '\nALL PASS' : '\nSOME FAILED');

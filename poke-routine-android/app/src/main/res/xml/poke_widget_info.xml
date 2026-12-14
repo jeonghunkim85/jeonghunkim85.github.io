@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  기본 크기 2×2 — 홈 화면에 꺼내면 2×2 로 깔끔하게 들어간다.
+  resizeMode 를 양방향으로 두어 3×2·4×2 로 늘리면 WidgetRenderer 가 와이드 레이아웃으로 다시 그린다.
+  2 셀 = 2 × 70 − 30 = 110dp
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_poke_routine"
-    android:minWidth="220dp"
     android:minHeight="110dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="110dp"
     android:previewLayout="@layout/widget_poke_routine"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
-    android:targetCellWidth="3"
+    android:targetCellWidth="2"
     android:updatePeriodMillis="3600000"
     android:widgetCategory="home_screen" />

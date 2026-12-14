@@ -45,13 +45,15 @@ export function dayStats(state, key) {
   const per = budget / goal;
   let done = 0, late = 0, pending = 0, missed = 0, earned = 0;
   for (const it of items) {
+    /* 어려운 항목(doubleXp)은 기본 XP의 두 배 — 지각도 두 배 기준의 70% */
+    const itemPer = per * (it.doubleXp ? 2 : 1);
     let e = 0;
-    if (it.status === 'done') { e = per; done += 1; }
-    else if (it.status === 'late') { e = per * 0.7; late += 1; }
+    if (it.status === 'done') { e = itemPer; done += 1; }
+    else if (it.status === 'late') { e = itemPer * 0.7; late += 1; }
     else if (it.status === 'missed') { missed += 1; }
     else pending += 1;
     earned += e;
-    it.xpMax = round1(per);
+    it.xpMax = round1(itemPer);
     it.xpEarned = round1(e);
   }
   /* 하루 XP 상한 없음 — 목표 개수를 넘겨 완료한 만큼 전부 적립한다(지각 70%).
@@ -85,8 +87,9 @@ export function summarize(state, log) {
   const per = budget / goalCount(state, total);
   let done = 0, earned = 0;
   for (const it of log.items) {
-    if (it.status === 'done') { done += 1; earned += per; }
-    else if (it.status === 'late') { done += 1; earned += per * 0.7; }
+    const itemPer = per * (it.doubleXp ? 2 : 1);
+    if (it.status === 'done') { done += 1; earned += itemPer; }
+    else if (it.status === 'late') { done += 1; earned += itemPer * 0.7; }
   }
   return {
     total, done,
@@ -486,6 +489,7 @@ export function buildLog(state, key, carried = []) {
       deadline: r.deadline || null,
       isAdHoc: false,
       carryOver: false,
+      doubleXp: !!r.doubleXp,
       status: 'pending',
       completedAt: null,
       xpEarned: 0,
@@ -564,6 +568,7 @@ export function addAdHoc(state, data) {
     deadline: data.deadline || null,
     isAdHoc: true,
     carryOver: !!data.carryOver,
+    doubleXp: !!data.doubleXp,
     status: 'pending',
     completedAt: null,
     xpEarned: 0,
@@ -590,6 +595,7 @@ export function syncRoutineToToday(state, routine) {
       it.title = routine.title;
       it.emoji = routine.emoji;
       it.deadline = routine.deadline || null;
+      it.doubleXp = !!routine.doubleXp;
     }
   }
 }
@@ -602,6 +608,7 @@ export function addRoutine(state, data) {
     deadline: data.deadline || null,
     days: Array.isArray(data.days) && data.days.length ? Array.from(new Set(data.days)).sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6],
     active: data.active !== false,
+    doubleXp: !!data.doubleXp,
     createdAt: new Date().toISOString(),
   };
   state.routines.push(r);
@@ -610,7 +617,8 @@ export function addRoutine(state, data) {
     const log = ensureTodayLog(state, key);
     log.items.push({
       id: uid('it'), routineId: r.id, title: r.title, emoji: r.emoji, deadline: r.deadline || null,
-      isAdHoc: false, carryOver: false, status: 'pending', completedAt: null, xpEarned: 0, xpMax: 0,
+      isAdHoc: false, carryOver: false, doubleXp: !!r.doubleXp,
+      status: 'pending', completedAt: null, xpEarned: 0, xpMax: 0,
     });
   }
   return r;
@@ -624,6 +632,7 @@ export function updateRoutine(state, data) {
   if (data.deadline !== undefined) r.deadline = data.deadline || null;
   if (Array.isArray(data.days) && data.days.length) r.days = Array.from(new Set(data.days)).sort((a, b) => a - b);
   if (data.active !== undefined) r.active = !!data.active;
+  if (data.doubleXp !== undefined) r.doubleXp = !!data.doubleXp;
   syncRoutineToToday(state, r);
   return r;
 }
@@ -706,6 +715,7 @@ export function applyDefaultRoutines(state) {
       deadline: r.deadline || null,
       isAdHoc: false,
       carryOver: false,
+      doubleXp: !!r.doubleXp,
       status: keep ? prev.status : 'pending',
       completedAt: keep ? (prev.completedAt || null) : null,
       retro: keep ? !!prev.retro : false,

@@ -135,7 +135,7 @@ function renderRoutineList() {
       <span class="rt-emoji" aria-hidden="true">${esc(r.emoji || '✅')}</span>
       <div>
         <div class="rt-title">${esc(r.title)}</div>
-        <div class="rt-meta">${r.deadline ? `마감 ${r.deadline}` : '마감 23:59'} · ${daysLabel(r.days)}${r.active ? '' : ' · <span class="off-tag">꺼짐</span>'}</div>
+        <div class="rt-meta">${r.deadline ? `마감 ${r.deadline}` : '마감 23:59'} · ${daysLabel(r.days)}${r.doubleXp ? ' · <span class="badge double">⭐ 2배</span>' : ''}${r.active ? '' : ' · <span class="off-tag">꺼짐</span>'}</div>
       </div>
       <button type="button" class="rt-btn" data-act="toggle" aria-label="${r.active ? '잠시 끄기' : '다시 켜기'}" title="${r.active ? '잠시 끄기' : '다시 켜기'}">${r.active ? '⏸' : '▶'}</button>
       <button type="button" class="rt-btn" data-act="edit" aria-label="수정" title="수정">✏️</button>
@@ -185,6 +185,7 @@ export function openRoutineEditor(routineId) {
         <button type="button" data-preset="weekend">주말</button>
       </div>
     </div>
+    <label class="checkbox-row"><input type="checkbox" id="rtDouble" ${routine && routine.doubleXp ? 'checked' : ''}> ⭐ 2배 XP <small class="hint">— 샤워하기처럼 어려운 항목은 체크 한 번에 두 배를 줘요</small></label>
     <label class="checkbox-row"><input type="checkbox" id="rtActive" ${!routine || routine.active ? 'checked' : ''}> 사용하기</label>
   `;
 
@@ -268,10 +269,11 @@ export function openRoutineEditor(routineId) {
       }
       const dl = wrap.querySelector('#rtDeadline').value || null;
       const active = wrap.querySelector('#rtActive').checked;
+      const doubleXp = wrap.querySelector('#rtDouble').checked;
       if (isEdit) {
-        game.updateRoutine(state(), { id: routine.id, title, emoji: pickedEmoji, deadline: dl, days, active });
+        game.updateRoutine(state(), { id: routine.id, title, emoji: pickedEmoji, deadline: dl, days, active, doubleXp });
       } else {
-        game.addRoutine(state(), { title, emoji: pickedEmoji, deadline: dl, days, active });
+        game.addRoutine(state(), { title, emoji: pickedEmoji, deadline: dl, days, active, doubleXp });
       }
       closeSheet();
       refresh();

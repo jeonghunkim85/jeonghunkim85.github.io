@@ -5,10 +5,16 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.view.View
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.widget.RemoteViews
 
-/** 위젯 화면(RemoteViews)을 만드는 곳. 앱에서 상태를 받을 때마다 모든 위젯을 다시 그린다. */
+/**
+ * 위젯 화면(RemoteViews)을 만드는 곳.
+ * 위젯은 배경이 투명한 포켓몬 그림 하나뿐이다 — 이름·XP 같은 글자는 그리지 않는다.
+ * 그림은 정지 비트맵을 먼저 넣고, 움직이는 GIF 파일이 있으면 content:// 주소로 덮어 애니메이션을 시험한다.
+ */
 object WidgetRenderer {
 
     fun updateAll(context: Context) {
@@ -35,57 +41,70 @@ object WidgetRenderer {
         views.setOnClickPendingIntent(R.id.widgetSprite, pending)
 
         val state = WidgetStore.load(context)
-        if (state == null || state.pokemonName.isEmpty()) {
-            return emptyState(context, views)
+        if (state == null || state.pokemonName.isEmpty() || state.spriteUrl.isEmpty()) {
+            /* 아직 상태를 받지 못했거나 알 단계 — 기본(알) 아이콘만 보여 준다 */
+            views.setImageViewResource(R.id.widgetSprite, R.mipmap.ic_launcher)
+            return views
         }
+        applySprite(context, views)
+        return views
+    }
 
-        views.setTextViewText(
-            R.id.widgetTitle,
-            context.getString(R.string.widget_title_format, state.pokemonName, state.stageLabel),
-        )
-        views.setTextViewText(
-            R.id.widgetXp,
-            context.getString(R.string.widget_xp_format, state.xp, state.xpTarget, state.progressPct),
-        )
-        views.setTextViewText(
-            R.id.widgetFooter,
-            if (isStale(state)) {
-                context.getString(R.string.widget_footer_stale)
-            } else {
-                context.getString(
-                    R.string.widget_footer_format,
-                    state.todayDone,
-                    state.todayTotal,
-                    state.coins,
-                )
-            },
-        )
-        views.setViewVisibility(R.id.widgetProgress, View.VISIBLE)
-        views.setProgressBar(R.id.widgetProgress, 100, state.progressPct, false)
-
-        val sprite = SpriteCache.bitmapOrNull(context)
-        if (sprite != null) {
-            views.setImageViewBitmap(R.id.widgetSprite, sprite)
+    /**
+     * 정지 그림을 먼저 넣고, 움직이는 GIF 가 있으면 그 파일의 content:// 주소로 덮어쓴다.
+     * Android 9(API 28)+ 의 ImageView 는 ImageDecoder 로 GIF 를 읽어 AnimatedImageDrawable 로 그린다.
+     * 런처가 RemoteViews 안에서 그 애니메이션을 재생하는지는 기기·런처에 달려 있어, 재생하지 않으면
+     * 먼저 넣어 둔 정지 그림이 그대로 보인다.
+     */
+    private fun applySprite(context: Context, views: RemoteViews) {
+        val bitmap = SpriteCache.bitmapOrNull(context)
+        if (bitmap != null) {
+            views.setImageViewBitmap(R.id.widgetSprite, bitmap)
         } else {
             views.setImageViewResource(R.id.widgetSprite, R.mipmap.ic_launcher)
         }
-        return views
-    }
 
-    /** 앱을 열지 않아 상태가 어제에 머물렀는지 — 어제 숫자를 오늘처럼 보여 주지 않는다. */
-    private fun isStale(state: WidgetState): Boolean {
-        if (state.date.isEmpty()) return false
-        val today = java.time.LocalDate.now(java.time.ZoneId.systemDefault()).toString()
-        return state.date != today
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val gif = SpriteCache.animatedFileOrNull(context) ?: return
+        val uri = SpriteCache.contentUri(context, gif) ?: return
+        WidgetUriGrant.grantToLaunchers(context, uri)
+        views.setImageViewUri(R.id.widgetSprite, uri)
     }
+}
 
-    /** 앱에서 아직 상태를 받지 못했을 때 — 열어서 시작하라는 안내만 깔끔히 보여 준다. */
-    private fun emptyState(context: Context, views: RemoteViews): RemoteViews {
-        views.setTextViewText(R.id.widgetTitle, context.getString(R.string.widget_empty_title))
-        views.setTextViewText(R.id.widgetXp, context.getString(R.string.widget_empty_hint))
-        views.setTextViewText(R.id.widgetFooter, "")
-        views.setViewVisibility(R.id.widgetProgress, View.GONE)
-        views.setImageViewResource(R.id.widgetSprite, R.mipmap.ic_launcher)
-        return views
+/** 위젯 GIF 의 content:// URI 를 홈 화면(런처)들이 읽을 수 있게 읽기 권한만 잠깐 빌려 준다. */
+object WidgetUriGrant {
+
+    /** 런처 밖에서 위젯을 그리는 시스템 패키지도 함께 허용한다(없으면 예외는 무시). */
+    private val EXTRA_PACKAGES = listOf("android")
+
+    fun grantToLaunchers(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        val manager = appContext.packageManager
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val packages = mutableSetOf<String>()
+        try {
+            for (info in manager.queryIntentActivities(home, 0)) {
+                packages += info.activityInfo.packageName
+            }
+        } catch (e: Exception) {
+            // 패키지 조회가 막힌 기기 — 아래 기본 런처 확인으로 넘어간다
+        }
+        try {
+            manager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+                ?.let { packages += it }
+        } catch (e: Exception) {
+            // 무시
+        }
+        packages += EXTRA_PACKAGES
+        packages += appContext.packageName
+        for (pkg in packages) {
+            try {
+                appContext.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: Exception) {
+                // 설치되지 않았거나 권한을 줄 수 없는 패키지는 건너뛴다
+            }
+        }
     }
 }

@@ -113,6 +113,30 @@ export function buyItem(state, id, qty = 1) {
   return { ok: true, item, count: n, cost, coins: state.coins };
 }
 
+/* ── 되팔기 ─────────────────────────────────────── */
+/**
+ * 가방 아이템 되팔기 — 구매가를 100% 그대로 코인으로 돌려받는다.
+ * 빛나는 부적은 가방이 아니라 보유 플래그(state.shinyCharm)라서, 팔면 그 플래그를 끈다.
+ * @returns {{ok:boolean, reason?:string, item?:object, count?:number, refund?:number}}
+ */
+export function sellItem(state, id, n = 1) {
+  const item = ITEM_BY_ID[id];
+  if (!item) return { ok: false, reason: 'unknown' };
+  if (item.unique) {
+    if (!state.shinyCharm) return { ok: false, reason: 'empty' };
+    state.shinyCharm = false;
+    state.coins = coinBalance(state) + item.price;
+    return { ok: true, item, count: 1, refund: item.price };
+  }
+  const have = bagCount(state, id);
+  if (have < 1) return { ok: false, reason: 'empty' };
+  const count = Math.max(1, Math.min(Math.round(Number(n) || 1), have));
+  const refund = item.price * count;
+  addBagItem(state, id, -count);
+  state.coins = coinBalance(state) + refund;
+  return { ok: true, item, count, refund };
+}
+
 /* ── 가방 사용 ──────────────────────────────────── */
 /** 🍬 이상한 사탕 — 현재 포켓몬에게 +25 XP (부화·진화·졸업은 다음 reconcileProgression에서 처리) */
 export function useCandy(state) {
@@ -216,6 +240,7 @@ function bagRow(item, st) {
     </div>
     <div class="shop-buy">
       <button type="button" class="btn small" data-use="${item.id}"${n > 0 ? '' : ' disabled'}>사용</button>
+      <button type="button" class="btn small ghost" data-sell="${item.id}"${n > 0 ? '' : ' disabled'}>되팔기 (+${item.price} 🪙)</button>
     </div>
   </div>`;
 }
@@ -231,7 +256,7 @@ function bagHTML(st) {
       <div class="shop-name">빛나는 부적</div>
       <p class="hint">${st.shinyCharm ? '보유 중 · 이로치 부화 확률 1/8' : '아직 없어요 · 상점에서 400 🪙에 살 수 있어요'}</p>
     </div>
-    <div class="shop-buy">${st.shinyCharm ? '<span class="owned-tag">보유 중</span>' : '<span class="muted" style="font-size:.78rem">미보유</span>'}</div>
+    <div class="shop-buy">${st.shinyCharm ? `<button type="button" class="btn small ghost" data-sell="charm">되팔기 (+400 🪙)</button>` : '<span class="muted" style="font-size:.78rem">미보유</span>'}</div>
   </div>`;
   const empty = rows.length === 0
     ? '<p class="empty" style="padding:14px 4px">가방이 비어 있어요.<br><span class="muted">상점에서 사탕·민트·알을 사 보세요.</span></p>'
@@ -285,6 +310,27 @@ async function onShopClick(e) {
     view.qty[id] = qtyOf(id) + (Number(qBtn.dataset.d) || 0);
     const wrap = document.querySelector('.shop-wrap');
     if (wrap) renderShop(wrap);
+    return;
+  }
+
+  const sellBtn = e.target.closest('[data-sell]');
+  if (sellBtn) {
+    const id = sellBtn.dataset.sell;
+    const item = ITEM_BY_ID[id];
+    if (!item) return;
+    const have = item.unique ? (st.shinyCharm ? 1 : 0) : bagCount(st, id);
+    if (have < 1) { toast('가방에 그 아이템이 없어요', { kind: 'warn' }); return; }
+    const ok = await confirmSheet({
+      title: `${item.name}${josa(item.name, '을', '를')} 되팔까요?`,
+      message: `가방에서 1개를 팔고 <b>${item.price} 🪙</b>를 돌려받아요(구매가 100% 환불).`,
+      confirmText: `되팔기 (+${item.price} 🪙)`,
+    });
+    if (!ok) { setTimeout(() => openShop('bag'), 90); return; }
+    const res = sellItem(st, id);
+    if (!res.ok) { toast('가방에 그 아이템이 없어요', { kind: 'warn' }); return; }
+    refresh();
+    toast(`💰 ${res.item.name} ${res.count}개를 팔아 +${res.refund} 🪙 받았어요`, { kind: 'ok' });
+    setTimeout(() => openShop('bag'), 90);
     return;
   }
 

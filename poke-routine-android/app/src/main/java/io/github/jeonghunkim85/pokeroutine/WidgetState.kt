@@ -6,12 +6,17 @@ import org.json.JSONObject
 /**
  * 웹앱이 AndroidBridge.updateWidget(json)으로 보내 주는 위젯 표시 상태.
  * 값이 없거나 깨진 JSON이면 null 을 돌려 위젯이 안내 문구 상태로 남게 한다.
+ *
+ * spriteUrl            — 정지 그림(공식 일러스트 PNG)
+ * animatedSpriteUrl    — 움직이는 GIF(Showdown). 위젯은 이 파일을 FileProvider 로 넘겨 애니메이션을 시험한다.
  */
 data class WidgetState(
     val pokemonName: String = "",
     val stageLabel: String = "",
     val spriteUrl: String = "",
     val spriteFallbackUrl: String = "",
+    val animatedSpriteUrl: String = "",
+    val animatedSpriteFallbackUrl: String = "",
     val xp: Int = 0,
     val xpTarget: Int = 100,
     val progressPct: Int = 0,
@@ -28,6 +33,8 @@ data class WidgetState(
                 stageLabel = o.optString("stageLabel", ""),
                 spriteUrl = o.optString("spriteUrl", ""),
                 spriteFallbackUrl = o.optString("spriteFallbackUrl", ""),
+                animatedSpriteUrl = o.optString("animatedSpriteUrl", ""),
+                animatedSpriteFallbackUrl = o.optString("animatedSpriteFallbackUrl", ""),
                 xp = o.optInt("xp", 0).coerceAtLeast(0),
                 xpTarget = o.optInt("xpTarget", 100).coerceAtLeast(1),
                 progressPct = o.optInt("progressPct", 0).coerceIn(0, 100),
@@ -47,6 +54,7 @@ object WidgetStore {
     private const val PREFS = "poke_widget"
     private const val KEY_STATE = "state_json"
     private const val KEY_SPRITE_URL = "sprite_url"
+    private const val KEY_ANIM_URL = "anim_url"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -64,5 +72,11 @@ object WidgetStore {
 
     fun setCachedSpriteUrl(context: Context, url: String) {
         prefs(context).edit().putString(KEY_SPRITE_URL, url).apply()
+    }
+
+    fun cachedAnimUrl(context: Context): String? = prefs(context).getString(KEY_ANIM_URL, "")
+
+    fun setCachedAnimUrl(context: Context, url: String) {
+        prefs(context).edit().putString(KEY_ANIM_URL, url).apply()
     }
 }

@@ -274,6 +274,12 @@ export function animatedSprite(id, shiny) {
   return `${SPRITE}/versions/generation-v/black-white/animated/${shiny ? 'shiny/' : ''}${id}.gif`;
 }
 
+/** 안드로이드 위젯의 움직이는 GIF용 — Showdown 스프라이트(해상도가 더 높다) */
+export function showdownSprite(id, shiny) {
+  if (!id) return '';
+  return `${SPRITE}/other/showdown/${shiny ? 'shiny/' : ''}${id}.gif`;
+}
+
 export function artwork(id, shiny) {
   if (!id) return '';
   return `${SPRITE}/other/official-artwork/${shiny ? 'shiny/' : ''}${id}.png`;

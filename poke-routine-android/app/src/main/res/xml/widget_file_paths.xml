@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯이 런처에 넘겨 주는 GIF 파일 위치(FileProvider) — filesDir/widget_sprites/ 아래만 연다 -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path
+        name="widget_sprites"
+        path="widget_sprites/" />
+</paths>

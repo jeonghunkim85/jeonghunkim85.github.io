@@ -258,6 +258,8 @@ img{max-width:100%}
 .badge.late{background:#FFF3D6;color:#9A6606;border-color:#F2DFAE}
 .badge.missed{background:#F2F2F2;color:#8A8A8A;border-color:#E6E6E6}
 .badge.ad{background:#EEF4FF;color:#1D4ED8;border-color:#DCE7FB}
+/* 어려운 항목의 2배 XP — 눈에 띄는 금색 배지 */
+.badge.double{background:linear-gradient(180deg,#FFF7E3,#FFEFC9);color:#9A5B05;border-color:#F4D99A;box-shadow:0 1px 0 #F7E4B5 inset}
 .item-xp{font-size:.76rem;font-weight:800;color:#B98A18;white-space:nowrap;font-variant-numeric:tabular-nums}
 .item-xp .unit{font-size:.86em;font-weight:700;opacity:.7}
 .item.is-done .item-xp{color:var(--green-deep)}

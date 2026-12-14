@@ -39,6 +39,8 @@ export function makeRoutine(src = {}) {
     deadline: isTimeString(src.deadline) ? src.deadline : null,
     days: Array.from(new Set(days)).sort((a, b) => a - b),
     active: src.active !== false,
+    /* 어려운 항목에 주는 2배 XP 표시 — 없던 세이브는 false로 읽힌다 */
+    doubleXp: !!src.doubleXp,
     createdAt: src.createdAt || new Date().toISOString(),
   };
 }
@@ -80,6 +82,7 @@ function normItem(raw) {
     deadline: isTimeString(raw.deadline) ? raw.deadline : null,
     isAdHoc: !!raw.isAdHoc,
     carryOver: !!raw.carryOver,
+    doubleXp: !!raw.doubleXp,
     status: STATUSES.includes(raw.status) ? raw.status : 'pending',
     completedAt: isTimeString(raw.completedAt) ? raw.completedAt : null,
     xpEarned: Number(raw.xpEarned) || 0,
