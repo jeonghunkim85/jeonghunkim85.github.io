@@ -22,8 +22,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 
 /** 흰 카드 — 웹앱의 .card 와 같은 모양 */
 @Composable
@@ -73,6 +76,41 @@ fun Pill(
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 등급 배지 색 — 웹앱 css 의 `.rar-*` 와 같은 색감(일반=회색·고급=초록·희귀=파랑·전설=보라·환상=로즈) */
+fun rarityColors(r: PokeApi.Rarity): Pair<Color, Color> = when (r) {
+    PokeApi.Rarity.COMMON -> Color(0xFFF4F2ED) to Color(0xFF6B7280)
+    PokeApi.Rarity.UNCOMMON -> PokeColors.greenSoft to PokeColors.green
+    PokeApi.Rarity.RARE -> PokeColors.blueSoft to PokeColors.blue
+    PokeApi.Rarity.LEGENDARY -> Color(0xFFF1E5FF) to Color(0xFF6D28D9)
+    PokeApi.Rarity.MYTHICAL -> Color(0xFFFFE1EE) to Color(0xFFDB2777)
+}
+
+/**
+ * 등급 배지(일반·고급·희귀·전설·환상) — 웹앱과 같은 기준(PokeApi.Rarity).
+ * 종 정보를 받아 오면 그리고, 아직 못 받았거나 알 단계면 아무것도 그리지 않는다.
+ */
+@Composable
+fun RarityBadge(speciesId: Int?, modifier: Modifier = Modifier, small: Boolean = false) {
+    val id = speciesId ?: 0
+    if (id <= 0) return
+    var rarity by remember(id) { mutableStateOf<PokeApi.Rarity?>(null) }
+    LaunchedEffect(id) {
+        rarity = runCatching { PokeApi.species(id) }.getOrNull()?.rarity
+    }
+    val r = rarity ?: return
+    val (bg, fg) = rarityColors(r)
+    Surface(color = bg, shape = RoundedCornerShape(999.dp), modifier = modifier) {
+        Text(
+            text = r.label,
+            color = fg,
+            fontSize = if (small) 9.5.sp else 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = if (small) 5.dp else 9.dp, vertical = if (small) 1.dp else 4.dp),
         )
     }
 }

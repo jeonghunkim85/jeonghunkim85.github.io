@@ -45,9 +45,47 @@ object PokeApi {
         val chainId: Int,
         val from: Int?,
         val gen: Int,
-        val legendary: Boolean,
+        val isLegendary: Boolean,
+        val isMythical: Boolean,
+        val captureRate: Int,
         val color: String,
-    )
+    ) {
+        /** 예전 코드 호환 — 전설·환상 어느 쪽이든 ‘희귀하게 뽑히는 종’으로 본다 */
+        val legendary: Boolean get() = isLegendary || isMythical
+        val rarity: Rarity get() = Rarity.of(this)
+    }
+
+    /**
+     * 포켓몬 등급 — 웹앱 `js/api.js` 의 getSpeciesRarity 와 같은 기준.
+     * PokéAPI pokemon-species 의 is_mythical · is_legendary · capture_rate 만 쓴다.
+     *   ① is_mythical → 환상  ② is_legendary → 전설  ③ capture_rate ≤ 45 → 희귀
+     *   ④ capture_rate ≤ 120 → 고급  ⑤ 그 외 → 일반
+     */
+    enum class Rarity(val key: String, val label: String) {
+        COMMON("common", "일반"),
+        UNCOMMON("uncommon", "고급"),
+        RARE("rare", "희귀"),
+        LEGENDARY("legendary", "전설"),
+        MYTHICAL("mythical", "환상"),
+        ;
+
+        companion object {
+            fun of(species: Species?): Rarity {
+                if (species == null) return COMMON
+                return when {
+                    species.isMythical -> MYTHICAL
+                    species.isLegendary -> LEGENDARY
+                    species.captureRate <= 45 -> RARE
+                    species.captureRate <= 120 -> UNCOMMON
+                    else -> COMMON
+                }
+            }
+        }
+    }
+
+    /** 예전(v2.0.1 이전) 디스크 캐시처럼 등급 필드가 없는 레코드는 캐시 미스로 보고 다시 조회한다. */
+    internal fun isRarityComplete(o: JsonObject): Boolean =
+        o.containsKey("isLegendary") && o.containsKey("isMythical") && o.containsKey("captureRate")
 
     data class ChainNode(val id: Int, val en: String, val lvl: Int?, val trig: String, val to: List<ChainNode>)
 
@@ -78,6 +116,8 @@ object PokeApi {
             root["species"]?.jsonObject?.forEach { (k, v) ->
                 runCatching {
                     val o = v.jsonObject
+                    /* 등급 필드가 빠진 예전 캐시는 넣지 않는다 → species() 가 PokéAPI 에서 다시 받아 채운다 */
+                    if (!isRarityComplete(o)) return@runCatching
                     speciesCache[k.toInt()] = Species(
                         id = k.toInt(),
                         ko = o["ko"]!!.jsonPrimitive.content,
@@ -86,7 +126,9 @@ object PokeApi {
                         chainId = o["chainId"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
                         from = o["from"]?.jsonPrimitive?.content?.toIntOrNull(),
                         gen = o["gen"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
-                        legendary = o["legendary"]?.jsonPrimitive?.content == "true",
+                        isLegendary = o["isLegendary"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+                        isMythical = o["isMythical"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+                        captureRate = o["captureRate"]?.jsonPrimitive?.content?.toIntOrNull() ?: 255,
                         color = o["color"]?.jsonPrimitive?.content ?: "",
                     )
                 }
@@ -144,6 +186,9 @@ object PokeApi {
                 put("from", s.from)
                 put("gen", s.gen)
                 put("legendary", s.legendary.toString())
+                put("isLegendary", s.isLegendary.toString())
+                put("isMythical", s.isMythical.toString())
+                put("captureRate", s.captureRate)
                 put("color", s.color)
             })
         })
@@ -198,7 +243,9 @@ object PokeApi {
             chainId = idOfUrl((raw["evolution_chain"] as? JsonObject)?.get("url")?.jsonPrimitive?.content),
             from = idOfUrl((raw["evolves_from_species"] as? JsonObject)?.get("url")?.jsonPrimitive?.content).takeIf { it > 0 },
             gen = idOfUrl((raw["generation"] as? JsonObject)?.get("url")?.jsonPrimitive?.content),
-            legendary = raw["is_legendary"]?.jsonPrimitive?.content == "true" || raw["is_mythical"]?.jsonPrimitive?.content == "true",
+            isLegendary = raw["is_legendary"]?.jsonPrimitive?.content == "true",
+            isMythical = raw["is_mythical"]?.jsonPrimitive?.content == "true",
+            captureRate = raw["capture_rate"]?.jsonPrimitive?.content?.toIntOrNull() ?: 255,
             color = (raw["color"] as? JsonObject)?.get("name")?.jsonPrimitive?.content ?: "",
         )
         mutex.withLock { speciesCache[id] = rec }

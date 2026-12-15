@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.1 — 순수 Kotlin 네이티브 · Google Drive 동기화 연결)
+# 포켓루틴 안드로이드 앱 (v2.0.2 — 포켓몬 등급 배지 추가)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 8 / versionName 2.0.1** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 9 / versionName 2.0.2** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -36,7 +36,7 @@
 | `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
 | `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
-## 웹앱(v1.5.1)과의 호환
+## 웹앱(v1.5.2)과의 호환
 
 - **세이브 JSON**: 웹앱이 내보내는 `poke-routine-save-*.json` 과 Drive `appDataFolder` 의 `poke-routine-save.json` 을
   필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마(version 1)·필드 이름·정규화 규칙이 같습니다.
@@ -63,7 +63,31 @@ gradle testDebugUnitTest
 
 `app/src/test/java/…/DriveSyncTest.kt` (16개) — Drive 동기화 판단이 웹 `js/sync.js` 와 같은지(없음→올리기·Drive 최신→내리기·
 이 기기 최신→올리기·양쪽 변경→충돌·1초 여유·첫 동기화 충돌), 내용 해시(djb2) 동일성, 시각·상태 문구 표시,
-multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android 클라이언트 ID·리디렉션 스킴 규칙. **모두 합쳐 47개입니다.**
+multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android 클라이언트 ID·리디렉션 스킴 규칙.
+
+`app/src/test/java/…/RarityTest.kt` (7개) — **등급 판별이 웹앱 `getSpeciesRarity` 와 같은지**(환상>전설 우선순위, 포획률 경계
+45·46·120·121, 종 정보 없음→일반, `legendary` 호환 속성)와 **등급 필드가 없는 예전 디스크 캐시를 캐시 미스로 보는지**(`isRarityComplete`).
+**모두 합쳐 54개입니다.**
+
+## 포켓몬 등급 배지 — v2.0.2
+
+스테이지 카드(부화한 뒤)·도감 그리드·도감 상세에 그 포켓몬의 등급을 **일반 · 고급 · 희귀 · 전설 · 환상** 칩으로 보여 줍니다.
+판별은 웹앱 `js/api.js` 의 `getSpeciesRarity` 와 **100% 같은 기준**입니다(`PokeApi.Rarity`).
+
+| 등급 | 조건(PokéAPI `pokemon-species`) | 색 |
+| --- | --- | --- |
+| 환상 `mythical` | `is_mythical = true` | 로즈/핑크 |
+| 전설 `legendary` | `is_legendary = true` | 보라·골드 |
+| 희귀 `rare` | `capture_rate ≤ 45` | 파랑 |
+| 고급 `uncommon` | `capture_rate ≤ 120` | 초록 |
+| 일반 `common` | 그 외 | 중립 회색 |
+
+- 색은 웹앱 css 의 `.rar-*` 와 같은 색감(`ui/Components.kt` `rarityColors`).
+- 종 정보는 `PokeApi.species()` 로 받아 오고, 받기 전에는 배지를 그리지 않습니다(스프라이트처럼 늦게 채워짐).
+- **캐시 호환**: `filesDir/pokeapi/cache.json` 의 예전 레코드에 `isLegendary`·`isMythical`·`captureRate` 가 없으면
+  그 레코드를 쓰지 않고 PokéAPI 에서 다시 받아 채웁니다(`isRarityComplete`). 기존 `cap`·`legendary` 는 그대로 남아
+  알 등급 가중치(`pickRandomSpeciesId`)가 예전과 똑같이 동작합니다.
+- **세이브 JSON 스키마는 그대로**입니다(v1.5.1·v2.0.1 세이브와 100% 호환). 등급은 세이브에 저장하지 않고 PokéAPI 에서 언제든 다시 계산합니다.
 
 ## 홈 화면 위젯 (v1.0.4 기능 계승)
 

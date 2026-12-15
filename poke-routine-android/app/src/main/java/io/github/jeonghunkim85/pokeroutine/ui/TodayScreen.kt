@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -194,6 +196,7 @@ private fun TodayHeader(vm: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StageTopRow(vm: AppViewModel, onShop: () -> Unit) {
     val st = vm.state
@@ -202,11 +205,20 @@ private fun StageTopRow(vm: AppViewModel, onShop: () -> Unit) {
     val idx = Game.stageIndexFor(xp)
     val visualIdx = if (p != null && p.speciesId != null) idx else 0
     val labels = listOf("🥚 알", "🐣 부화", "✨ 2단계", "💫 3단계")
+    val visual = p?.let { Game.stageVisual(it) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(labels.getOrElse(visualIdx) { labels[0] })
-        if (p?.isShiny == true && visualIdx > 0) Pill("✨ 이로치", bg = PokeColors.blueSoft, fg = PokeColors.blue)
-        if (p != null && visualIdx > 0) Pill(p.nature.ifEmpty { "—" }, bg = PokeColors.greenSoft, fg = PokeColors.green)
-        Spacer(Modifier.weight(1f))
+        /* 단계·이로치·성격·등급 칩은 좁은 화면에서 줄바꿈되도록 FlowRow 로 묶는다(웹앱 flex-wrap 과 같음) */
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Pill(labels.getOrElse(visualIdx) { labels[0] })
+            if (p?.isShiny == true && visualIdx > 0) Pill("✨ 이로치", bg = PokeColors.blueSoft, fg = PokeColors.blue)
+            if (p != null && visualIdx > 0) Pill(p.nature.ifEmpty { "—" }, bg = PokeColors.greenSoft, fg = PokeColors.green)
+            /* 등급 배지 — 부화한 뒤(단계 ≥ 1) 지금 보이는 모습의 종 기준 */
+            if (visualIdx > 0) RarityBadge(visual?.spriteId, small = true)
+        }
         Surface(
             color = PokeColors.yellowSoft,
             shape = RoundedCornerShape(999.dp),

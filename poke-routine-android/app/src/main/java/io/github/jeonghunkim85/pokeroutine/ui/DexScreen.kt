@@ -148,6 +148,7 @@ private fun DexCell(e: DexEntry, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+        RarityBadge(e.finalId.takeIf { it > 0 } ?: e.speciesId, small = true, modifier = Modifier.padding(top = 1.dp))
         if (e.count > 1) Text("×${e.count}", fontSize = 9.sp, color = PokeColors.muted)
     }
 }
@@ -179,6 +180,10 @@ private fun DexDetailDialog(e: DexEntry, onDismiss: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         LabeledRow("도감", Util.dexNoText(e.dexNo))
+                        Row(modifier = Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("등급", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(84.dp))
+                            RarityBadge(e.finalId.takeIf { it > 0 } ?: e.speciesId)
+                        }
                         LabeledRow("단계", if (total > 1) "${stage} / ${total}단계" else "단일 진화")
                         LabeledRow("세대", "${e.generation.takeIf { it > 0 } ?: Util.generationOf(e.speciesId)}세대")
                         LabeledRow("성격", e.nature.ifEmpty { "—" })
