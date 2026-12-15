@@ -14,6 +14,38 @@ export const TYPE_KO = {
 
 const LIMITS = { species: 260, chains: 140, pokemon: 140 };
 
+/* ── 등급(레어리티) ─────────────────────────────
+   PokéAPI pokemon-species 의 is_legendary · is_mythical · capture_rate 로 정한다.
+   웹앱과 안드로이드 앱이 같은 기준을 쓴다. */
+export const RARITY = [
+  { key: 'common', label: '일반' },
+  { key: 'uncommon', label: '고급' },
+  { key: 'rare', label: '희귀' },
+  { key: 'legendary', label: '전설' },
+  { key: 'mythical', label: '환상' },
+];
+
+const RARITY_BY_KEY = Object.fromEntries(RARITY.map((r) => [r.key, r]));
+
+/** 종 정보(또는 캐시 레코드) → { key, label } */
+export function getSpeciesRarity(species) {
+  if (!species) return RARITY_BY_KEY.common;
+  if (species.isMythical === true) return RARITY_BY_KEY.mythical;
+  if (species.isLegendary === true) return RARITY_BY_KEY.legendary;
+  const cap = Number(species.captureRate != null ? species.captureRate : species.cap);
+  if (!Number.isFinite(cap) || cap > 120) return RARITY_BY_KEY.common;
+  if (cap <= 45) return RARITY_BY_KEY.rare;
+  return RARITY_BY_KEY.uncommon;
+}
+
+/** 예전 캐시(등급 필드가 없는 레코드)인지 — 맞으면 PokéAPI 를 다시 조회해 보강한다. */
+function needsRarityRefresh(rec) {
+  return !rec
+    || rec.isLegendary === undefined
+    || rec.isMythical === undefined
+    || rec.captureRate === undefined || rec.captureRate === null;
+}
+
 let cache = { v: 1, species: {}, chains: {}, pokemon: {} };
 let saveTimer = 0;
 
@@ -94,9 +126,16 @@ export function species(id) {
   const n = Number(id);
   if (!n) return Promise.reject(new Error('잘못된 도감 번호'));
   const hit = cache.species[n];
-  if (hit) return Promise.resolve(hit);
+  if (hit && !needsRarityRefresh(hit)) return Promise.resolve(hit);
   return once(`s:${n}`, async () => {
-    const raw = await getJson(`${API}/pokemon-species/${n}`);
+    let raw;
+    try {
+      raw = await getJson(`${API}/pokemon-species/${n}`);
+    } catch (e) {
+      /* 등급 필드가 없는 예전 캐시뿐이면 그 레코드로 계속 쓴다(오프라인에서도 화면이 살아 있게) */
+      if (hit) return hit;
+      throw e;
+    }
     const koName = (raw.names || []).find((x) => x.language && x.language.name === 'ko');
     const rec = {
       id: raw.id,
@@ -107,6 +146,9 @@ export function species(id) {
       from: idOfUrl(raw.evolves_from_species && raw.evolves_from_species.url) || null,
       gen: idOfUrl(raw.generation && raw.generation.url),
       legendary: !!(raw.is_legendary || raw.is_mythical),
+      isLegendary: Boolean(raw.is_legendary),
+      isMythical: Boolean(raw.is_mythical),
+      captureRate: Number(raw.capture_rate != null ? raw.capture_rate : 255),
       color: (raw.color && raw.color.name) || '',
     };
     cache.species[n] = rec;

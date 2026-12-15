@@ -742,3 +742,19 @@ body[data-view="settings"] .view-settings{display:block}
 }
 .dex-cell .stg{position:absolute;top:5px;left:6px;font-size:.58rem;font-weight:800;color:#1D4ED8;background:#F2F7FF;border:1px solid #DCE7FB;border-radius:5px;padding:0 3px;line-height:1.5}
 .shop-buy .btn.is-poor{filter:grayscale(.35);opacity:.62}
+
+/* ── 포켓몬 등급 배지(일반·고급·희귀·전설·환상) ───── */
+.rar-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:.6rem;font-weight:800;line-height:1.5;letter-spacing:-.01em;
+  padding:0 6px;border-radius:999px;border:1px solid transparent;white-space:nowrap;
+  vertical-align:middle;
+}
+.pill.rarity-pill{font-weight:800}
+.rar-common{background:#F4F2ED;border-color:#E5E0D5;color:#6B7280}
+.rar-uncommon{background:#E4F5EA;border-color:#CCEBD8;color:#1E7F49}
+.rar-rare{background:#E7EFFF;border-color:#D3E2FF;color:#1D4ED8}
+.rar-legendary{background:linear-gradient(120deg,#F1E5FF,#FFF4D6);border-color:#DFC9FF;color:#6D28D9}
+.rar-mythical{background:linear-gradient(120deg,#FFE1EE,#FFF0F7);border-color:#FFCADF;color:#DB2777}
+.dex-cell .rar-badge{font-size:.56rem;padding:0 5px;margin-top:1px}
+.detail-meta dd .rar-badge{font-size:.66rem}

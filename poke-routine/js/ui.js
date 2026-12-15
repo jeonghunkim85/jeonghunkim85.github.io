@@ -6,7 +6,7 @@ import {
   $sel, $all, esc, formatDateLong, formatDateShort, keyToDate, WEEKDAYS,
   minutesLeft, humanLeft, generationOf, nowMinutes,
 } from './util.js';
-import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bindSheetOnce } from './ui-kit.js';
+import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bindSheetOnce, applyRarityBadge } from './ui-kit.js';
 import { sfx } from './fx.js';
 import { renderDex } from './dex.js';
 import { renderSettings, openRoutineEditor } from './settings.js';
@@ -139,6 +139,10 @@ export function renderStage() {
     naturePill.hidden = isEgg || !p;
     if (p) naturePill.textContent = p.nature || '—';
   }
+
+  /* 등급 배지 — 부화한 뒤(단계 ≥ 1) 지금 화면에 보이는 모습의 종 기준 */
+  const rarityPill = $sel('#stageRarity');
+  if (rarityPill) applyRarityBadge(rarityPill, isEgg || !v.spriteId ? 0 : v.spriteId);
 
   const lv = $sel('#stageLv');
   if (lv) lv.textContent = isEgg ? 'Lv.—' : `Lv.${game.levelOf(xp)}`;

@@ -1,5 +1,6 @@
 // ui-kit.js — 토스트, 모달 시트, 스프라이트 로더
 import { esc, $sel } from './util.js';
+import { species, getSpeciesRarity } from './api.js';
 
 /* ── 토스트 ─────────────────────────────────────── */
 export function toast(message, opts = {}) {
@@ -159,6 +160,28 @@ export function loadSprite(img, urls, alt = '') {
 
 export function dexNoText(n) {
   return `No.${String(n || 0).padStart(4, '0')}`;
+}
+
+/* ── 등급 배지 ───────────────────────────────────
+   el 의 원래 클래스를 기억해 두고 등급별 클래스(rar-common 등)를 바꿔 단다. */
+export function applyRarityBadge(el, speciesId) {
+  if (!el) return;
+  if (!el.dataset.baseClass) el.dataset.baseClass = el.className || 'rar-badge';
+  const id = Number(speciesId) || 0;
+  if (!id) {
+    el.hidden = true;
+    el.dataset.rarityFor = '';
+    return;
+  }
+  el.dataset.rarityFor = String(id);
+  species(id).then((sp) => {
+    if (!el.isConnected || el.dataset.rarityFor !== String(id)) return;
+    const r = getSpeciesRarity(sp);
+    el.className = `${el.dataset.baseClass} rar-${r.key}`;
+    el.textContent = r.label;
+    el.title = `등급 ${r.label}`;
+    el.hidden = false;
+  }).catch(() => { /* 등급을 못 받아오면 배지는 숨긴 채로 둔다 */ });
 }
 
 export function el(tag, className, html) {

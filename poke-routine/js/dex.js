@@ -2,7 +2,7 @@
 import { getState } from './context.js';
 import { spriteChain, pokemonInfo, TYPE_KO, MAX_DEX } from './api.js';
 import { $sel, $all, esc, generationOf, keyToDate } from './util.js';
-import { loadSprite, openSheet, dexNoText, toast } from './ui-kit.js';
+import { loadSprite, openSheet, dexNoText, toast, applyRarityBadge } from './ui-kit.js';
 
 const filters = { gen: 0, kind: 'all', q: '' };
 
@@ -64,6 +64,7 @@ export function renderDex() {
       ${stageTag(e)}
       <img alt="${esc(e.name)}" loading="lazy" decoding="async" data-id="${e.finalId}" data-shiny="${e.isShiny ? 1 : 0}">
       <span class="nm">${esc(e.name)}</span>
+      <span class="rar-badge" data-rar="${e.finalId}" title="등급" hidden>—</span>
       ${e.isShiny ? '<span class="st" aria-hidden="true">✨</span>' : ''}
       ${e.count > 1 ? `<span class="cnt" title="등록 ${e.count}회">×${e.count}</span>` : ''}
     </button>`).join('');
@@ -72,6 +73,10 @@ export function renderDex() {
     const id = Number(img.dataset.id);
     const shiny = img.dataset.shiny === '1';
     loadSprite(img, spriteChain(id, shiny), '');
+  });
+
+  $all('#dexGrid .rar-badge').forEach((badge) => {
+    applyRarityBadge(badge, Number(badge.dataset.rar));
   });
 }
 
@@ -111,6 +116,7 @@ function openDexDetail(entry) {
       <div class="detail-meta">
         <dl>
           <dt>도감</dt><dd>${dexNoText(entry.dexNo)}</dd>
+          <dt>등급</dt><dd><span class="rar-badge" id="dexDetailRarity" title="등급" hidden>—</span></dd>
           <dt>단계</dt><dd>${stageText}</dd>
           <dt>세대</dt><dd>${entry.generation || generationOf(entry.speciesId)}세대</dd>
           <dt>성격</dt><dd>${esc(entry.nature || '—')}</dd>
@@ -132,6 +138,7 @@ function openDexDetail(entry) {
 
   const img = box.querySelector('#dexDetailImg');
   loadSprite(img, spriteChain(entry.finalId, entry.isShiny), entry.name);
+  applyRarityBadge(box.querySelector('#dexDetailRarity'), entry.finalId || entry.speciesId);
 
   openSheet({
     title: `${entry.isShiny ? '✨ ' : ''}${entry.name}`,
