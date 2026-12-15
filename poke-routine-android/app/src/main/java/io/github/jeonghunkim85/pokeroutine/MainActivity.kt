@@ -1,509 +1,322 @@
 package io.github.jeonghunkim85.pokeroutine
 
-import android.app.Dialog
-import android.app.DownloadManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.os.Message
-import android.provider.MediaStore
-import android.util.Base64
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.DownloadListener
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebChromeClient.FileChooserParams
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import org.json.JSONObject
-import java.io.File
-import java.net.URLDecoder
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.jeonghunkim85.pokeroutine.data.Routine
+import io.github.jeonghunkim85.pokeroutine.data.SaveCodec
+import io.github.jeonghunkim85.pokeroutine.game.Game
+import io.github.jeonghunkim85.pokeroutine.ui.AddItemDialog
+import io.github.jeonghunkim85.pokeroutine.ui.AppViewModel
+import io.github.jeonghunkim85.pokeroutine.ui.ConfirmDialog
+import io.github.jeonghunkim85.pokeroutine.ui.DexScreen
+import io.github.jeonghunkim85.pokeroutine.ui.EventDialog
+import io.github.jeonghunkim85.pokeroutine.ui.ImportPreviewDialog
+import io.github.jeonghunkim85.pokeroutine.ui.ItemMenuDialog
+import io.github.jeonghunkim85.pokeroutine.ui.PinPadDialog
+import io.github.jeonghunkim85.pokeroutine.ui.PokeColors
+import io.github.jeonghunkim85.pokeroutine.ui.PokeTheme
+import io.github.jeonghunkim85.pokeroutine.ui.RecordScreen
+import io.github.jeonghunkim85.pokeroutine.ui.RoutineEditorDialog
+import io.github.jeonghunkim85.pokeroutine.ui.SettingsScreen
+import io.github.jeonghunkim85.pokeroutine.ui.ShopDialog
+import io.github.jeonghunkim85.pokeroutine.ui.TodayScreen
 
 /**
- * 포켓루틴 안드로이드 껍데기.
- * - 웹앱(https://jeonghunkim85.github.io/poke-routine/)을 WebView로 띄운다.
- * - Google Drive 동기화의 OAuth 팝업(accounts.google.com)이 열리도록 멀티윈도우를 지원한다.
- * - 현재 포켓몬 상태를 홈 화면 위젯에 밀어 준다(AndroidBridge).
- * - 세이브 불러오기(파일 선택)·내보내기(JSON 저장)를 네이티브로 처리한다.
+ * 포켓루틴 v2.0.0 — 순수 네이티브 안드로이드 앱(Compose).
+ * 웹앱(poke-routine/)은 그대로 두고, 같은 세이브 JSON·같은 게임 규칙을 쓰는 네이티브 앱을 따로 둔다.
  */
 class MainActivity : ComponentActivity() {
-
-    companion object {
-        private const val START_URL = "https://jeonghunkim85.github.io/poke-routine/"
-        private const val HOME_HOST = "jeonghunkim85.github.io"
-
-        /** 앱 안에서 그대로 열 호스트 — 우리 사이트만 직접 나열한다 */
-        private val IN_APP_HOSTS = listOf(HOME_HOST)
-
-        /**
-         * 앱 안에서 그대로 열 도메인 — Google 로그인·동의·계정·정적 리소스 전체.
-         * v1.0.4 까지는 hosts 8개만 허용해서 consent.google.com·myaccount.google.com·ogs.google.com 같은
-         * 동의 화면 호스트로 넘어가는 순간 팝업의 shouldOverrideUrlLoading 이 true 를 돌려주고
-         * 아무것도 열지 않아 '잠시만 기다려 주세요' 화면에서 멈췄다. 하위 도메인 전체를 허용한다.
-         */
-        private val IN_APP_DOMAIN_SUFFIXES = listOf(
-            "google.com",
-            "google.co.kr",
-            "googleapis.com",
-            "gstatic.com",
-            "googleusercontent.com",
-            "ggpht.com",
-            "gvt1.com",
-            "gvt2.com",
-            "youtube.com",
-            "ytimg.com",
-        )
-
-        /** WebView 가 스스로 처리해야 하는 스킴 — 가로채면 로딩이 그대로 멈춘다 */
-        private val WEBVIEW_SCHEMES = setOf(
-            "http", "https", "about", "javascript", "data", "blob", "file", "content", "chrome-error",
-        )
-    }
-
-    private lateinit var webView: WebView
-
-    /** 열려 있는 OAuth 팝업들 — GIS 는 팝업 안에서 또 팝업을 열 수 있어 스택으로 관리한다 */
-    private val popupDialogs = LinkedHashMap<WebView, Dialog>()
-    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
-
-    private val fileChooserLauncher: ActivityResultLauncher<Intent> =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val callback = fileChooserCallback
-            fileChooserCallback = null
-            callback?.onReceiveValue(
-                WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data),
-            )
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        webView = findViewById(R.id.webView)
-        setupWebView()
+        setContent {
+            PokeTheme {
+                val vm: AppViewModel = viewModel()
+                AppRoot(vm)
+            }
+        }
+    }
+}
 
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    when {
-                        popupDialogs.isNotEmpty() -> dismissPopup()
-                        webView.canGoBack() -> webView.goBack()
-                        else -> {
-                            isEnabled = false
-                            onBackPressedDispatcher.onBackPressed()
-                        }
-                    }
+private enum class Tab(val label: String, val icon: String) {
+    TODAY("오늘 할 일", "✅"),
+    RECORD("월별 기록", "📅"),
+    DEX("도감", "📖"),
+    SETTINGS("설정", "⚙️"),
+}
+
+@Composable
+private fun AppRoot(vm: AppViewModel) {
+    val ctx = LocalContext.current
+    var tab by remember { mutableStateOf(Tab.TODAY) }
+    val snackbar = remember { SnackbarHostState() }
+
+    var pinReason by remember { mutableStateOf<String?>(null) }
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var routineEditor by remember { mutableStateOf<Routine?>(null) }
+    var routineEditorOpen by remember { mutableStateOf(false) }
+    var addItemOpen by remember { mutableStateOf(false) }
+    var itemMenuId by remember { mutableStateOf<String?>(null) }
+    var shopTab by remember { mutableStateOf<String?>(null) }
+    var importValidation by remember { mutableStateOf<SaveCodec.Validation?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
+
+    fun askParent(reason: String, action: () -> Unit) {
+        if (vm.isUnlocked()) {
+            vm.touchParent()
+            action()
+        } else {
+            pendingAction = action
+            pinReason = reason
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportText().toByteArray(Charsets.UTF_8)) }
+                vm.say("세이브 파일을 저장했어요 (${vm.exportFileName()})")
+            }.onFailure { vm.say("파일 저장에 실패했어요.") }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                importValidation = vm.validateImport(text)
+            }.onFailure { vm.say("파일을 읽지 못했어요.") }
+        }
+    }
+
+    LaunchedEffect(vm.message) {
+        val msg = vm.message
+        if (msg != null) {
+            snackbar.showSnackbar(msg)
+            vm.consumeMessage()
+        }
+    }
+
+    Scaffold(
+        containerColor = PokeColors.cream,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            NavigationBar(containerColor = PokeColors.card, tonalElevation = 0.dp) {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { tab = t },
+                        icon = { Text(t.icon, fontSize = 17.sp) },
+                        label = { Text(t.label, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = PokeColors.yellowDeep,
+                            selectedTextColor = PokeColors.yellowDeep,
+                            indicatorColor = PokeColors.yellowSoft,
+                            unselectedIconColor = PokeColors.muted,
+                            unselectedTextColor = PokeColors.muted,
+                        ),
+                    )
                 }
+            }
+        },
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding).background(PokeColors.cream)) {
+            if (vm.loading) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CircularProgressIndicator(color = PokeColors.yellow)
+                    Spacer(Modifier.height(10.dp))
+                    Text("포켓루틴을 준비하는 중…", style = MaterialTheme.typography.bodySmall)
+                }
+                return@Box
+            }
+            when (tab) {
+                Tab.TODAY -> TodayTab(
+                    vm = vm,
+                    onShop = { shopTab = "shop" },
+                    onAddItem = { askParent("오늘 할 일을 추가하려면 부모님 비밀번호가 필요해요.") { addItemOpen = true } },
+                    onItemMenu = { id -> askParent("항목을 수정하거나 삭제하려면 부모님 비밀번호가 필요해요.") { itemMenuId = id } },
+                    onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." },
+                )
+                Tab.RECORD -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    RecordScreen(vm, onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." })
+                    Spacer(Modifier.height(20.dp))
+                }
+                Tab.DEX -> Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    DexScreen(vm)
+                }
+                Tab.SETTINGS -> Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    SettingsScreen(
+                        vm = vm,
+                        requireParent = { reason, action -> askParent(reason, action) },
+                        onUnlock = { pinReason = "루틴 설정·과거 기록 소급·세이브는 부모님만 바꿀 수 있어요." },
+                        onAddRoutine = {
+                            routineEditor = null
+                            routineEditorOpen = true
+                        },
+                        onEditRoutine = { r ->
+                            routineEditor = r
+                            routineEditorOpen = true
+                        },
+                        onExport = { exportLauncher.launch(vm.exportFileName()) },
+                        onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        onReset = { confirmReset = true },
+                    )
+                }
+            }
+        }
+    }
+
+    /* ── 다이얼로그 ── */
+    pinReason?.let { reason ->
+        PinPadDialog(
+            reason = reason,
+            vm = vm,
+            onSuccess = {
+                val action = pendingAction
+                pendingAction = null
+                action?.invoke()
+            },
+            onDismiss = {
+                pinReason = null
+                pendingAction = null
             },
         )
-
-        if (savedInstanceState == null) webView.loadUrl(START_URL)
     }
-
-    // ── WebView 준비 ─────────────────────────────────────────────
-    private fun setupWebView() {
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-
-        with(webView.settings) {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            setSupportMultipleWindows(true)
-            javaScriptCanOpenWindowsAutomatically = true
-            mediaPlaybackRequiresUserGesture = false
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // 구글 로그인은 User-Agent 에 '; wv'·'Version/4.0'(WebView 표시)가 있으면 차단한다.
-            userAgentString = chromeLikeUserAgent()
-        }
-
-        webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?,
-            ): Boolean {
-                val url = request?.url ?: return false
-                // about:blank·javascript:·data:·blob: 등은 WebView 가 직접 처리해야 한다
-                if (!isWebViewScheme(url)) return openExternal(url)
-                // 앱 안에서 다룰 도메인(우리 사이트 + Google 인증 계열)은 WebView 안에서 그대로 연다
-                if (isInAppUrl(url)) return false
-                // 그 밖의 http(s) 링크는 기본 브라우저로 넘긴다
-                return openExternal(url)
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message?,
-            ): Boolean {
-                if (resultMsg == null) return false
-                return openPopupWindow(resultMsg)
-            }
-
-            override fun onShowFileChooser(
-                webView: WebView?,
-                filePathCallback: ValueCallback<Array<Uri>>?,
-                fileChooserParams: FileChooserParams?,
-            ): Boolean {
-                fileChooserCallback?.onReceiveValue(null)
-                fileChooserCallback = filePathCallback
-                val intent = try {
-                    fileChooserParams?.createIntent()
-                } catch (e: Exception) {
-                    null
-                }
-                if (intent == null) {
-                    fileChooserCallback = null
-                    return false
-                }
-                return try {
-                    fileChooserLauncher.launch(intent)
-                    true
-                } catch (e: Exception) {
-                    fileChooserCallback = null
-                    false
-                }
-            }
-        }
-
-        webView.setDownloadListener(
-            DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                handleDownload(url, userAgent, contentDisposition, mimeType)
-            },
-        )
+    if (routineEditorOpen) {
+        RoutineEditorDialog(vm, routineEditor, onDismiss = { routineEditorOpen = false })
     }
-
-    /**
-     * 일반 Chrome 처럼 보이는 User-Agent.
-     * WebView 표시인 '; wv', 'Version/4.0 ', 그리고 안드로이드 Chrome 에는 없는 ' Build/...' 토큰을 지운다.
-     * (Google 로그인·동의 화면이 WebView 로 판단해 '잠시만 기다려 주세요'에서 멈추는 것을 막는다)
-     */
-    private fun chromeLikeUserAgent(): String = WebSettings.getDefaultUserAgent(this)
-        .replace("; wv)", ")")
-        .replace("; wv", "")
-        .replace("Version/4.0 ", "")
-        .replace(Regex(" Build/[^;)]+"), "")
-
-    /** http(s) 이면서 우리 사이트이거나 Google 인증 계열 도메인이면 앱 안에서 연다 */
-    private fun isInAppUrl(url: Uri): Boolean {
-        val scheme = (url.scheme ?: "").lowercase()
-        if (scheme != "http" && scheme != "https") return false
-        val host = (url.host ?: return false).lowercase()
-        if (IN_APP_HOSTS.any { host == it || host.endsWith(".$it") }) return true
-        return IN_APP_DOMAIN_SUFFIXES.any { host == it || host.endsWith(".$it") }
+    if (addItemOpen) {
+        AddItemDialog(vm, onDismiss = { addItemOpen = false })
     }
-
-    private fun isWebViewScheme(url: Uri): Boolean =
-        WEBVIEW_SCHEMES.contains((url.scheme ?: "").lowercase())
-
-    /** intent://·market://·tel: 처럼 기기 앱으로 넘길 주소. 실패하면 WebView 가 직접 처리하게 둔다 */
-    private fun openExternal(url: Uri): Boolean = try {
-        startActivity(Intent(Intent.ACTION_VIEW, url))
-        true
-    } catch (e: Exception) {
-        false
-    }
-
-    // ── OAuth 팝업 창 ────────────────────────────────────────────
-    /**
-     * Google Identity Services 는 동의 화면을 window.open 팝업으로 띄우고,
-     * 끝나면 window.close() 로 닫힌다. WebView 에서는 onCreateWindow 로 받아
-     * Dialog 안의 WebView 로 보여 주어야 로그인이 진행된다.
-     */
-    private fun openPopupWindow(resultMsg: Message): Boolean {
-        val popup = WebView(this)
-        with(popup.settings) {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            setSupportMultipleWindows(true)
-            javaScriptCanOpenWindowsAutomatically = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            mediaPlaybackRequiresUserGesture = false
-            userAgentString = chromeLikeUserAgent()
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
-
-        popup.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?,
-            ): Boolean {
-                val url = request?.url ?: return false
-                // OAuth 팝업은 흐름이 한 번 끊기면 '잠시만 기다려 주세요'에서 영원히 멈춘다.
-                // http(s)는 어느 호스트든 이 팝업 안에서 계속 연다(구글 동의·계정·정적 리소스,
-                // 약관 같은 바깥 링크까지). 웹 스킴은 WebView 가 직접 처리하게 false 를 돌려준다.
-                if (isWebViewScheme(url)) return false
-                // intent://·market://·tel: 같은 기기 앱 이동만 기본 앱으로 넘긴다
-                return openExternal(url)
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                // 혹시 팝업이 우리 앱 주소로 되돌아왔다면(리다이렉트 마무리) 스스로 닫을 시간을 준 뒤 정리한다
-                val landed = url?.let { Uri.parse(it) } ?: return
-                if (landed.scheme?.lowercase()?.startsWith("http") != true) return
-                if (landed.host?.lowercase() != HOME_HOST) return
-                val webViewRef = view ?: return
-                webViewRef.postDelayed({ closePopup(webViewRef) }, 1200)
-            }
-        }
-        popup.webChromeClient = object : WebChromeClient() {
-            /** 팝업 안에서 또 창을 여는 경우(계정 선택·추가 인증)도 같은 방식으로 띄운다 */
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message?,
-            ): Boolean {
-                if (resultMsg == null) return false
-                return openPopupWindow(resultMsg)
-            }
-
-            override fun onCloseWindow(window: WebView?) {
-                closePopup(window)
-            }
-        }
-
-        val container = FrameLayout(this).apply {
-            addView(
-                popup,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                ),
+    itemMenuId?.let { id ->
+        val item = vm.itemById(id)
+        if (item == null) {
+            itemMenuId = null
+        } else {
+            ItemMenuDialog(
+                vm = vm,
+                item = item,
+                onEditRoutine = { r ->
+                    routineEditor = r
+                    routineEditorOpen = true
+                },
+                onDismiss = { itemMenuId = null },
             )
         }
-
-        val dialog = Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar)
-        dialog.setContentView(container)
-        dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnCancelListener { closePopup(popup) }
-        dialog.setOnDismissListener {
-            popupDialogs.remove(popup)
-            try {
-                popup.destroy()
-            } catch (e: Exception) {
-                // 이미 정리된 경우는 무시
-            }
-        }
-        dialog.show()
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
+    }
+    shopTab?.let { tabName ->
+        ShopDialog(vm, tabName, onDismiss = { shopTab = null })
+    }
+    importValidation?.let { v ->
+        ImportPreviewDialog(v, vm, onDismiss = { importValidation = null })
+    }
+    if (confirmReset) {
+        ConfirmDialog(
+            title = "모든 데이터를 초기화할까요?",
+            message = "루틴·기록·도감과 부모님 비밀번호·동기화 설정이 모두 사라지고 처음 상태(비밀번호 0000)로 돌아갑니다. 되돌릴 수 없으니 먼저 파일로 내보내기를 권해요.",
+            confirmText = "초기화",
+            danger = true,
+            onConfirm = { vm.resetAll() },
+            onDismiss = { confirmReset = false },
         )
-        popupDialogs[popup] = dialog
-
-        val transport = resultMsg.obj as? WebView.WebViewTransport
-        if (transport == null) {
-            closePopup(popup)
-            return false
-        }
-        transport.webView = popup
-        resultMsg.sendToTarget()
-        return true
     }
-
-    /** 이 팝업(WebView) 하나만 닫는다 */
-    private fun closePopup(popup: WebView?) {
-        if (popup == null) return
-        val dialog = popupDialogs.remove(popup) ?: return
-        try {
-            if (dialog.isShowing) dialog.dismiss()
-        } catch (e: Exception) {
-            // 정리 중 오류는 무시
-        }
+    vm.eventQueue.firstOrNull()?.let { ev ->
+        EventDialog(ev) { vm.consumeEvent() }
     }
+}
 
-    /** 맨 위에 뜬 팝업 하나를 닫는다(뒤로가기) */
-    private fun dismissPopup() {
-        closePopup(popupDialogs.keys.lastOrNull())
-    }
-
-    /** 열린 팝업을 모두 닫는다(앱 종료) */
-    private fun dismissAllPopups() {
-        popupDialogs.keys.toList().asReversed().forEach { closePopup(it) }
-    }
-
-    // ── 다운로드·파일 저장 ───────────────────────────────────────
-    private fun handleDownload(
-        url: String,
-        userAgent: String?,
-        contentDisposition: String?,
-        mimeType: String?,
-    ) {
-        val name = parseFileName(contentDisposition) ?: defaultFileName(mimeType)
-        when {
-            url.startsWith("data:") -> saveDataUri(url, name, mimeType)
-            url.startsWith("blob:") -> fetchBlobAndSave(url, name)
-            else -> downloadWithManager(url, userAgent, contentDisposition, mimeType, name)
-        }
-    }
-
-    /** 세이브 JSON 저장 — 웹앱(settings.js)이 bridge.saveTextFile 로 직접 부른다. */
-    fun saveTextFile(name: String, text: String) {
-        saveBytes(name, "application/json", text.toByteArray(Charsets.UTF_8))
-    }
-
-    private fun saveDataUri(url: String, name: String, mimeType: String?) {
-        try {
-            val comma = url.indexOf(',')
-            if (comma <= 0) return
-            val meta = url.substring(5, comma)
-            val payload = url.substring(comma + 1)
-            val bytes = if (meta.endsWith(";base64")) {
-                Base64.decode(payload, Base64.DEFAULT)
-            } else {
-                URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
-            }
-            saveBytes(name, mimeType ?: "application/octet-stream", bytes)
-        } catch (e: Exception) {
-            Toast.makeText(this, "파일을 저장하지 못했어요", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /** WebView 가 직접 내려받지 못하는 blob: 주소는 페이지 안에서 읽어 텍스트로 저장한다. */
-    private fun fetchBlobAndSave(url: String, name: String) {
-        val js = """
-            (async () => {
-              try {
-                const res = await fetch(${JSONObject.quote(url)});
-                const text = await res.text();
-                window.AndroidBridge.saveTextFile(${JSONObject.quote(name)}, text);
-              } catch (e) {
-                window.AndroidBridge.toast('파일을 읽지 못했어요');
-              }
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(js, null)
-    }
-
-    private fun saveBytes(name: String, mimeType: String, bytes: ByteArray) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IllegalStateException("저장 위치를 만들지 못했습니다")
-                try {
-                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        ?: throw IllegalStateException("파일을 열지 못했습니다")
-                    val done = ContentValues().apply {
-                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+@Composable
+private fun TodayTab(
+    vm: AppViewModel,
+    onShop: () -> Unit,
+    onAddItem: () -> Unit,
+    onItemMenu: (String) -> Unit,
+    onUnlock: () -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 900.dp
+        if (wide) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                Box(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
+                    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Spacer(Modifier.height(8.dp))
+                        TodayScreenContent(vm, onShop, onAddItem, onItemMenu)
+                        Spacer(Modifier.height(20.dp))
                     }
-                    contentResolver.update(uri, done, null, null)
-                    Toast.makeText(
-                        this,
-                        "다운로드 폴더에 저장했어요 ($name)",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    return
-                } catch (e: Exception) {
-                    contentResolver.delete(uri, null, null)
-                    throw e
                 }
-            } catch (e: Exception) {
-                // 아래 앱 전용 폴더로 대신 저장한다
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(8.dp))
+                    RecordScreen(vm, onUnlock)
+                    Spacer(Modifier.height(20.dp))
+                }
             }
-        }
-        try {
-            val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
-            val file = File(dir, name)
-            file.writeBytes(bytes)
-            Toast.makeText(this, "저장했어요: ${file.absolutePath}", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "파일을 저장하지 못했어요", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun downloadWithManager(
-        url: String,
-        userAgent: String?,
-        contentDisposition: String?,
-        mimeType: String?,
-        name: String,
-    ) {
-        try {
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(name)
-                if (!mimeType.isNullOrEmpty()) setMimeType(mimeType)
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                if (!userAgent.isNullOrEmpty()) addRequestHeader("User-Agent", userAgent)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-            }
-            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
-            Toast.makeText(this, "내려받는 중이에요 ($name)", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "다운로드를 시작하지 못했어요", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun parseFileName(contentDisposition: String?): String? {
-        if (contentDisposition.isNullOrEmpty()) return null
-        val utf8 = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE)
-            .find(contentDisposition)?.groupValues?.getOrNull(1)
-        if (!utf8.isNullOrEmpty()) {
-            return try {
-                URLDecoder.decode(utf8.trim(), "UTF-8")
-            } catch (e: Exception) {
-                utf8.trim()
-            }
-        }
-        val plain = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE)
-            .find(contentDisposition)?.groupValues?.getOrNull(1)
-        return plain?.trim()?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun defaultFileName(mimeType: String?): String {
-        val stamp = System.currentTimeMillis()
-        return if (mimeType?.contains("json") == true) {
-            "poke-routine-save-$stamp.json"
         } else {
-            "poke-routine-$stamp"
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                TodayScreenContent(vm, onShop, onAddItem, onItemMenu)
+            }
         }
     }
+}
 
-    // ── 생명주기 ─────────────────────────────────────────────────
-    override fun onDestroy() {
-        dismissAllPopups()
-        try {
-            webView.removeJavascriptInterface("AndroidBridge")
-            webView.destroy()
-        } catch (e: Exception) {
-            // 이미 정리된 경우는 무시
-        }
-        super.onDestroy()
+/**
+ * TodayScreen 은 자체 LazyColumn 이라, 넓은 화면에서 다른 카드와 함께 스크롤할 때는
+ * 이 래퍼가 항목을 그대로 펼쳐 준다(중첩 스크롤 방지).
+ */
+@Composable
+private fun TodayScreenContent(vm: AppViewModel, onShop: () -> Unit, onAddItem: () -> Unit, onItemMenu: (String) -> Unit) {
+    Column {
+        TodayScreen(vm, onShop, onAddItem, onItemMenu)
     }
 }

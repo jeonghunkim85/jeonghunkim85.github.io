@@ -1,121 +1,97 @@
-# 포켓루틴 안드로이드 앱 (WebView + 홈 화면 위젯)
+# 포켓루틴 안드로이드 앱 (v2.0.0 — 순수 Kotlin 네이티브)
 
-웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)을 그대로 담은 얇은 안드로이드 껍데기와 홈 화면 위젯입니다.
-화면·데이터·Google Drive 동기화는 모두 웹앱이 처리하고, 앱은 다음 세 가지만 더합니다.
+웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
+순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
+모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-1. **전체 화면 WebView** — 폰·10인치 패드 모두 대응(회전해도 다시 로드되지 않음)
-2. **홈 화면 위젯** — 배경이 투명한 포켓몬 그림 하나(1×1 ~ 2×2+ 어느 크기로도)
-3. **네이티브 보조** — Google OAuth 팝업, 세이브 파일 선택/저장, 일반 다운로드
-
-## 빌드
-
-Android SDK 없이 GitHub Actions에서 빌드합니다(`.github/workflows/android-apk.yml`).
-`poke-routine-android/` 아래가 바뀌면 자동으로 실행되고, 결과는 두 곳에 남습니다.
-
-- Actions 아티팩트: `poke-routine-debug-apk`
-- 릴리스: `android-v1.0.0` 태그의 `poke-routine-v1.0.0.apk`
-
-로컬에서 빌드하려면 JDK 17과 Gradle 8.9가 필요합니다(래퍼 jar는 저장소에 넣지 않았습니다).
-
-```
-cd poke-routine-android
-gradle assembleDebug
-# 결과: app/build/outputs/apk/debug/app-debug.apk
-```
-
-## 설치
-
-1. 릴리스에서 `poke-routine-v1.0.5.apk` 내려받기 — 이미 v1.0.0~v1.0.4가 깔려 있으면 덮어쓰면 됩니다(서명 동일)
-2. 파일을 눌러 설치 — 처음이면 "출처를 알 수 없는 앱" 허용이 필요합니다(debug 서명 APK)
-3. 홈 화면을 길게 눌러 위젯 → **포켓루틴 상태** 추가 (기본 2×2, 모서리를 끌어 **1×1 한 칸까지 줄이거나 3×2·4×2 로 키울 수 있어요**)
-4. 앱을 열어 루틴을 체크하면 위젯 그림이 바로 따라 바뀝니다
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 7 / versionName 2.0.0** · minSdk 26 / targetSdk 34
+- 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
+- UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
 ## 구조
 
 | 경로 | 역할 |
 | --- | --- |
-| `MainActivity.kt` | WebView 설정, OAuth 팝업 창, 파일 선택, 다운로드/세이브 저장 |
-| `AndroidBridge.kt` | `window.AndroidBridge.updateWidget(json)` · `saveTextFile(name, text)` |
-| `WidgetState.kt` | 위젯 상태(JSON) 파싱과 `SharedPreferences` 보관 |
-| `SpriteCache.kt` | 그림 캐시 — `filesDir/widget_sprites/sprite.png`(투명 여백 제거) · `sprite.gif`(원본) · GIF 에서 뽑은 프레임 8장(메모리) |
-| `WidgetRenderer.kt` | RemoteViews 구성(투명 배경 + ViewFlipper/정지 그림), 런처에 GIF 읽기 권한 부여 |
-| `PokeWidgetProvider.kt` | `AppWidgetProvider` — 앱 갱신 + 1시간 주기 갱신 |
+| `MainActivity.kt` | Compose 호스트 — 하단 탭(오늘·기록·도감·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
+| `PokeApp.kt` | 앱 시작 — PokéAPI 캐시 로드, Coil 이 GIF 를 재생하도록 설정 |
+| `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다 |
+| `ui/TodayScreen.kt` | 포켓몬 스테이지 카드(움직이는 스프라이트·XP 바·말풍선) + 오늘의 체크리스트 |
+| `ui/RecordScreen.kt` | 월별 달력(날짜별 달성률·⭐) + 선택 날짜 상세, 부모님 잠금 시 과거 소급 수정 |
+| `ui/DexScreen.kt` | 도감 — 세대·이로치·이름/번호 필터, 상세(타입·진화 라인) |
+| `ui/SettingsScreen.kt` | 성장 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
+| `ui/Dialogs.kt` | PIN 패드, 루틴 편집, 오늘만 할 일, 항목 메뉴, 부화·진화·졸업 연출, 불러오기 미리보기 |
+| `ui/ShopDialog.kt` | 상점·가방 — 사고, 쓰고, 구매가 100% 되팔기 |
+| `data/Models.kt` | 세이브 모델(웹 `store.js` 와 1:1 필드) |
+| `data/SaveCodec.kt` | 세이브 JSON 정규화·내보내기·검증(웹 `normalizeState`/`buildExport`/`validateSave` 포팅) |
+| `data/SaveStore.kt` | 기기 저장(파일) — 임시 파일에 쓰고 바꿔치기 |
+| `data/LegacyMigration.kt` | v1.0.x(WebView)의 localStorage 세이브를 첫 실행 때 한 번 가져오기 |
+| `data/Util.kt` | 날짜·시간·요일·숫자 도우미(웹 `util.js`) |
+| `game/Game.kt` | XP 계산·성장 단계·도감 등록·소급 지급·날짜 전환 규칙(웹 `game.js`) |
+| `game/Shop.kt` | 코인·상점·가방(웹 `shop.js`) |
+| `net/PokeApi.kt` | PokéAPI 런타임 로딩 + `filesDir/pokeapi/cache.json` 디스크 캐시, 알 종 뽑기·진화 라인 확정 |
+| `drive/GoogleDrive.kt` | Drive appDataFolder OAuth(PKCE)·REST — **아래 ‘Google Drive 동기화’ 참고** |
+| `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
+| `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
-## 웹앱 쪽 연결점
+## 웹앱(v1.5.1)과의 호환
 
-- `js/game.js` `widgetSnapshot(state)` — 화면과 같은 기준으로 이름·단계·XP·진행률·완료 수·코인을 계산
-- `js/main.js` `pushWidgetState()` — `window.AndroidBridge`가 있을 때만 JSON을 밀어 넣는다(브라우저에서는 무동작).
-  `spriteUrl`(공식 일러스트 PNG) · `animatedSpriteUrl`(Showdown GIF) · 각 폴백 URL을 함께 보낸다
-- `js/settings.js` — 세이브 내보내기는 `AndroidBridge.saveTextFile`로 저장(WebView는 `blob:` 다운로드 불가)
+- **세이브 JSON**: 웹앱이 내보내는 `poke-routine-save-*.json` 과 Drive `appDataFolder` 의 `poke-routine-save.json` 을
+  필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마(version 1)·필드 이름·정규화 규칙이 같습니다.
+  PIN(`security`)·동기화 설정(`sync`)은 웹앱처럼 **내보내기에서 빠지고 기기 저장에만** 남습니다.
+- **게임 규칙**: 하루 예산 100 XP(여유롭게 40 / 빠르게 200), 항목당 XP = 예산 ÷ 목표 개수, 지각 70%,
+  ⭐2배 XP, 하루 XP 상한 없음, 30/60/85/100% 단계, 1 XP = 1 코인, 100% +30 코인 +🍬 사탕 1개,
+  가방 되팔기 100% 환불, 진화 단계별 도감 등록, 과거 소급 차분 지급까지 웹앱과 같은 계산을 씁니다.
+- **기본 체크리스트**: 아침에 일찍 일어나기(07:50)·수학 1 페이지·영어(라즈) 1권·줄넘기 20회·샤워하기(21:30).
+- **이전 버전 기록**: v1.0.x 는 WebView localStorage(`pokeroutine.save.v1`)에 저장했습니다. v2.0.0 을 처음 열 때
+  같은 출처의 페이지를 WebView 로 한 번 열어 그 값을 읽어 오고, 없으면 새 세이브로 시작합니다(오프라인이면 다음 실행에 한 번 더 시도).
 
-## 위젯 갱신 규칙
+## 단위 테스트
 
-- 앱에서 체크·상점 사용·날짜 전환 등으로 화면이 갱신될 때마다 즉시 반영
-- 시스템 주기 갱신 `updatePeriodMillis` 1시간(최소 허용값 30분보다 길게 잡음)
-- 그림은 공식 일러스트 PNG를 먼저 받고, 실패하면 기본 스프라이트 PNG로 넘어감
-- 움직이는 GIF를 받았으면 프레임 8장을 뽑아 위젯이 번갈아 그린다(아래 참고)
-- 알 단계이거나 앱에서 아직 상태를 못 받은 위젯은 기본(알) 아이콘만 보여 줌
+```
+cd poke-routine-android
+gradle testDebugUnitTest
+```
 
-## Google 로그인 (v1.0.5 — 팝업이 '잠시만 기다려 주세요'에서 멈추던 문제)
+`app/src/test/java/…/GameRulesTest.kt` (24개) — XP 계산·지각 70%·2배 XP·하루 상한 없음·100% 보너스·코인 중복 방지·
+상점 구매/되팔기·사탕/민트/알 사용·도감 단계 등록·기존 세이브 보정·소급·연속 달성일·날짜 전환/이월·위젯 요약.
 
-Google Identity Services 는 동의 화면을 `window.open` 팝업으로 띄우고, 끝나면 `window.opener.postMessage` +
-`window.close()` 로 부모(웹앱)에 토큰 결과를 넘깁니다. v1.0.4 까지는 팝업 WebView 의 `shouldOverrideUrlLoading` 이
-`return !isInAppUrl(url)` 이어서, 허용 목록(호스트 8개)에 없는 호스트로 넘어가면 `true` 를 돌려주고 아무것도 열지 않아
-**팝업이 그 화면에서 영원히 멈췄습니다.** v1.0.5 에서 바꾼 것:
+`app/src/test/java/…/SaveCompatTest.kt` (7개) — **웹앱 엔진(node)이 실제로 만든 세이브 JSON**(`app/src/test/resources/fixtures/`)을
+읽어 웹앱이 계산한 XP·코인·진행 이벤트·위젯 값과 같은지 비교하고, 내보낸 JSON 의 필드 집합이 웹앱과 같은지 확인합니다.
 
-- **도메인 전체 허용** — `IN_APP_DOMAIN_SUFFIXES`(`google.com`, `google.co.kr`, `googleapis.com`, `gstatic.com`,
-  `googleusercontent.com`, `ggpht.com`, `gvt1.com`, `gvt2.com`, `youtube.com`, `ytimg.com`)의 하위 도메인을 모두 앱 안에서 연다.
-  `consent.google.com` · `myaccount.google.com` · `ogs.google.com` · `gds.google.com` · `accounts.google.co.kr` · `lh3.googleusercontent.com` 포함.
-- **팝업은 흐름을 끊지 않는다** — 팝업의 `shouldOverrideUrlLoading` 은 http(s)면 어느 호스트든 `false`(팝업 안에서 계속),
-  `about:` · `javascript:` · `data:` · `blob:` · `file:` · `content:` 는 WebView 에 맡기고, `intent://` · `market://` · `tel:` 같은
-  기기 앱 이동만 `ACTION_VIEW` 로 넘긴다. 외부 브라우저로 보내면 `window.opener` 가 사라져 OAuth 가 완료되지 않는다.
-- **팝업 설정·중첩 창** — 팝업 WebView 에도 `allowFileAccess=false` · `allowContentAccess=true` ·
-  `mixedContentMode=COMPATIBILITY` · `mediaPlaybackRequiresUserGesture=false` 를 적용하고, `webChromeClient.onCreateWindow` 를
-  넣어 팝업 안에서 또 창을 열어도(계정 선택·추가 인증) 같은 방식으로 뜨게 했다. 팝업은 `LinkedHashMap` 으로 스택 관리하고
-  `onCloseWindow`(=`window.close()`)는 그 팝업만 닫는다.
-- **User-Agent** — `WebSettings.getDefaultUserAgent()` 에서 `; wv`, `Version/4.0 `, ` Build/...` 토큰을 지워 일반 안드로이드
-  Chrome 과 같은 UA 로 만든다(`Mozilla/5.0 (Linux; Android 13; SM-X700) … Chrome/119.0.6045.193 Safari/537.36`).
-- **안전장치** — 팝업이 우리 앱 주소(`jeonghunkim85.github.io`)로 되돌아오면 스스로 닫을 시간 1.2초를 준 뒤 정리한다.
-- 웹앱(`js/sync.js`)의 GIS 호출(`initTokenClient` → `requestAccessToken`)은 팝업 방식 그대로가 맞아 고치지 않았다.
+## 홈 화면 위젯 (v1.0.4 기능 계승)
 
-## 위젯 크기 (v1.0.4 — 1×1 부터 2×2·3×2 까지)
+- 배경 투명 · 글자 없는 포켓몬 그림 하나, **1×1 한 칸부터 2×2·3×2 까지** 자유롭게(`minWidth/minHeight 48dp`, `resizeMode=horizontal|vertical`)
+- Showdown GIF 에서 8프레임 추출 → 알파 합집합으로 잘라 **Nearest-Neighbor 정수 배(3·2·1)** 로 키워
+  `ViewFlipper`(180ms)로 넘긴다(8장 합계 850KB 이하 — RemoteViews 바인더 한도 방어)
+- 앱에서 부화·진화·체크·아이템 사용·날짜 전환 등 상태가 바뀔 때마다 `WidgetSync.push()` 가 즉시 갱신
+- 알 단계이거나 그림이 없으면 투명 배경의 알 그림(`widget_egg.xml`)만 보여 준다
 
-`widgetFlipper`·`widgetStaticSprite`는 **`match_parent` × `match_parent`** 라 그림이 위젯 칸을 그대로 채웁니다.
-1×1 로 줄이면 한 칸 크기만큼 작게, 2×2·3×2 로 키우면 그만큼 크게 그려집니다.
-(`poke_widget_info.xml`: `targetCellWidth/Height=2` 로 기본 2×2, `minWidth/minHeight/minResizeWidth/minResizeHeight=48dp` 로 1×1 까지 축소 허용,
-`resizeMode=horizontal|vertical`.)
+## Google Drive 동기화 — v2.0.0 상태
 
-## 도트 확대 (v1.0.4 — Nearest-Neighbor)
+웹앱은 Google Identity Services(웹 OAuth 클라이언트)로 Drive `appDataFolder` 의 `poke-routine-save.json` 을 백업합니다.
+**네이티브 앱은 그 방식을 그대로 쓸 수 없습니다** — 웹 애플리케이션 클라이언트는 토큰 교환에 client secret 을 요구하고,
+승인된 리디렉션도 브라우저 원본이기 때문입니다. 네이티브에는 **Android 유형 OAuth 클라이언트**(패키지 이름 + 서명 SHA-1)가 필요합니다.
 
-Showdown GIF 원본은 45~140px 짜리 작은 도트 그림입니다. 예전에는 이걸 위젯 크기에 맞춰 `ImageView` 가
-bilinear 로 늘려 그려서 도트가 뭉개졌습니다. 이제 `SpriteCache` 가 프레임 8장을 자른 뒤 **Nearest-Neighbor
-(`createScaledBitmap(cropped, w, h, filter = false)`) 정수 배(3·2·1배)** 로 미리 키워 넘깁니다.
+이 빌드를 만든 환경에서는 Google Cloud Console 화면이 열리지 않아(콘솔 스크립트 로드 차단) 클라이언트를 만들지 못했습니다.
+그래서 v2.0.0 에는 **눌러도 되지 않는 동기화 버튼을 두지 않았고**, 설정 화면에 현재 상태와 필요한 단계(SHA-1 포함)를 적어 두었습니다.
+`drive/GoogleDrive.kt` 에는 PKCE 인증 URL·코드 교환·파일 찾기/만들기/덮어쓰기/내려받기를 구현해 두었으므로,
+콘솔에서 Android 클라이언트를 만든 뒤 `ANDROID_CLIENT_ID` 를 채우고 매니페스트에 그 클라이언트의 리디렉션 스킴을 넣어 다시 빌드하면 바로 동작합니다.
 
-배율은 8장 합계가 **850KB(ARGB_8888 픽셀당 4바이트)** 를 넘지 않고 최대 변이 **168px** 이하인 가장 큰 정수 배를 고릅니다 —
-`RemoteViews` 바인더 한도(약 1MB, `TransactionTooLargeException`)를 넘지 않게 하기 위해서입니다.
+그전까지 기기 사이 이동은 **설정 → 세이브 → 파일로 내보내기 / 파일에서 불러오기**로 합니다.
+웹앱이 Drive 에 올린 백업 파일도 그 파일 그대로 불러올 수 있습니다.
 
-| 원본(자른 뒤) | 배율 | 결과 | 8장 합계 |
-| --- | --- | --- | --- |
-| 피카츄 60×60 | 2배 | 120×120 | 450KB |
-| 이상해씨 45×49 | 3배 | 135×147 | 620KB |
-| 이브이 64×55 | 2배 | 128×110 | 440KB |
-| 리자몽 128×140 | 1배 | 128×140 | 560KB |
+## 빌드
 
-원본이 이미 큰 그림(최대 변 84px 초과)은 2배로 키우면 168px·850KB 를 넘어 1배 그대로 넘어갑니다(그림 자체가 커서 괜찮음).
+JDK 17 + Android SDK 34 + Gradle 8.9 로 빌드합니다(래퍼 jar 는 저장소에 넣지 않았습니다).
 
-## 움직이는 그림 (v1.0.2 — ViewFlipper 프레임)
+```
+cd poke-routine-android
+gradle assembleDebug \
+  -Pandroid.injected.signing.store.file=/workspace/.tools/debug.keystore \
+  -Pandroid.injected.signing.store.password=android \
+  -Pandroid.injected.signing.key.alias=androiddebugkey \
+  -Pandroid.injected.signing.key.password=android
+# 결과: app/build/outputs/apk/debug/app-debug.apk
+```
 
-`RemoteViews.setImageViewBitmap()`은 정지 비트맵만 넘길 수 있고, GIF 파일을 `content://`로 넘기는 방식(v1.0.1)은
-레노버 ZUI 런처에서 첫 프레임만 멈춰 보였습니다. 그래서 **GIF를 미리 프레임으로 잘라** 위젯 안에서 넘기는 방식으로 바꿨습니다.
-
-1. `SpriteCache`가 Showdown GIF(`.../other/showdown/{id}.gif`)를 받아 `android.graphics.Movie`로 디코딩한다
-   (GIF89a 프레임 지연·disposal을 Movie가 내부에서 처리하므로 캔버스를 비우고 `setTime(t)` → `draw`만 하면 됨).
-2. 애니메이션 길이를 8등분한 시각의 프레임 8장을 뽑는다. `duration()`이 0이면 800ms를 기준으로 삼는다.
-3. 8장 **전체의 알파 합집합 바운딩 박스**로 똑같이 잘라(프레임마다 위치가 튀지 않음) Nearest-Neighbor 정수 배로 키운다
-   (8장 합계 850KB 이하 · 최대 변 168px 이하 — 위 "도트 확대" 참고).
-4. `WidgetRenderer`가 `widgetFrame0~7`에 프레임을 넣고 `widgetFlipper`만 보이게 한다(`flipInterval=180ms`, `autoStart=true`).
-5. 프레임을 못 뽑으면(알 단계·GIF 없음) `widgetStaticSprite`에 고해상도 정지 일러스트를 그리고,
-   그것도 없으면 알 아이콘을 그린다. 이때는 v1.0.1처럼 GIF를 `content://`로도 한 번 더 시도한다.
-
-`ViewFlipper`는 RemoteViews가 지원하는 뷰지만, **런처가 위젯 안의 뷰 애니메이션을 돌리는지는 런처 구현에 달려 있습니다.**
-애니메이션이 막히면 첫 프레임이 그대로 멈춰 보입니다(깨지지 않음).
+서명을 주입하지 않으면 **러너/기본 debug 키**로 서명되어 덮어쓰기 설치가 깨집니다. 위 네 줄을 꼭 함께 넘기세요.

@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "exportedAt": "2026-12-15T01:35:24.636Z",
+  "settings": {
+    "dailyGoalCount": 0,
+    "growthMode": "evolve",
+    "soundEnabled": true
+  },
+  "routines": [
+    {
+      "id": "rt_mxo14x5o7bafm",
+      "title": "아침에 일찍 일어나기",
+      "emoji": "⏰",
+      "deadline": "07:50",
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.636Z"
+    },
+    {
+      "id": "rt_mxo14x5oewi0l",
+      "title": "수학 1 페이지",
+      "emoji": "✏️",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.636Z"
+    },
+    {
+      "id": "rt_mxo14x5owdybn",
+      "title": "영어(라즈) 1권",
+      "emoji": "📚",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.636Z"
+    },
+    {
+      "id": "rt_mxo14x5o26jmp",
+      "title": "줄넘기 20회",
+      "emoji": "🏃",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.636Z"
+    },
+    {
+      "id": "rt_mxo14x5ox9wf0",
+      "title": "샤워하기",
+      "emoji": "🚿",
+      "deadline": "21:30",
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.636Z"
+    }
+  ],
+  "dailyLogs": {},
+  "pokemon": {
+    "current": null,
+    "pokedex": []
+  },
+  "coins": 0,
+  "bag": {
+    "candy": 0,
+    "mint": 0,
+    "eggNormal": 0,
+    "eggGreat": 0,
+    "eggRare": 0
+  },
+  "shinyCharm": false,
+  "meta": {
+    "activeDate": "2026-12-15"
+  }
+}

@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "exportedAt": "2026-12-15T01:35:24.640Z",
+  "settings": {
+    "dailyGoalCount": 5,
+    "growthMode": "evolve",
+    "soundEnabled": true
+  },
+  "routines": [
+    {
+      "id": "rt_fixture0",
+      "title": "아침에 일찍 일어나기",
+      "emoji": "⏰",
+      "deadline": "07:50",
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.638Z"
+    },
+    {
+      "id": "rt_fixture1",
+      "title": "수학 1 페이지",
+      "emoji": "✏️",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.638Z"
+    },
+    {
+      "id": "rt_fixture2",
+      "title": "영어(라즈) 1권",
+      "emoji": "📚",
+      "deadline": null,
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.639Z"
+    },
+    {
+      "id": "rt_fixture3",
+      "title": "줄넘기 20회",
+      "emoji": "🏃",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-15T01:35:24.639Z"
+    },
+    {
+      "id": "rt_fixture4",
+      "title": "샤워하기",
+      "emoji": "🚿",
+      "deadline": "21:30",
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": true,
+      "createdAt": "2026-12-15T01:35:24.639Z"
+    }
+  ],
+  "dailyLogs": {
+    "2026-12-12": {
+      "date": "2026-12-12",
+      "items": [
+        {
+          "id": "it_2026-12-12_0",
+          "routineId": "rt_fixture0",
+          "title": "아침에 일찍 일어나기",
+          "emoji": "⏰",
+          "deadline": "07:50",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-12_1",
+          "routineId": "rt_fixture1",
+          "title": "수학 1 페이지",
+          "emoji": "✏️",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-12_2",
+          "routineId": "rt_fixture2",
+          "title": "영어(라즈) 1권",
+          "emoji": "📚",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-12_3",
+          "routineId": "rt_fixture3",
+          "title": "줄넘기 20회",
+          "emoji": "🏃",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-12_4",
+          "routineId": "rt_fixture4",
+          "title": "샤워하기",
+          "emoji": "🚿",
+          "deadline": "21:30",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": true,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        }
+      ],
+      "goal": 0,
+      "goalAchieved": false,
+      "confirmed": true,
+      "xpGranted": 0,
+      "coinsGranted": 0,
+      "goalBonusGranted": true,
+      "editedAt": "2026-12-13T01:00:00.000Z",
+      "createdAt": "2026-12-12T00:00:00.000Z"
+    },
+    "2026-12-13": {
+      "date": "2026-12-13",
+      "items": [
+        {
+          "id": "it_2026-12-13_0",
+          "routineId": "rt_fixture0",
+          "title": "아침에 일찍 일어나기",
+          "emoji": "⏰",
+          "deadline": "07:50",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "late",
+          "completedAt": "22:40",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-13_1",
+          "routineId": "rt_fixture1",
+          "title": "수학 1 페이지",
+          "emoji": "✏️",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-13_2",
+          "routineId": "rt_fixture2",
+          "title": "영어(라즈) 1권",
+          "emoji": "📚",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-13_3",
+          "routineId": "rt_fixture3",
+          "title": "줄넘기 20회",
+          "emoji": "🏃",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-13_4",
+          "routineId": "rt_fixture4",
+          "title": "샤워하기",
+          "emoji": "🚿",
+          "deadline": "21:30",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": true,
+          "status": "missed",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        }
+      ],
+      "goal": 0,
+      "goalAchieved": false,
+      "confirmed": true,
+      "xpGranted": 0,
+      "coinsGranted": 0,
+      "goalBonusGranted": true,
+      "editedAt": null,
+      "createdAt": "2026-12-13T00:00:00.000Z"
+    },
+    "2026-12-14": {
+      "date": "2026-12-14",
+      "items": [
+        {
+          "id": "it_2026-12-14_0",
+          "routineId": "rt_fixture0",
+          "title": "아침에 일찍 일어나기",
+          "emoji": "⏰",
+          "deadline": "07:50",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-14_1",
+          "routineId": "rt_fixture1",
+          "title": "수학 1 페이지",
+          "emoji": "✏️",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-14_2",
+          "routineId": "rt_fixture2",
+          "title": "영어(라즈) 1권",
+          "emoji": "📚",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": "18:00",
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-14_3",
+          "routineId": "rt_fixture3",
+          "title": "줄넘기 20회",
+          "emoji": "🏃",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "pending",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        },
+        {
+          "id": "it_2026-12-14_4",
+          "routineId": "rt_fixture4",
+          "title": "샤워하기",
+          "emoji": "🚿",
+          "deadline": "21:30",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": true,
+          "status": "pending",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0,
+          "retro": false
+        }
+      ],
+      "goal": 0,
+      "goalAchieved": false,
+      "confirmed": false,
+      "xpGranted": 0,
+      "coinsGranted": 0,
+      "goalBonusGranted": false,
+      "editedAt": null,
+      "createdAt": "2026-12-14T00:00:00.000Z"
+    }
+  },
+  "pokemon": {
+    "current": {
+      "id": "pk_fixture1",
+      "stage": "evolved1",
+      "speciesId": 158,
+      "dexNo": 158,
+      "name": "리아코",
+      "chainIds": [
+        158,
+        159,
+        160
+      ],
+      "names": [
+        "리아코",
+        "엘리게이",
+        "장크로다일"
+      ],
+      "isShiny": false,
+      "nature": "명랑",
+      "xp": 55,
+      "nextThreshold": 100,
+      "hatchedAt": "2026-12-12",
+      "placedAt": "2026-12-12T00:00:00.000Z",
+      "xpBase": 25,
+      "xpBaseDate": "2026-12-14",
+      "xpBaseDayValue": 0,
+      "pending": false,
+      "eggTier": null,
+      "dexStages": [
+        0,
+        1
+      ]
+    },
+    "pokedex": [
+      {
+        "key": "158",
+        "id": "dx_1",
+        "speciesId": 158,
+        "dexNo": 158,
+        "name": "리아코",
+        "finalId": 158,
+        "isShiny": false,
+        "nature": "명랑",
+        "generation": 3,
+        "hatchedAt": "2026-12-12",
+        "graduatedAt": null,
+        "lastGraduatedAt": null,
+        "chainIds": [
+          158,
+          159,
+          160
+        ],
+        "names": [
+          "리아코",
+          "엘리게이",
+          "장크로다일"
+        ],
+        "count": 1,
+        "stage": 1,
+        "stageCount": 3,
+        "firstSeenAt": "2026-12-12",
+        "lastSeenAt": "2026-12-14",
+        "source": "hatch"
+      },
+      {
+        "key": "161",
+        "id": "dx_2",
+        "speciesId": 161,
+        "dexNo": 161,
+        "name": "꼬리선",
+        "finalId": 161,
+        "isShiny": true,
+        "nature": "차분",
+        "generation": 2,
+        "hatchedAt": "2026-12-10",
+        "graduatedAt": "2026-12-11",
+        "lastGraduatedAt": "2026-12-11",
+        "chainIds": [
+          161
+        ],
+        "names": [
+          "꼬리선"
+        ],
+        "count": 2,
+        "stage": 1,
+        "stageCount": 1,
+        "firstSeenAt": "2026-12-10",
+        "lastSeenAt": "2026-12-11",
+        "source": "graduate"
+      }
+    ]
+  },
+  "coins": 275,
+  "bag": {
+    "candy": 2,
+    "mint": 1,
+    "eggNormal": 0,
+    "eggGreat": 0,
+    "eggRare": 0
+  },
+  "shinyCharm": false,
+  "meta": {
+    "activeDate": "2026-12-14"
+  }
+}

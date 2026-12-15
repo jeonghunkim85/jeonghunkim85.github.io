@@ -1,0 +1,932 @@
+package io.github.jeonghunkim85.pokeroutine.game
+
+import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
+import io.github.jeonghunkim85.pokeroutine.data.DailyLog
+import io.github.jeonghunkim85.pokeroutine.data.DexEntry
+import io.github.jeonghunkim85.pokeroutine.data.LogItem
+import io.github.jeonghunkim85.pokeroutine.data.Routine
+import io.github.jeonghunkim85.pokeroutine.data.SaveState
+import io.github.jeonghunkim85.pokeroutine.data.Util
+import java.time.LocalTime
+import kotlin.math.ceil
+import kotlin.random.Random
+
+/**
+ * 게임 규칙 — poke-routine/js/game.js 를 그대로 옮긴 것.
+ * 웹앱과 같은 XP 계산·성장 단계·도감 등록·소급 지급 규칙을 쓴다.
+ * 안드로이드에 기대지 않는 순수 코틀린이라 JVM 단위 테스트로 검증한다.
+ */
+object Game {
+    const val GRADUATE_XP = 100.0
+    val THRESHOLDS = listOf(30.0, 60.0, 85.0)
+    val STAGE_KEYS = listOf(
+        CurrentPokemon.STAGE_EGG,
+        CurrentPokemon.STAGE_HATCHED,
+        CurrentPokemon.STAGE_EVOLVED1,
+        CurrentPokemon.STAGE_EVOLVED2,
+    )
+    val BUDGET = mapOf("relaxed" to 40.0, "evolve" to 100.0, "fast" to 200.0)
+    const val SHINY_RATE = 1.0 / 32.0
+    const val SHINY_CHARM_RATE = 1.0 / 8.0
+    val STAGE_LABEL = listOf("알", "부화", "1진화", "2진화")
+
+    val NATURES = listOf(
+        "명랑", "조심", "대담", "차분", "용감", "온순", "장난", "느긋", "수줍", "의젓",
+        "총명", "쾌활", "성실", "냉정", "유순", "겁쟁이", "발랄", "고집", "덤벙", "애교",
+        "무사태평", "혼란", "천진난만", "외강내유", "냉소",
+    )
+
+    /** 테스트에서 시각·난수를 고정하기 위한 갈고리 */
+    var clock: () -> LocalTime = { LocalTime.now() }
+    var random: Random = Random.Default
+
+    fun shinyRateOf(state: SaveState): Double = if (state.shinyCharm) SHINY_CHARM_RATE else SHINY_RATE
+
+    fun growthBudget(state: SaveState): Double = BUDGET[state.settings.growthMode] ?: BUDGET.getValue("evolve")
+
+    fun goalCount(state: SaveState, total: Int): Int {
+        val raw = state.settings.dailyGoalCount
+        if (raw > 0) return maxOf(1, minOf(raw, maxOf(total, 1)))
+        return maxOf(total, 1)
+    }
+
+    data class Stats(
+        val log: DailyLog?,
+        val budget: Double,
+        val goal: Int,
+        val per: Double,
+        val total: Int,
+        val done: Int,
+        val late: Int,
+        val pending: Int,
+        val missed: Int,
+        val xpEarned: Double,
+        val ratio: Double,
+        val percent: Int,
+        val percentActual: Int,
+        val xpOver: Double,
+        val goalAchieved: Boolean,
+    )
+
+    /** 오늘(또는 지정 날짜)의 XP·달성률 계산. 각 항목의 xpEarned/xpMax 도 함께 갱신한다. */
+    fun dayStats(state: SaveState, key: String): Stats {
+        val log = state.dailyLogs[key]
+        val items = log?.items ?: emptyList()
+        val total = items.size
+        val budget = growthBudget(state)
+        val goal = goalCount(state, total)
+        val per = budget / goal
+        var done = 0
+        var late = 0
+        var pending = 0
+        var missed = 0
+        var earned = 0.0
+        for (it in items) {
+            val itemPer = per * (if (it.doubleXp) 2 else 1)
+            var e = 0.0
+            when (it.status) {
+                LogItem.STATUS_DONE -> { e = itemPer; done += 1 }
+                LogItem.STATUS_LATE -> { e = itemPer * 0.7; late += 1 }
+                LogItem.STATUS_MISSED -> missed += 1
+                else -> pending += 1
+            }
+            earned += e
+            it.xpMax = Util.round1(itemPer)
+            it.xpEarned = Util.round1(e)
+        }
+        val xpEarned = Util.round1(earned)
+        val ratio = if (total > 0) (done + late).toDouble() / total else 0.0
+        val goalAchieved = (done + late) >= goal || xpEarned >= budget - 0.001
+        if (log != null) {
+            log.goal = goal
+            log.goalAchieved = goalAchieved
+        }
+        return Stats(
+            log = log,
+            budget = budget,
+            goal = goal,
+            per = per,
+            total = total,
+            done = done,
+            late = late,
+            pending = pending,
+            missed = missed,
+            xpEarned = xpEarned,
+            ratio = ratio,
+            percent = if (budget > 0) minOf(100, Math.round((xpEarned / budget) * 100).toInt()) else 0,
+            percentActual = if (budget > 0) Math.round((xpEarned / budget) * 100).toInt() else 0,
+            xpOver = if (budget > 0) Util.round1(maxOf(0.0, xpEarned - budget)) else Util.round1(maxOf(0.0, xpEarned)),
+            goalAchieved = goalAchieved,
+        )
+    }
+
+    data class Summary(val total: Int, val done: Int, val ratio: Double, val achieved: Boolean, val goalReached: Boolean, val hasData: Boolean, val xp: Double)
+
+    /** 달력/통계용 요약 — 상태를 건드리지 않는다. */
+    fun summarize(state: SaveState, log: DailyLog?): Summary {
+        if (log == null || log.items.isEmpty()) {
+            return Summary(0, 0, 0.0, false, false, false, 0.0)
+        }
+        val total = log.items.size
+        val budget = growthBudget(state)
+        val per = budget / goalCount(state, total)
+        var done = 0
+        var earned = 0.0
+        for (it in log.items) {
+            val itemPer = per * (if (it.doubleXp) 2 else 1)
+            when (it.status) {
+                LogItem.STATUS_DONE -> { done += 1; earned += itemPer }
+                LogItem.STATUS_LATE -> { done += 1; earned += itemPer * 0.7 }
+            }
+        }
+        return Summary(
+            total = total,
+            done = done,
+            ratio = if (total > 0) done.toDouble() / total else 0.0,
+            achieved = total > 0 && done >= total,
+            goalReached = earned >= budget - 0.001,
+            hasData = true,
+            xp = Util.round1(earned),
+        )
+    }
+
+    fun stageIndexFor(xp: Double): Int = when {
+        xp < THRESHOLDS[0] -> 0
+        xp < THRESHOLDS[1] -> 1
+        xp < THRESHOLDS[2] -> 2
+        else -> 3
+    }
+
+    fun liveXp(p: CurrentPokemon?, key: String, dayXp: Double): Double {
+        if (p == null) return 0.0
+        val base = p.xpBase
+        val diff = if (p.xpBaseDate == key) dayXp - p.xpBaseDayValue else dayXp
+        return maxOf(0.0, base + diff)
+    }
+
+    data class Visual(
+        val stageIndex: Int,
+        val spriteId: Int,
+        val name: String,
+        val chainNames: List<String>,
+        val chainIds: List<Int>,
+        val maxStage: Int,
+    )
+
+    fun stageVisual(p: CurrentPokemon): Visual {
+        val idx = maxOf(0, STAGE_KEYS.indexOf(p.stage))
+        val ids = if (p.chainIds.isNotEmpty()) p.chainIds else listOfNotNull(p.speciesId)
+        val names = if (p.names.isNotEmpty()) p.names else if (p.name.isNotEmpty() && p.name != "알") listOf(p.name) else emptyList()
+        val lastIdx = maxOf(ids.size - 1, 0)
+        val i = minOf(maxOf(idx - 1, 0), lastIdx)
+        return Visual(
+            stageIndex = idx,
+            spriteId = ids.getOrNull(i) ?: p.speciesId ?: 0,
+            name = if (idx == 0) "알" else (names.getOrNull(i) ?: p.name.ifEmpty { "포켓몬" }),
+            chainNames = names.take(3),
+            chainIds = ids.take(3),
+            maxStage = minOf(maxOf(ids.size, 1), 3),
+        )
+    }
+
+    data class Line(val baseId: Int, val chainIds: List<Int>, val names: List<String>, val isShiny: Boolean)
+
+    fun newEgg(
+        state: SaveState,
+        xpBase: Double = 0.0,
+        xpBaseDate: String? = null,
+        xpBaseDayValue: Double = 0.0,
+        eggTier: String? = null,
+    ): CurrentPokemon {
+        val base = maxOf(0.0, xpBase)
+        state.pokemon.counter += 1
+        return CurrentPokemon().apply {
+            id = Util.uid("pk", random)
+            stage = CurrentPokemon.STAGE_EGG
+            speciesId = null
+            dexNo = 0
+            name = "알"
+            chainIds = mutableListOf()
+            names = mutableListOf()
+            isShiny = false
+            nature = NATURES[random.nextInt(NATURES.size)]
+            xp = Util.round1(base)
+            nextThreshold = 100
+            hatchedAt = null
+            placedAt = Util.nowIso()
+            this.xpBase = base
+            this.xpBaseDate = xpBaseDate
+            this.xpBaseDayValue = xpBaseDayValue
+            pending = true
+            this.eggTier = eggTier?.takeIf { SaveState.EGG_TIERS.contains(it) }
+            dexStages = mutableListOf()
+        }
+    }
+
+    fun applyEggSpecies(p: CurrentPokemon?, line: Line?) {
+        if (p == null || line == null) return
+        p.speciesId = line.baseId
+        p.dexNo = line.baseId
+        p.chainIds = line.chainIds.take(3).toMutableList()
+        p.names = line.names.take(3).toMutableList()
+        p.isShiny = line.isShiny
+        p.name = p.names.firstOrNull() ?: "알"
+        p.pending = false
+    }
+
+    /* ── 도감: 진화 단계별 등록 ──────────────────────── */
+
+    fun dexKeyOf(speciesId: Int, isShiny: Boolean): String = "$speciesId${if (isShiny) "-s" else ""}"
+
+    /** 1·2·3단계가 진화 라인의 몇 번째 칸인지(2단계 라인은 마지막 칸으로 모인다) */
+    fun dexStageIndexFor(stageIdx: Int, chainLen: Int): Int {
+        if (chainLen <= 0) return -1
+        return minOf(maxOf(stageIdx - 1, 0), chainLen - 1)
+    }
+
+    /**
+     * 한 개체의 해당 진화 단계(chainIdx = 0부터)를 도감에 등록한다.
+     * 같은 단계를 다시 등록해도 이 개체에서는 count 를 두 번 올리지 않고 lastSeenAt 만 갱신한다.
+     */
+    fun registerDexStage(
+        state: SaveState,
+        p: CurrentPokemon,
+        chainIdx: Int,
+        graduated: Boolean = false,
+        source: String? = null,
+    ): DexEntry? {
+        val speciesId = p.chainIds.getOrNull(chainIdx) ?: return null
+        if (speciesId <= 0) return null
+        val now = state.meta.activeDate
+        val key = dexKeyOf(speciesId, p.isShiny)
+        val firstForThisPokemon = !p.dexStages.contains(chainIdx)
+        val pokedex = state.pokemon.pokedex
+        var entry = pokedex.firstOrNull { dexKeyOf(it.speciesId, it.isShiny) == key || it.key == key }
+        if (entry != null) {
+            if (firstForThisPokemon) entry.count = maxOf(1, entry.count) + 1
+            entry.lastSeenAt = now
+            if (entry.firstSeenAt == null) entry.firstSeenAt = now
+            entry.key = key
+            if (entry.stage <= 0) entry.stage = chainIdx + 1
+            if (entry.stageCount <= 0) entry.stageCount = maxOf(1, p.chainIds.size)
+            if (graduated) {
+                if (entry.graduatedAt == null) entry.graduatedAt = now
+                entry.lastGraduatedAt = now
+            }
+        } else {
+            entry = DexEntry().apply {
+                this.key = key
+                id = Util.uid("dx", random)
+                this.speciesId = speciesId
+                dexNo = speciesId
+                name = p.names.getOrNull(chainIdx) ?: p.name.ifEmpty { "포켓몬" }
+                finalId = speciesId
+                isShiny = p.isShiny
+                nature = p.nature
+                generation = Util.generationOf(speciesId)
+                hatchedAt = p.hatchedAt
+                graduatedAt = if (graduated) now else null
+                lastGraduatedAt = if (graduated) now else null
+                chainIds = p.chainIds.take(3).toMutableList()
+                names = p.names.take(3).toMutableList()
+                count = 1
+                stage = chainIdx + 1
+                stageCount = maxOf(1, p.chainIds.size)
+                firstSeenAt = now
+                lastSeenAt = now
+                this.source = source ?: if (chainIdx == 0) "hatch" else "evolve"
+            }
+            pokedex.add(entry)
+        }
+        if (firstForThisPokemon) p.dexStages.add(chainIdx)
+        return entry
+    }
+
+    /** 지금 단계까지의 모든 진화형을 도감에 올린다(부화·진화·종 정보 지연 도착 모두 커버) */
+    fun registerStagesUpTo(state: SaveState, p: CurrentPokemon, stageIdx: Int): List<DexEntry> {
+        if (p.speciesId == null) return emptyList()
+        val out = mutableListOf<DexEntry>()
+        for (s in 1..minOf(3, stageIdx)) {
+            val idx = dexStageIndexFor(s, p.chainIds.size)
+            if (idx < 0) continue
+            val e = registerDexStage(state, p, idx)
+            if (e != null) out.add(e)
+        }
+        return out
+    }
+
+    /** 졸업(100%) — 마지막 진화형을 도감에 등록하고 졸업 기록을 남긴다 */
+    fun addToPokedex(state: SaveState, p: CurrentPokemon): DexEntry? {
+        val ids = p.chainIds
+        val lastIdx = if (ids.isNotEmpty()) minOf(ids.size, 3) - 1 else 0
+        registerStagesUpTo(state, p, if (ids.isNotEmpty()) ids.size else 1)
+        return registerDexStage(state, p, lastIdx, graduated = true, source = "graduate")
+    }
+
+    private fun laterKey(a: String?, b: String?): String? {
+        if (a == null) return b
+        if (b == null) return a
+        return if (a > b) a else b
+    }
+
+    /**
+     * 기존 세이브 보정: 예전에는 졸업할 때 최종 진화형 1마리만 등록되어 앞단계가 비어 있었다.
+     * ① 옛 항목을 최종형 항목으로 바로잡고 ② 앞 단계 항목을 만들어 채운다. ③ 같은 종+이로치 항목은 하나로 합친다.
+     */
+    fun migrateDexStages(state: SaveState): Int {
+        if (state.pokemon.pokedex.isEmpty()) return 0
+        val now = state.meta.activeDate
+        var added = 0
+
+        for (e in state.pokemon.pokedex) {
+            val ids = e.chainIds
+            if (ids.size > 1 && e.finalId != 0 && ids.contains(e.finalId) && e.speciesId != e.finalId) {
+                val i = ids.indexOf(e.finalId)
+                e.speciesId = e.finalId
+                e.dexNo = e.finalId
+                if (e.names.getOrNull(i) != null) e.name = e.names[i]
+                e.stage = i + 1
+                e.stageCount = ids.size
+            }
+            if (e.stage <= 0) e.stage = maxOf(1, ids.indexOf(e.speciesId) + 1)
+            if (e.stageCount <= 0) e.stageCount = maxOf(1, ids.size)
+            e.key = dexKeyOf(e.speciesId, e.isShiny)
+            if (e.firstSeenAt == null) e.firstSeenAt = e.hatchedAt ?: e.graduatedAt ?: now
+            if (e.lastSeenAt == null) e.lastSeenAt = e.lastGraduatedAt ?: e.graduatedAt ?: e.hatchedAt ?: now
+        }
+
+        /* 같은 종+이로치 항목 합치기 */
+        val byKey = LinkedHashMap<String, DexEntry>()
+        for (e in state.pokemon.pokedex) {
+            val hit = byKey[e.key]
+            if (hit == null) {
+                byKey[e.key] = e
+                continue
+            }
+            hit.count = maxOf(1, hit.count) + maxOf(1, e.count)
+            hit.firstSeenAt = laterKey(hit.firstSeenAt, e.firstSeenAt)
+            hit.lastSeenAt = laterKey(hit.lastSeenAt, e.lastSeenAt)
+            hit.graduatedAt = laterKey(hit.graduatedAt, e.graduatedAt)
+            hit.lastGraduatedAt = laterKey(hit.lastGraduatedAt, e.lastGraduatedAt)
+        }
+        state.pokemon.pokedex = byKey.values.toMutableList()
+
+        /* 앞 단계 채우기 */
+        val have = state.pokemon.pokedex.map { it.key }.toMutableSet()
+        for (e in state.pokemon.pokedex.toList()) {
+            val ids = e.chainIds
+            val stage = maxOf(1, e.stage)
+            for (i in 0 until minOf(stage - 1, ids.size)) {
+                val key = dexKeyOf(ids[i], e.isShiny)
+                if (have.contains(key)) continue
+                val seenAt = e.firstSeenAt ?: e.hatchedAt ?: e.graduatedAt ?: now
+                state.pokemon.pokedex.add(DexEntry().apply {
+                    this.key = key
+                    id = Util.uid("dx", random)
+                    speciesId = ids[i]
+                    dexNo = ids[i]
+                    name = e.names.getOrNull(i) ?: "포켓몬"
+                    finalId = ids[i]
+                    isShiny = e.isShiny
+                    nature = e.nature
+                    generation = Util.generationOf(ids[i])
+                    hatchedAt = e.hatchedAt
+                    graduatedAt = null
+                    lastGraduatedAt = null
+                    chainIds = ids.take(3).toMutableList()
+                    names = e.names.take(3).toMutableList()
+                    count = 1
+                    this.stage = i + 1
+                    stageCount = maxOf(1, ids.size)
+                    firstSeenAt = seenAt
+                    lastSeenAt = seenAt
+                    source = "migrate"
+                })
+                have.add(key)
+                added += 1
+            }
+        }
+
+        /* 현재 키우는 포켓몬이 이미 지나온 단계는 다시 세지 않도록 표시한다(알 단계는 건드리지 않는다) */
+        val cur = state.pokemon.current
+        if (cur != null) {
+            val reached = STAGE_KEYS.indexOf(cur.stage)
+            if (cur.dexStages.isEmpty() && reached > 0) {
+                cur.chainIds.forEachIndexed { idx, sid ->
+                    if (idx + 1 > reached) return@forEachIndexed
+                    val exists = state.pokemon.pokedex.any { it.speciesId == sid && it.isShiny == cur.isShiny }
+                    if (exists) cur.dexStages.add(idx)
+                }
+            }
+        }
+        return added
+    }
+
+    /* ── 진행 처리 ─────────────────────────────────── */
+
+    data class EventPokemon(
+        val name: String,
+        val spriteId: Int,
+        val isShiny: Boolean,
+        val nature: String,
+        val dexNo: Int,
+        val stageIndex: Int,
+        val chainNames: List<String>,
+        val generation: Int,
+    )
+
+    data class Event(val type: String, val stageIndex: Int, val pokemon: EventPokemon, val xp: Double)
+
+    private fun snapshotForEvent(p: CurrentPokemon, v: Visual): EventPokemon = EventPokemon(
+        name = v.name,
+        spriteId = v.spriteId,
+        isShiny = p.isShiny,
+        nature = p.nature,
+        dexNo = v.spriteId.takeIf { it != 0 } ?: p.dexNo.takeIf { it != 0 } ?: (p.speciesId ?: 0),
+        stageIndex = v.stageIndex,
+        chainNames = v.chainNames,
+        generation = Util.generationOf(v.spriteId.takeIf { it != 0 } ?: (p.speciesId ?: 0)),
+    )
+
+    /** 오늘 XP를 반영해 단계 전환·졸업을 처리하고 연출용 이벤트 목록을 돌려준다. */
+    fun reconcileProgression(state: SaveState): List<Event> {
+        val key = state.meta.activeDate
+        val stats = dayStats(state, key)
+        val dayXp = stats.xpEarned
+        if (state.pokemon.current == null) {
+            state.pokemon.current = newEgg(state, xpBaseDate = key, xpBaseDayValue = dayXp)
+        }
+        val events = mutableListOf<Event>()
+        var guard = 0
+        val guardMax = 12 + ceil(maxOf(0.0, dayXp) / GRADUATE_XP).toInt()
+
+        while (guard < guardMax) {
+            guard += 1
+            val p = state.pokemon.current ?: break
+            val xp = liveXp(p, key, dayXp)
+            val graduating = xp >= GRADUATE_XP - 0.001
+            val idx = if (graduating) 3 else stageIndexFor(xp)
+            val cur = maxOf(0, STAGE_KEYS.indexOf(p.stage))
+            p.xp = Util.round1(xp)
+
+            if (idx > cur) {
+                for (i in (cur + 1)..idx) {
+                    p.stage = STAGE_KEYS[i]
+                    if (i == 1 && p.hatchedAt == null) p.hatchedAt = key
+                    registerStagesUpTo(state, p, i)
+                    events.add(Event(
+                        type = if (i == 1) "hatch" else "evolve",
+                        stageIndex = i,
+                        pokemon = snapshotForEvent(p, stageVisual(p)),
+                        xp = Util.round1(xp),
+                    ))
+                }
+            } else if (idx < cur) {
+                p.stage = STAGE_KEYS[idx]
+                if (idx == 0) p.hatchedAt = null
+            }
+            if (idx > 0) registerStagesUpTo(state, p, idx)
+
+            if (graduating) {
+                // 종 정보가 아직 도착하지 않은 알은 도감에 넣지 않는다(다음 갱신 때 처리)
+                if (p.speciesId == null) break
+                events.add(Event("graduate", stageVisual(p).stageIndex, snapshotForEvent(p, stageVisual(p)), GRADUATE_XP))
+                addToPokedex(state, p)
+                val leftover = maxOf(0.0, xp - GRADUATE_XP)
+                state.pokemon.current = newEgg(state, xpBase = leftover, xpBaseDate = key, xpBaseDayValue = dayXp)
+                continue
+            }
+            break
+        }
+
+        state.pokemon.current?.let { it.xp = Util.round1(liveXp(it, key, dayXp)) }
+        return events
+    }
+
+    fun normalizePokemonForNewDay(state: SaveState, prevKey: String, newKey: String) {
+        val p = state.pokemon.current ?: return
+        val prevStats = dayStats(state, prevKey)
+        val xp = liveXp(p, prevKey, prevStats.xpEarned)
+        p.xpBase = minOf(xp, GRADUATE_XP - 0.1)
+        p.xpBaseDate = newKey
+        p.xpBaseDayValue = 0.0
+        p.xp = p.xpBase
+    }
+
+    /* ── 오늘 체크리스트 ───────────────────────────── */
+
+    fun buildLog(state: SaveState, key: String, carried: List<LogItem> = emptyList()): DailyLog {
+        val wd = Util.weekdayOf(key)
+        val items = state.routines
+            .filter { it.active && it.days.contains(wd) }
+            .map { r ->
+                LogItem().apply {
+                    id = Util.uid("it", random)
+                    routineId = r.id
+                    title = r.title
+                    emoji = r.emoji
+                    deadline = r.deadline
+                    isAdHoc = false
+                    carryOver = false
+                    doubleXp = r.doubleXp
+                    status = LogItem.STATUS_PENDING
+                    completedAt = null
+                    xpEarned = 0.0
+                    xpMax = 0.0
+                }
+            }.toMutableList()
+        for (c in carried) {
+            items.add(LogItem().apply {
+                id = Util.uid("it", random)
+                routineId = null
+                title = c.title
+                emoji = c.emoji.ifEmpty { "📌" }
+                deadline = c.deadline
+                isAdHoc = true
+                carryOver = true
+                status = LogItem.STATUS_PENDING
+                completedAt = null
+                xpEarned = 0.0
+                xpMax = 0.0
+            })
+        }
+        return DailyLog().apply {
+            date = key
+            this.items = items
+            goal = 0
+            goalAchieved = false
+            confirmed = false
+            createdAt = Util.nowIso()
+        }
+    }
+
+    fun ensureTodayLog(state: SaveState, key: String = state.meta.activeDate, carried: List<LogItem> = emptyList()): DailyLog {
+        val existing = state.dailyLogs[key]
+        if (existing != null) return existing
+        val log = buildLog(state, key, carried)
+        state.dailyLogs[key] = log
+        return log
+    }
+
+    fun finalizeLog(state: SaveState, key: String): DailyLog? {
+        val log = state.dailyLogs[key] ?: return null
+        if (log.confirmed) return null
+        val before = dayStats(state, key)
+        for (it in log.items) if (it.status == LogItem.STATUS_PENDING) it.status = LogItem.STATUS_MISSED
+        val after = dayStats(state, key)
+        log.goal = before.goal
+        log.goalAchieved = after.goalAchieved
+        log.confirmed = true
+        return log
+    }
+
+    /** 체크/해제. 지각 판정은 마감 시각과 지금 시각을 비교한다. */
+    fun toggleItem(state: SaveState, itemId: String, now: LocalTime = clock()): LogItem? {
+        val key = state.meta.activeDate
+        val log = state.dailyLogs[key] ?: return null
+        val it = log.items.firstOrNull { it.id == itemId } ?: return null
+        if (it.status == LogItem.STATUS_PENDING || it.status == LogItem.STATUS_MISSED) {
+            val nowText = Util.nowHHMM(now)
+            val deadline = it.deadline ?: "23:59"
+            val late = Util.hhmmToMin(nowText) > Util.hhmmToMin(deadline)
+            it.status = if (late) LogItem.STATUS_LATE else LogItem.STATUS_DONE
+            it.completedAt = nowText
+        } else {
+            it.status = LogItem.STATUS_PENDING
+            it.completedAt = null
+        }
+        return it
+    }
+
+    fun addAdHoc(state: SaveState, title: String, emoji: String, deadline: String?, carryOver: Boolean, doubleXp: Boolean = false): LogItem {
+        val key = state.meta.activeDate
+        val log = ensureTodayLog(state, key)
+        val item = LogItem().apply {
+            id = Util.uid("it", random)
+            routineId = null
+            this.title = title.trim().take(80).ifEmpty { "할 일" }
+            this.emoji = emoji.ifEmpty { "📌" }
+            this.deadline = deadline
+            isAdHoc = true
+            this.carryOver = carryOver
+            this.doubleXp = doubleXp
+            status = LogItem.STATUS_PENDING
+            completedAt = null
+            xpEarned = 0.0
+            xpMax = 0.0
+        }
+        log.items.add(item)
+        return item
+    }
+
+    fun removeItem(state: SaveState, itemId: String): Boolean {
+        val log = state.dailyLogs[state.meta.activeDate] ?: return false
+        return log.items.removeAll { it.id == itemId }
+    }
+
+    fun syncRoutineToToday(state: SaveState, routine: Routine) {
+        val log = state.dailyLogs[state.meta.activeDate] ?: return
+        for (it in log.items) {
+            if (it.routineId == routine.id && it.status == LogItem.STATUS_PENDING) {
+                it.title = routine.title
+                it.emoji = routine.emoji
+                it.deadline = routine.deadline
+                it.doubleXp = routine.doubleXp
+            }
+        }
+    }
+
+    fun addRoutine(
+        state: SaveState,
+        title: String,
+        emoji: String,
+        deadline: String?,
+        days: List<Int>,
+        active: Boolean,
+        doubleXp: Boolean,
+    ): Routine {
+        val r = Routine().apply {
+            id = Util.uid("rt", random)
+            this.title = title.trim().take(60).ifEmpty { "새 루틴" }
+            this.emoji = emoji.ifEmpty { "✅" }
+            this.deadline = deadline
+            this.days = (if (days.isNotEmpty()) days.distinct().sorted() else listOf(0, 1, 2, 3, 4, 5, 6)).toMutableList()
+            this.active = active
+            this.doubleXp = doubleXp
+            createdAt = Util.nowIso()
+        }
+        state.routines.add(r)
+        val key = state.meta.activeDate
+        if (r.active && r.days.contains(Util.weekdayOf(key))) {
+            val log = ensureTodayLog(state, key)
+            log.items.add(LogItem().apply {
+                id = Util.uid("it", random)
+                routineId = r.id
+                this.title = r.title
+                this.emoji = r.emoji
+                this.deadline = r.deadline
+                isAdHoc = false
+                carryOver = false
+                this.doubleXp = r.doubleXp
+                status = LogItem.STATUS_PENDING
+                completedAt = null
+                xpEarned = 0.0
+                xpMax = 0.0
+            })
+        }
+        return r
+    }
+
+    /** 바꾸지 않는 값은 null 로 둔다. deadline 은 "지움"과 "그대로"를 구분하려고 별도 플래그를 쓴다. */
+    data class RoutineUpdate(
+        val id: String,
+        val title: String? = null,
+        val emoji: String? = null,
+        val deadline: String? = null,
+        val setDeadline: Boolean = false,
+        val days: List<Int>? = null,
+        val active: Boolean? = null,
+        val doubleXp: Boolean? = null,
+    )
+
+    fun updateRoutine(state: SaveState, u: RoutineUpdate): Routine? {
+        val r = state.routines.firstOrNull { it.id == u.id } ?: return null
+        u.title?.let { r.title = it.trim().take(60).ifEmpty { r.title } }
+        u.emoji?.let { r.emoji = it.take(8).ifEmpty { r.emoji } }
+        if (u.setDeadline) r.deadline = u.deadline
+        u.days?.let { if (it.isNotEmpty()) r.days = it.distinct().sorted().toMutableList() }
+        u.active?.let { r.active = it }
+        u.doubleXp?.let { r.doubleXp = it }
+        syncRoutineToToday(state, r)
+        return r
+    }
+
+    fun deleteRoutine(state: SaveState, id: String): Boolean {
+        val removed = state.routines.removeAll { it.id == id }
+        if (!removed) return false
+        state.dailyLogs[state.meta.activeDate]?.let { log ->
+            log.items.removeAll { it.routineId == id && it.status == LogItem.STATUS_PENDING }
+        }
+        return true
+    }
+
+    fun streak(state: SaveState): Int {
+        var count = 0
+        var key = state.meta.activeDate
+        val today = key
+        for (i in 0 until 800) {
+            val log = state.dailyLogs[key] ?: break
+            val s = summarize(state, log)
+            if (!s.achieved) {
+                if (key == today) {
+                    key = Util.addDays(key, -1)
+                    continue
+                }
+                break
+            }
+            count += 1
+            key = Util.addDays(key, -1)
+        }
+        return count
+    }
+
+    fun totalRecordedDays(state: SaveState): Int = state.dailyLogs.values.count { it.confirmed || it.items.any { i -> i.status != LogItem.STATUS_PENDING } }
+
+    data class NextThreshold(val at: Double, val label: String)
+
+    fun nextThresholdFor(xp: Double): NextThreshold = when {
+        xp < THRESHOLDS[0] -> NextThreshold(THRESHOLDS[0], "부화")
+        xp < THRESHOLDS[1] -> NextThreshold(THRESHOLDS[1], "진화")
+        xp < THRESHOLDS[2] -> NextThreshold(THRESHOLDS[2], "진화")
+        else -> NextThreshold(GRADUATE_XP, "도감 등록")
+    }
+
+    fun levelOf(xp: Double): Int = Util.clamp(5 + Math.floor(xp / 5.0).toInt(), 1, 25)
+
+    /* ── 기본 체크리스트 5개 적용 ───────────────────── */
+    fun applyDefaultRoutines(state: SaveState): Int {
+        val key = state.meta.activeDate
+        val log = state.dailyLogs[key]
+        val adHoc = log?.items?.filter { it.isAdHoc }?.toList() ?: emptyList()
+        val prevByTitle = mutableMapOf<String, LogItem>()
+        if (log != null) for (it in log.items) if (!it.isAdHoc) prevByTitle[it.title] = it
+        state.routines = SaveState.DEFAULT_ROUTINES.map { (title, emoji, deadline) ->
+            Routine().apply {
+                id = Util.uid("rt", random)
+                this.title = title
+                this.emoji = emoji
+                this.deadline = deadline
+                days = mutableListOf(0, 1, 2, 3, 4, 5, 6)
+                active = true
+                this.doubleXp = false
+                createdAt = Util.nowIso()
+            }
+        }.toMutableList()
+        val wd = Util.weekdayOf(key)
+        val items = mutableListOf<LogItem>()
+        for (r in state.routines) {
+            if (!r.active || !r.days.contains(wd)) continue
+            val prev = prevByTitle[r.title]
+            val keep = prev != null && listOf(
+                LogItem.STATUS_DONE, LogItem.STATUS_LATE, LogItem.STATUS_MISSED,
+            ).contains(prev.status)
+            items.add(LogItem().apply {
+                id = Util.uid("it", random)
+                routineId = r.id
+                title = r.title
+                emoji = r.emoji
+                deadline = r.deadline
+                isAdHoc = false
+                carryOver = false
+                doubleXp = r.doubleXp
+                status = if (keep) prev!!.status else LogItem.STATUS_PENDING
+                completedAt = if (keep) prev!!.completedAt else null
+                retro = if (keep) prev!!.retro else false
+                xpEarned = 0.0
+                xpMax = 0.0
+            })
+        }
+        if (log != null) {
+            log.items = (items + adHoc).toMutableList()
+        } else if (items.isNotEmpty()) {
+            state.dailyLogs[key] = DailyLog().apply {
+                date = key
+                this.items = items.toMutableList()
+                goal = 0
+                goalAchieved = false
+                confirmed = false
+                createdAt = Util.nowIso()
+            }
+        }
+        dayStats(state, key)
+        return state.routines.size
+    }
+
+    /* ── 과거 기록 소급 적용(부모님 전용) ───────────── */
+    private val RETRO_STATUSES = listOf(LogItem.STATUS_PENDING, LogItem.STATUS_DONE, LogItem.STATUS_LATE)
+
+    fun setRetroStatus(state: SaveState, key: String, itemId: String, status: String): LogItem? {
+        if (!RETRO_STATUSES.contains(status)) return null
+        val log = state.dailyLogs[key] ?: return null
+        val it = log.items.firstOrNull { it.id == itemId } ?: return null
+        it.status = status
+        it.retro = true
+        it.completedAt = null
+        log.editedAt = Util.nowIso()
+        return it
+    }
+
+    fun setRetroAll(state: SaveState, key: String, complete: Boolean): DailyLog? {
+        if (state.dailyLogs[key] == null) state.dailyLogs[key] = buildLog(state, key)
+        val log = state.dailyLogs[key] ?: return null
+        if (log.items.isEmpty()) return null
+        for (it in log.items) {
+            it.status = if (complete) LogItem.STATUS_DONE else LogItem.STATUS_PENDING
+            it.retro = true
+            it.completedAt = null
+        }
+        log.editedAt = Util.nowIso()
+        return log
+    }
+
+    /** 히스토리만 다시 계산해 기록 확정 상태를 유지한다(오늘 날짜는 확정하지 않는다). */
+    fun refreshRetroLog(state: SaveState, key: String): DailyLog? {
+        val log = state.dailyLogs[key] ?: return null
+        dayStats(state, key)
+        if (key < state.meta.activeDate) log.confirmed = true
+        return log
+    }
+
+    /** 과거 기록에서 늘어난 XP를 현재 포켓몬에게 실제로 지급한다(중복 지급 방지는 차분 계산). */
+    fun grantXp(state: SaveState, delta: Double): Double {
+        val add = Util.round1(delta)
+        if (!(add > 0)) return 0.0
+        val key = state.meta.activeDate
+        val stats = dayStats(state, key)
+        if (state.pokemon.current == null) {
+            state.pokemon.current = newEgg(state, xpBaseDate = key, xpBaseDayValue = stats.xpEarned)
+        }
+        val p = state.pokemon.current ?: return 0.0
+        val before = liveXp(p, key, stats.xpEarned)
+        val next = maxOf(0.0, Util.round1(before + add))
+        p.xpBase = next
+        p.xpBaseDate = key
+        p.xpBaseDayValue = stats.xpEarned
+        p.xp = next
+        return Util.round1(next - before)
+    }
+
+    /**
+     * 과거 기록 소급으로 얻은 XP를 현재 포켓몬에게 지급한다.
+     * log.xpGranted(이 날짜에서 지금까지 지급한 누적 XP)와 비교해 차분만 준다.
+     */
+    fun creditRetroXp(state: SaveState, key: String, afterXp: Double): Double {
+        val log = state.dailyLogs[key] ?: return 0.0
+        val already = log.xpGranted
+        val delta = Util.round1(afterXp - already)
+        if (!(delta > 0)) return 0.0
+        val granted = grantXp(state, delta)
+        log.xpGranted = Util.round1(already + granted)
+        return granted
+    }
+
+    fun remainingToGoal(state: SaveState): Int {
+        val s = dayStats(state, state.meta.activeDate)
+        return maxOf(0, s.goal - s.done - s.late)
+    }
+
+    /* ── 위젯용 요약 ────────────────────────────────── */
+    data class WidgetSnap(
+        val pokemonName: String,
+        val stageLabel: String,
+        val stageIndex: Int,
+        val isEgg: Boolean,
+        val spriteId: Int,
+        val isShiny: Boolean,
+        val xp: Int,
+        val xpTarget: Int,
+        val progressPct: Int,
+        val todayDone: Int,
+        val todayTotal: Int,
+        val coins: Int,
+        val date: String,
+    )
+
+    /** 위젯용 요약 — 화면(renderStage)과 같은 기준으로 이름·단계·XP·진행률·오늘 완료를 계산한다. */
+    fun widgetSnapshot(state: SaveState, key: String = state.meta.activeDate.ifEmpty { Util.dateKey() }): WidgetSnap {
+        val k = key.ifEmpty { Util.dateKey() }
+        val p = state.pokemon.current
+        val stats = dayStats(state, k)
+        val xp = if (p != null) liveXp(p, k, stats.xpEarned) else 0.0
+        val visualIdx = if (p != null && p.speciesId != null) stageIndexFor(xp) else 0
+        val isEgg = visualIdx == 0
+        val ids = when {
+            p == null -> emptyList()
+            p.chainIds.isNotEmpty() -> p.chainIds
+            p.speciesId != null -> listOf(p.speciesId!!)
+            else -> emptyList()
+        }
+        val names = when {
+            p == null -> emptyList()
+            p.names.isNotEmpty() -> p.names
+            p.name.isNotEmpty() && p.name != "알" -> listOf(p.name)
+            else -> emptyList()
+        }
+        val i = minOf(maxOf(visualIdx - 1, 0), maxOf(ids.size - 1, 0))
+        return WidgetSnap(
+            pokemonName = if (isEgg) "신비한 알" else (names.getOrNull(i) ?: p?.name ?: "포켓몬"),
+            stageLabel = STAGE_LABEL.getOrElse(visualIdx) { STAGE_LABEL[0] },
+            stageIndex = visualIdx,
+            isEgg = isEgg,
+            spriteId = if (isEgg) 0 else (ids.getOrNull(i) ?: p?.speciesId ?: 0),
+            isShiny = p?.isShiny == true && !isEgg,
+            xp = Math.round(xp).toInt(),
+            xpTarget = GRADUATE_XP.toInt(),
+            progressPct = maxOf(0, minOf(100, Math.round((xp / GRADUATE_XP) * 100).toInt())),
+            todayDone = stats.done + stats.late,
+            todayTotal = stats.total,
+            coins = maxOf(0, state.coins),
+            date = k,
+        )
+    }
+}

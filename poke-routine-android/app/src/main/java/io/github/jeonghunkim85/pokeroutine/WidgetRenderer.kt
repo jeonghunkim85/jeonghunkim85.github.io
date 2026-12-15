@@ -62,7 +62,7 @@ object WidgetRenderer {
         if (state == null || state.pokemonName.isEmpty() || state.spriteUrl.isEmpty()) {
             /* 아직 상태를 받지 못했거나 알 단계 — 기본(알) 아이콘만 보여 준다 */
             showStatic(views)
-            views.setImageViewResource(R.id.widgetStaticSprite, R.mipmap.ic_launcher)
+            views.setImageViewResource(R.id.widgetStaticSprite, R.drawable.widget_egg)
             return views
         }
         applySprite(context, views)
@@ -89,7 +89,7 @@ object WidgetRenderer {
         if (bitmap != null) {
             views.setImageViewBitmap(R.id.widgetStaticSprite, bitmap)
         } else {
-            views.setImageViewResource(R.id.widgetStaticSprite, R.mipmap.ic_launcher)
+            views.setImageViewResource(R.id.widgetStaticSprite, R.drawable.widget_egg)
         }
 
         /* 마지막 수단 — v1.0.1 처럼 GIF 를 content:// 로 넘겨 본다(AnimatedImageDrawable 을 그리는 런처에서만 움직임) */

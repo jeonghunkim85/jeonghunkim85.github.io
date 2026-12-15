@@ -1,0 +1,109 @@
+{
+  "activeDate": "2026-12-14",
+  "dayStats": {
+    "budget": 100,
+    "goal": 5,
+    "per": 20,
+    "total": 5,
+    "done": 3,
+    "late": 0,
+    "pending": 2,
+    "missed": 0,
+    "xpEarned": 60,
+    "ratio": 0.6,
+    "percent": 60,
+    "percentActual": 60,
+    "xpOver": 0,
+    "goalAchieved": false
+  },
+  "daySummaries": {
+    "2026-12-12": {
+      "total": 5,
+      "done": 5,
+      "ratio": 1,
+      "achieved": true,
+      "goalReached": true,
+      "hasData": true,
+      "xp": 120
+    },
+    "2026-12-13": {
+      "total": 5,
+      "done": 4,
+      "ratio": 0.8,
+      "achieved": false,
+      "goalReached": false,
+      "hasData": true,
+      "xp": 74
+    },
+    "2026-12-14": {
+      "total": 5,
+      "done": 3,
+      "ratio": 0.6,
+      "achieved": false,
+      "goalReached": false,
+      "hasData": true,
+      "xp": 60
+    }
+  },
+  "streak": 0,
+  "totalRecordedDays": 3,
+  "coinsBefore": 275,
+  "coinsAfter": 335,
+  "coinsGained": 60,
+  "coinsBonus": 0,
+  "coinsCandy": 0,
+  "events": [
+    {
+      "type": "evolve",
+      "stageIndex": 3,
+      "name": "장크로다일",
+      "dexNo": 160
+    }
+  ],
+  "pokedexAfter": [
+    {
+      "speciesId": 158,
+      "stage": 1,
+      "count": 1,
+      "graduatedAt": null
+    },
+    {
+      "speciesId": 161,
+      "stage": 1,
+      "count": 2,
+      "graduatedAt": "2026-12-11"
+    },
+    {
+      "speciesId": 159,
+      "stage": 2,
+      "count": 1,
+      "graduatedAt": null
+    },
+    {
+      "speciesId": 160,
+      "stage": 3,
+      "count": 1,
+      "graduatedAt": null
+    }
+  ],
+  "currentAfter": {
+    "stage": "evolved2",
+    "xp": 85,
+    "xpBase": 25
+  },
+  "widget": {
+    "pokemonName": "장크로다일",
+    "stageLabel": "2진화",
+    "stageIndex": 3,
+    "isEgg": false,
+    "spriteId": 160,
+    "isShiny": false,
+    "xp": 85,
+    "xpTarget": 100,
+    "progressPct": 85,
+    "todayDone": 3,
+    "todayTotal": 5,
+    "coins": 335,
+    "date": "2026-12-14"
+  }
+}

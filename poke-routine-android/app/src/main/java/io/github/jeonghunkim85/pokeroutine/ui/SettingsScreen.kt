@@ -1,0 +1,390 @@
+package io.github.jeonghunkim85.pokeroutine.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.jeonghunkim85.pokeroutine.data.Routine
+import io.github.jeonghunkim85.pokeroutine.data.Util
+import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
+import io.github.jeonghunkim85.pokeroutine.game.Game
+
+/**
+ * 설정 — 성장 속도·목표, 고정 루틴, 부모님 잠금, 세이브, Drive 동기화 상태.
+ * 부모님 영역은 잠금이 풀려 있을 때만 바꿀 수 있다.
+ */
+@Composable
+fun SettingsScreen(
+    vm: AppViewModel,
+    requireParent: (String, () -> Unit) -> Unit,
+    onUnlock: () -> Unit,
+    onAddRoutine: () -> Unit,
+    onEditRoutine: (Routine) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onReset: () -> Unit,
+) {
+    @Suppress("UNUSED_VARIABLE")
+    val rev = vm.revision
+    val st = vm.state
+    val unlocked = vm.isUnlocked()
+    var showPinChange by remember { mutableStateOf(false) }
+    var showDriveHelp by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("설정", style = MaterialTheme.typography.titleLarge)
+        Text("성장 속도 · 루틴 · 세이브 관리", style = MaterialTheme.typography.bodySmall)
+
+        /* ── 부모님 잠금 ── */
+        PokeCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (unlocked) "🔓 부모님 모드" + (vm.remainingMinutes().let { if (it > 0) " · ${it}분 남음" else "" }) else "🔒 부모님 잠금",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (unlocked) PokeColors.green else PokeColors.ink,
+                )
+                Spacer(Modifier.weight(1f))
+                if (vm.isDefaultPin()) Pill("초기 비밀번호 0000", bg = PokeColors.orangeSoft, fg = PokeColors.orange)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "루틴·성장 설정·세이브는 부모님만 바꿀 수 있어요. 아이는 오늘 체크리스트를 잠금 없이 자유롭게 체크할 수 있습니다.",
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton(if (unlocked) "🔒 지금 잠그기" else "🔓 잠금 해제", onClick = {
+                    if (unlocked) vm.lockNow() else onUnlock()
+                }, primary = !unlocked)
+                SmallButton("🔑 비밀번호 변경", onClick = {
+                    if (unlocked) showPinChange = true
+                    else requireParent("비밀번호를 바꾸려면 먼저 잠금을 풀어 주세요.") { showPinChange = true }
+                })
+            }
+        }
+
+        /* ── 성장 설정 ── */
+        PokeCard {
+            SectionTitle("성장 설정")
+            GoalField(vm, requireParent)
+            Spacer(Modifier.height(10.dp))
+            Text("성장 속도", style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((mode, label) in listOf("relaxed" to "여유롭게", "evolve" to "하루 1마리", "fast" to "빠르게")) {
+                    SmallButton(label, onClick = {
+                        requireParent("성장 설정은 부모님만 바꿀 수 있어요.") { vm.setGrowth(mode) }
+                    }, primary = st.settings.growthMode == mode)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(AppViewModel.GROWTH_HINT[st.settings.growthMode] ?: "", style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("효과음", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = st.settings.soundEnabled,
+                    onCheckedChange = { vm.setSound(it) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
+                )
+            }
+        }
+
+        /* ── 고정 루틴 ── */
+        PokeCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("고정 루틴", modifier = Modifier.weight(1f))
+                SmallButton("기본 5개 적용", onClick = {
+                    requireParent("기본 체크리스트를 적용하려면 부모님 비밀번호가 필요해요.") { vm.applyDefaultRoutines() }
+                })
+                Spacer(Modifier.width(6.dp))
+                SmallButton("＋ 루틴 추가", onClick = {
+                    requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { onAddRoutine() }
+                }, primary = true)
+            }
+            Text("매일 자정에 오늘의 체크리스트로 자동 생성됩니다. 요일을 지정해 평일만·주말만으로도 쓸 수 있어요.", style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(8.dp))
+            if (st.routines.isEmpty()) {
+                EmptyBox("고정 루틴이 없어요", "＋ 루틴 추가로 만들어 보세요.")
+            }
+            for (r in st.routines) {
+                RoutineRow(
+                    r = r,
+                    unlocked = unlocked,
+                    onEdit = { requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { onEditRoutine(r) } },
+                    onToggle = { requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { vm.toggleRoutine(r.id) } },
+                )
+            }
+        }
+
+        /* ── Google Drive 동기화 ── */
+        PokeCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Google Drive 동기화", modifier = Modifier.weight(1f))
+                Pill("v2.0.0 준비 중", bg = PokeColors.orangeSoft, fg = PokeColors.orange)
+            }
+            Text(
+                if (GoogleDrive.configured) {
+                    "Google 계정을 연결하면 웹앱과 같은 Drive 앱 전용 공간(drive.appdata)의 poke-routine-save.json 을 주고받습니다."
+                } else {
+                    "네이티브 앱이 Google Drive 에 접근하려면 Android 유형 OAuth 클라이언트(패키지 이름 + 서명 SHA-1)를 Google Cloud Console 에 한 번 등록해야 합니다. 이 빌드에서는 그 클라이언트가 없어 동기화를 켜지 않았습니다 — 눌러도 되지 않는 버튼은 두지 않았어요. 그동안은 아래 세이브 내보내기/불러오기로 기기 사이를 옮길 수 있습니다."
+                },
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.height(8.dp))
+            if (!GoogleDrive.configured) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButton("설정 방법 보기", onClick = { showDriveHelp = true })
+                    SmallButton("웹앱에서 백업한 세이브 불러오기", onClick = onImport)
+                }
+            }
+        }
+
+        /* ── 세이브 ── */
+        PokeCard {
+            SectionTitle("세이브")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("⬇ 파일로 내보내기", onClick = {
+                    requireParent("세이브를 내보내려면 부모님 비밀번호가 필요해요.") { onExport() }
+                })
+                SmallButton("⬆ 파일에서 불러오기", onClick = {
+                    requireParent("세이브를 불러오려면 부모님 비밀번호가 필요해요.") { onImport() }
+                })
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "내보낸 poke-routine-save-YYYY-MM-DD.json 은 웹앱의 ‘파일에서 불러오기’와 Drive 백업 파일에 그대로 쓸 수 있어요.",
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            SmallButton("모든 데이터 초기화", onClick = {
+                requireParent("모든 데이터를 초기화하려면 부모님 비밀번호가 필요해요.") { onReset() }
+            })
+        }
+
+        /* ── 정보 ── */
+        PokeCard {
+            SectionTitle("정보")
+            val days = Game.totalRecordedDays(st)
+            val dex = st.pokemon.pokedex.size
+            val shiny = st.pokemon.pokedex.count { it.isShiny }
+            Text(
+                "포켓루틴(PokéRoutine) v2.0.0 · 네이티브 안드로이드 · MIT License",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "포켓몬 데이터와 스프라이트는 PokéAPI · PokeAPI/sprites 에서 실행 중에 불러옵니다. 저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.",
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "비공식 팬 프로젝트이며 Pokémon © Nintendo / Creatures Inc. / GAME FREAK inc.와 무관합니다.",
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "기록 ${days}일 · 도감 ${dex}종(✨${shiny}) · 연속 ${vm.streak()}일 · 현재 ${Math.round(vm.currentXp())} XP",
+                style = MaterialTheme.typography.bodySmall,
+                color = PokeColors.ink,
+            )
+            Text("세이브 파일: ${vm.exportFileName()} 형식 · 마지막 저장 ${fmtSaved(st.meta.savedAt)}", style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    if (showPinChange) {
+        PinChangeDialog(vm) { showPinChange = false }
+    }
+    if (showDriveHelp) {
+        DriveHelpDialog { showDriveHelp = false }
+    }
+}
+
+@Composable
+private fun GoalField(vm: AppViewModel, requireParent: (String, () -> Unit) -> Unit) {
+    val st = vm.state
+    var text by remember(st.settings.dailyGoalCount) { mutableStateOf(st.settings.dailyGoalCount.toString()) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("오늘의 목표 개수", style = MaterialTheme.typography.bodyMedium)
+            Text("0이면 오늘 체크리스트 개수 전체가 목표예요. 목표를 줄이면 체크 1개의 XP가 커집니다.", style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { v ->
+                val digits = v.filter { it.isDigit() }.take(2)
+                text = digits
+                val n = digits.toIntOrNull() ?: 0
+                if (n != st.settings.dailyGoalCount) {
+                    requireParent("오늘의 목표 개수는 부모님만 바꿀 수 있어요.") { vm.setGoal(n) }
+                }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.width(86.dp),
+        )
+    }
+}
+
+@Composable
+private fun RoutineRow(r: Routine, unlocked: Boolean, onEdit: () -> Unit, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = unlocked, onClick = onEdit)
+            .padding(vertical = 7.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(r.emoji, fontSize = 17.sp)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${if (r.deadline != null) "마감 ${r.deadline}" else "마감 23:59"} · ${Util.daysLabel(r.days)}",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (r.doubleXp) {
+                    Spacer(Modifier.width(5.dp))
+                    Pill("⭐ 2배", bg = PokeColors.blueSoft, fg = PokeColors.blue)
+                }
+                if (!r.active) {
+                    Spacer(Modifier.width(5.dp))
+                    Pill("꺼짐", bg = Color(0xFFF3F1EC), fg = PokeColors.muted)
+                }
+            }
+        }
+        SmallButton(if (r.active) "⏸" else "▶", onClick = onToggle)
+        Spacer(Modifier.width(5.dp))
+        SmallButton("✏️", onClick = onEdit)
+    }
+}
+
+@Composable
+private fun PinChangeDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🔑 부모님 비밀번호 변경") },
+        text = {
+            Column {
+                Text("새 비밀번호 (숫자 4자리)", style = MaterialTheme.typography.labelSmall)
+                OutlinedTextField(
+                    value = a,
+                    onValueChange = { a = it.filter { c -> c.isDigit() }.take(4) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("한 번 더 입력", style = MaterialTheme.typography.labelSmall)
+                OutlinedTextField(
+                    value = b,
+                    onValueChange = { b = it.filter { c -> c.isDigit() }.take(4) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                error?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = PokeColors.red)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("아이가 추측하기 어려운 네 자리로 정해 주세요. 이 기기에만 저장됩니다.", style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val err = vm.changePin(a, b)
+                if (err != null) error = err else {
+                    vm.say(if (a == "0000") "다시 초기 비밀번호(0000)로 바꿨어요." else "부모님 비밀번호를 바꿨어요.")
+                    onDismiss()
+                }
+            }) { Text("변경", color = PokeColors.yellowDeep, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소", color = PokeColors.muted) } },
+        containerColor = PokeColors.card,
+    )
+}
+
+@Composable
+private fun DriveHelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Drive 동기화를 켜려면") },
+        text = {
+            Column {
+                Text("1. Google Cloud Console → API 및 서비스 → 사용자 인증 정보", style = MaterialTheme.typography.bodySmall)
+                Text("2. OAuth 클라이언트 ID 만들기 → 애플리케이션 유형 Android", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                Text("패키지 이름", style = MaterialTheme.typography.labelSmall)
+                Text("io.github.jeonghunkim85.pokeroutine", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("서명 SHA-1 (debug.keystore)", style = MaterialTheme.typography.labelSmall)
+                Text("A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26", fontSize = 10.5.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "3. 만들어진 클라이언트 ID를 앱 빌드에 넣고 다시 설치하면 설정에 ‘Google 계정 연결’이 나타납니다. OAuth 동의 화면 테스트 사용자(shockshot@gmail.com)는 웹앱 설정 때 이미 등록되어 있어요.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "그전까지는 세이브 파일(poke-routine-save-*.json)을 내보내/불러오기 해서 태블릿·폰·웹앱 사이를 옮길 수 있습니다. 웹앱이 Drive 에 올린 백업 파일도 그대로 불러올 수 있어요.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기", color = PokeColors.muted) } },
+        containerColor = PokeColors.card,
+    )
+}
+
+private fun fmtSaved(iso: String): String {
+    return try {
+        val t = java.time.LocalDateTime.parse(iso.substringBefore('.').ifEmpty { iso })
+        "${t.monthValue}/${t.dayOfMonth} ${Util.pad2(t.hour)}:${Util.pad2(t.minute)}"
+    } catch (e: Exception) {
+        "—"
+    }
+}
