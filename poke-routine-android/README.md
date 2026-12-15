@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.2 — 포켓몬 등급 배지 추가)
+# 포켓루틴 안드로이드 앱 (v2.0.3 — 체크 완료 표시 개선)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 9 / versionName 2.0.2** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 10 / versionName 2.0.3** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -68,6 +68,26 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 `app/src/test/java/…/RarityTest.kt` (7개) — **등급 판별이 웹앱 `getSpeciesRarity` 와 같은지**(환상>전설 우선순위, 포획률 경계
 45·46·120·121, 종 정보 없음→일반, `legendary` 호환 속성)와 **등급 필드가 없는 예전 디스크 캐시를 캐시 미스로 보는지**(`isRarityComplete`).
 **모두 합쳐 54개입니다.**
+
+## 체크 완료 표시 — v2.0.3
+
+오늘 탭에서 체크해도 완료/미완료 구분이 잘 안 되던 문제를 고쳤습니다.
+
+- **체크 표시**(`ui/Components.kt` `CheckCircle`): 30dp 동그라미 + `Text("✓")` → **40dp 둥근 사각형(12dp)** 에
+  **Canvas `drawPath` 로 직접 그린 흰 체크마크**(선 2.8dp, 둥근 끝·연결)로 바꿨습니다. 폰트 패딩·해상도 때문에
+  체크가 작거나 잘려 보이던 원인이 사라집니다. 정시 완료 `#10B981`, 지각 완료 `#F59E0B`, 미완료는 흰 배경 + `#D5CBB8` 1.8dp 테두리.
+- **행 카드**(`ui/TodayScreen.kt` `ChecklistRow`): 간격 2dp → **6dp**, 상태별 배경 + 1dp 테두리를 넣었습니다(웹앱 `app.css` 기준).
+
+| 상태 | 배경 | 테두리 | 제목 |
+| --- | --- | --- | --- |
+| 정시 완료 `done` | `#E6F7EE` | `#BBEAD2` | `#0E7A53` |
+| 지각 완료 `late` | `#FFF7E6` | `#F4D99A` | `#92610B` |
+| 미완료 `missed` | `#FAFAFA` | `#E5E5E5` | 흐린 회색 + 취소선 |
+| 마감 임박·지남 | `#FFF1E6` | `#FFD3AE` | 그대로 |
+
+- 메타 영역: 정시 완료 항목에 **`완료` 초록 배지**(`#D1FAE5`/`#065F46`)와 진한 초록 `HH:mm 완료` 시각을 함께 표시합니다.
+- 체크리스트 루프에 `key(it.id, it.status, it.completedAt, it.xpEarned, rev)` 를 넣어 상태가 바뀔 때 행이 확실히 다시 그려지게 했습니다.
+- 세이브 JSON 스키마는 그대로입니다(v1.5.1·v2.0.1·v2.0.2 세이브와 호환).
 
 ## 포켓몬 등급 배지 — v2.0.2
 

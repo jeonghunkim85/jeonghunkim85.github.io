@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -252,29 +251,50 @@ fun EmptyBox(text: String, hint: String? = null) {
     }
 }
 
-/** 작은 동그라미 체크 — 체크/지각/미완료 색을 입힌다 */
+/**
+ * 체크 표시 — 정시 완료(초록)/지각 완료(주황)/미완료(빈 칸)를 한눈에 구분한다.
+ * 체크마크는 글자("✓")가 아니라 Canvas 로 직접 그린다 — 폰트 패딩·해상도에 따라
+ * 작아지거나 잘려 보이던 문제를 없애기 위해서다.
+ */
 @Composable
-fun CheckCircle(checked: Boolean, late: Boolean, onClick: () -> Unit, size: Int = 30) {
+fun CheckCircle(checked: Boolean, late: Boolean, onClick: () -> Unit, size: Int = 40) {
+    val filled = checked || late
     val bg = when {
-        late -> PokeColors.orange
-        checked -> PokeColors.green
-        else -> Color.Transparent
+        late -> Color(0xFFF59E0B)
+        checked -> Color(0xFF10B981)
+        else -> Color.White
     }
+    val outline = if (filled) bg else Color(0xFFD5CBB8)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
             .size(size.dp)
-            .clip(CircleShape)
+            .clip(shape)
             .background(bg)
-            .border(1.6.dp, if (checked || late) bg else PokeColors.line, CircleShape)
+            .border(1.8.dp, outline, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = if (checked || late) "✓" else "",
-            color = Color.White,
-            fontSize = (size * 0.55).sp,
-            fontWeight = FontWeight.Bold,
-        )
+        if (filled) {
+            Canvas(modifier = Modifier.size(size.dp)) {
+                val w = this.size.width
+                val h = this.size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.24f, h * 0.52f)
+                    lineTo(w * 0.42f, h * 0.70f)
+                    lineTo(w * 0.76f, h * 0.33f)
+                }
+                drawPath(
+                    path = path,
+                    color = Color.White,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = 2.8.dp.toPx(),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                    ),
+                )
+            }
+        }
     }
 }
 

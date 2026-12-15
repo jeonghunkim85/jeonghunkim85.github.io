@@ -1,6 +1,7 @@
 package io.github.jeonghunkim85.pokeroutine.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,7 +56,7 @@ fun TodayScreen(
     onAddItem: () -> Unit,
     onItemMenu: (String) -> Unit,
 ) {
-    @Suppress("UNUSED_VARIABLE")
+    /* 세이브가 바뀔 때마다 이 화면이 다시 그려지도록 revision 을 읽어 둔다 — 아래 key 에도 넣는다 */
     val rev = vm.revision
     val st = vm.state
     val day = st.meta.activeDate
@@ -131,15 +134,18 @@ fun TodayScreen(
                 if (log == null || log.items.isEmpty()) {
                     EmptyBox("오늘 할 일이 없어요", "루틴을 추가하거나 ＋ 할 일 추가로 오늘만의 일을 넣어 보세요.")
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (it in log.items) {
-                            ChecklistRow(
-                                item = it,
-                                onCheck = {
-                                    if (it.isChecked) uncheckTarget = it else vm.check(it.id)
-                                },
-                                onMore = { onItemMenu(it.id) },
-                            )
+                            /* 상태·완료시각이 바뀔 때마다 행을 다시 그리도록 키를 잡아 둔다(체크 표시가 남아 있던 문제) */
+                            key(it.id, it.status, it.completedAt, it.xpEarned, rev) {
+                                ChecklistRow(
+                                    item = it,
+                                    onCheck = {
+                                        if (it.isChecked) uncheckTarget = it else vm.check(it.id)
+                                    },
+                                    onMore = { onItemMenu(it.id) },
+                                )
+                            }
                         }
                     }
                 }
@@ -328,6 +334,7 @@ private fun StageInfo(vm: AppViewModel) {
 
 @Composable
 private fun ChecklistRow(item: LogItem, onCheck: () -> Unit, onMore: () -> Unit) {
+    val done = item.status == LogItem.STATUS_DONE
     val checked = item.isChecked
     val late = item.status == LogItem.STATUS_LATE
     val missed = item.status == LogItem.STATUS_MISSED
@@ -336,20 +343,37 @@ private fun ChecklistRow(item: LogItem, onCheck: () -> Unit, onMore: () -> Unit)
     val pending = item.status == LogItem.STATUS_PENDING
     val urgent = pending && left in 0..30
     val overdue = pending && left < 0
-    val bg = when {
-        item.status == LogItem.STATUS_DONE -> PokeColors.greenSoft.copy(alpha = 0.5f)
-        late -> PokeColors.orangeSoft.copy(alpha = 0.55f)
-        missed -> PokeColors.redSoft.copy(alpha = 0.5f)
-        urgent || overdue -> PokeColors.orangeSoft.copy(alpha = 0.45f)
-        else -> Color.Transparent
+
+    /* 상태별 배경·테두리 — 웹앱 app.css 의 .item.is-done/.is-late/.is-missed/.is-urgent 와 같은 색감 */
+    val bg: Color
+    val edge: Color
+    when {
+        done -> { bg = Color(0xFFE6F7EE); edge = Color(0xFFBBEAD2) }
+        late -> { bg = Color(0xFFFFF7E6); edge = Color(0xFFF4D99A) }
+        missed -> { bg = Color(0xFFFAFAFA); edge = Color(0xFFE5E5E5) }
+        urgent || overdue -> { bg = Color(0xFFFFF1E6); edge = Color(0xFFFFD3AE) }
+        else -> { bg = Color.White; edge = PokeColors.line }
     }
+    val titleColor = when {
+        done -> Color(0xFF0E7A53)
+        late -> Color(0xFF92610B)
+        missed -> PokeColors.muted
+        else -> PokeColors.ink
+    }
+    val timeColor = when {
+        done -> Color(0xFF0E7A53)
+        late -> Color(0xFF92610B)
+        else -> PokeColors.muted
+    }
+    val shape = RoundedCornerShape(14.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .background(bg)
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .border(1.dp, edge, shape)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CheckCircle(checked = checked, late = late, onClick = onCheck)
@@ -361,23 +385,25 @@ private fun ChecklistRow(item: LogItem, onCheck: () -> Unit, onMore: () -> Unit)
                 Text(
                     item.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (done || late) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (checked || late || missed) PokeColors.muted else PokeColors.ink,
+                    color = titleColor,
+                    textDecoration = if (missed) TextDecoration.LineThrough else null,
                 )
             }
             Spacer(Modifier.height(3.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (item.doubleXp) Pill("⭐ 2배 XP", bg = PokeColors.blueSoft, fg = PokeColors.blue)
                 when {
-                    item.status == LogItem.STATUS_DONE -> {
-                        Text("${item.completedAt ?: ""} 완료", style = MaterialTheme.typography.labelSmall)
+                    done -> {
+                        Pill("완료", bg = Color(0xFFD1FAE5), fg = Color(0xFF065F46))
+                        Text("${item.completedAt ?: ""} 완료", style = MaterialTheme.typography.labelSmall, color = timeColor)
                         if (item.isAdHoc) Pill("오늘만", bg = Color(0xFFF3F1EC), fg = PokeColors.muted)
                     }
                     late -> {
-                        Text("${item.completedAt ?: ""} 완료", style = MaterialTheme.typography.labelSmall)
                         Pill("지각", bg = PokeColors.orangeSoft, fg = PokeColors.orange)
+                        Text("${item.completedAt ?: ""} 완료", style = MaterialTheme.typography.labelSmall, color = timeColor)
                         if (item.isAdHoc) Pill("오늘만", bg = Color(0xFFF3F1EC), fg = PokeColors.muted)
                     }
                     missed -> {
@@ -408,7 +434,7 @@ private fun ChecklistRow(item: LogItem, onCheck: () -> Unit, onMore: () -> Unit)
             "+${Math.round(if (pending || missed) item.xpMax else item.xpEarned)} XP",
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (checked || late) PokeColors.green else PokeColors.muted,
+            color = if (done) Color(0xFF0E7A53) else if (late) Color(0xFF92610B) else PokeColors.muted,
         )
         Box(
             modifier = Modifier
