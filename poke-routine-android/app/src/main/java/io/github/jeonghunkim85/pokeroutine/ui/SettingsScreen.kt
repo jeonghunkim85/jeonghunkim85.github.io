@@ -57,6 +57,11 @@ fun SettingsScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onReset: () -> Unit,
+    onDriveConnect: () -> Unit,
+    onDriveDisconnect: () -> Unit,
+    onDriveBackup: () -> Unit,
+    onDriveRestore: () -> Unit,
+    onDriveAutoSync: (Boolean) -> Unit,
 ) {
     @Suppress("UNUSED_VARIABLE")
     val rev = vm.revision
@@ -158,22 +163,67 @@ fun SettingsScreen(
         PokeCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Google Drive 동기화", modifier = Modifier.weight(1f))
-                Pill("v2.0.0 준비 중", bg = PokeColors.orangeSoft, fg = PokeColors.orange)
+                Pill(
+                    when {
+                        vm.driveBusy -> "동기화 중…"
+                        vm.driveConnected -> "연결됨"
+                        st.sync.enabled -> "연결 필요"
+                        else -> "꺼짐"
+                    },
+                    bg = if (vm.driveConnected) PokeColors.greenSoft else PokeColors.orangeSoft,
+                    fg = if (vm.driveConnected) PokeColors.green else PokeColors.orange,
+                )
             }
             Text(
-                if (GoogleDrive.configured) {
-                    "Google 계정을 연결하면 웹앱과 같은 Drive 앱 전용 공간(drive.appdata)의 poke-routine-save.json 을 주고받습니다."
-                } else {
-                    "네이티브 앱이 Google Drive 에 접근하려면 Android 유형 OAuth 클라이언트(패키지 이름 + 서명 SHA-1)를 Google Cloud Console 에 한 번 등록해야 합니다. 이 빌드에서는 그 클라이언트가 없어 동기화를 켜지 않았습니다 — 눌러도 되지 않는 버튼은 두지 않았어요. 그동안은 아래 세이브 내보내기/불러오기로 기기 사이를 옮길 수 있습니다."
-                },
+                "웹앱과 같은 Drive 앱 전용 숨김 공간(appDataFolder)의 poke-routine-save.json 을 주고받아요. 태블릿·폰·브라우저가 같은 기록을 쓰게 됩니다. PIN·동기화 설정은 기기별로 남습니다.",
                 style = MaterialTheme.typography.labelSmall,
             )
             Spacer(Modifier.height(8.dp))
-            if (!GoogleDrive.configured) {
+            Text(vm.driveStatusText(), style = MaterialTheme.typography.bodySmall, color = PokeColors.ink)
+            val syncUser = st.sync.user
+            if (syncUser != null && syncUser.email.isNotBlank()) {
+                LabeledRow("계정", syncUser.email)
+            }
+            vm.driveError()?.let { err ->
+                Spacer(Modifier.height(4.dp))
+                Text("최근 오류: $err", style = MaterialTheme.typography.labelSmall, color = PokeColors.red)
+            }
+            Spacer(Modifier.height(10.dp))
+            if (!vm.driveConnected) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallButton("설정 방법 보기", onClick = { showDriveHelp = true })
-                    SmallButton("웹앱에서 백업한 세이브 불러오기", onClick = onImport)
+                    SmallButton("Google 계정 연결", onClick = {
+                        requireParent("Google 계정 연결은 부모님만 할 수 있어요.") { onDriveConnect() }
+                    }, primary = true)
+                    SmallButton("설명 보기", onClick = { showDriveHelp = true })
                 }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButton("☁️ 지금 백업", onClick = {
+                        requireParent("Drive 백업은 부모님만 할 수 있어요.") { onDriveBackup() }
+                    }, primary = true)
+                    SmallButton("⬇ Drive에서 불러오기", onClick = {
+                        requireParent("Drive 백업을 불러오려면 부모님 비밀번호가 필요해요.") { onDriveRestore() }
+                    })
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("자동 동기화", style = MaterialTheme.typography.bodyMedium)
+                        Text("체크·소급·설정이 바뀌면 2.5초 뒤 조용히 Drive에 올려요.", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = st.sync.autoSync,
+                        onCheckedChange = { v ->
+                            requireParent("동기화 설정은 부모님만 바꿀 수 있어요.") { onDriveAutoSync(v) }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                SmallButton("연결 해제", onClick = {
+                    requireParent("Google 연결을 해제하려면 부모님 비밀번호가 필요해요.") { onDriveDisconnect() }
+                })
             }
         }
 
@@ -206,7 +256,7 @@ fun SettingsScreen(
             val dex = st.pokemon.pokedex.size
             val shiny = st.pokemon.pokedex.count { it.isShiny }
             Text(
-                "포켓루틴(PokéRoutine) v2.0.0 · 네이티브 안드로이드 · MIT License",
+                "포켓루틴(PokéRoutine) v2.0.1 · 네이티브 안드로이드 · MIT License",
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(4.dp))
@@ -353,26 +403,20 @@ private fun PinChangeDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 private fun DriveHelpDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Drive 동기화를 켜려면") },
+        title = { Text("Google Drive 동기화 방식") },
         text = {
             Column {
-                Text("1. Google Cloud Console → API 및 서비스 → 사용자 인증 정보", style = MaterialTheme.typography.bodySmall)
-                Text("2. OAuth 클라이언트 ID 만들기 → 애플리케이션 유형 Android", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(6.dp))
-                Text("패키지 이름", style = MaterialTheme.typography.labelSmall)
-                Text("io.github.jeonghunkim85.pokeroutine", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("서명 SHA-1 (debug.keystore)", style = MaterialTheme.typography.labelSmall)
-                Text("A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26", fontSize = 10.5.sp)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "3. 만들어진 클라이언트 ID를 앱 빌드에 넣고 다시 설치하면 설정에 ‘Google 계정 연결’이 나타납니다. OAuth 동의 화면 테스트 사용자(shockshot@gmail.com)는 웹앱 설정 때 이미 등록되어 있어요.",
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                Text("1. 설정 → Google 계정 연결을 누르면 Google 계정 승인 화면이 한 번 뜹니다.", style = MaterialTheme.typography.bodySmall)
+                Text("2. 승인하면 Drive 앱 전용 숨김 공간(appDataFolder)의 poke-routine-save.json 을 읽고 쓸니다. 웹앱이 쓰는 것과 같은 파일입니다.", style = MaterialTheme.typography.bodySmall)
+                Text("3. 그 다음부터는 앱을 켜면 조용히 최신 상태를 맞추고, 체크할 때마다 자동으로 올립니다.", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "그전까지는 세이브 파일(poke-routine-save-*.json)을 내보내/불러오기 해서 태블릿·폰·웹앱 사이를 옮길 수 있습니다. 웹앱이 Drive 에 올린 백업 파일도 그대로 불러올 수 있어요.",
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                Text("필요한 것", style = MaterialTheme.typography.labelSmall)
+                Text("· 이 기기에 Google Play 서비스와 로그인된 Google 계정", style = MaterialTheme.typography.bodySmall)
+                Text("· Cloud Console 에 등록된 Android OAuth 클라이언트(패키지 ${GoogleDrive.PACKAGE_NAME})", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(4.dp))
+                Text("토큰은 기기 파일에 저장하지 않고 앱 메모리에만 둡니다. 연결을 해제하면 Google 쪽 권한도 함께 거둡니다(Drive 백업 파일은 지우지 않아요).", style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(8.dp))
+                Text("Drive를 쓸 수 없는 기기에서는 설정 → 세이브의 파일로 내보내기 / 파일에서 불러오기로 옮길 수 있습니다. 웹앱이 Drive 에 올린 백업 파일도 그대로 불러올 수 있어요.", style = MaterialTheme.typography.labelSmall)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기", color = PokeColors.muted) } },

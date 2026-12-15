@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.jeonghunkim85.pokeroutine"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "2.0.0"
+        versionCode = 8
+        versionName = "2.0.1"
     }
 
     buildTypes {
@@ -64,6 +64,8 @@ dependencies {
     implementation("io.coil-kt:coil-gif:2.7.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Google 계정 승인 — Google 이 Android 에 권장하는 AuthorizationClient(패키지명+서명으로 앱 확인)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     // 세이브 JSON — 웹앱(localStorage/Drive)과 같은 모양을 그대로 읽고 쓴다.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 

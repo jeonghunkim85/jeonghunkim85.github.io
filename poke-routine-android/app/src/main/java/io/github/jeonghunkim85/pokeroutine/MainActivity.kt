@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import io.github.jeonghunkim85.pokeroutine.ui.AddItemDialog
 import io.github.jeonghunkim85.pokeroutine.ui.AppViewModel
 import io.github.jeonghunkim85.pokeroutine.ui.ConfirmDialog
 import io.github.jeonghunkim85.pokeroutine.ui.DexScreen
+import io.github.jeonghunkim85.pokeroutine.ui.DriveConflictDialog
 import io.github.jeonghunkim85.pokeroutine.ui.EventDialog
 import io.github.jeonghunkim85.pokeroutine.ui.ImportPreviewDialog
 import io.github.jeonghunkim85.pokeroutine.ui.ItemMenuDialog
@@ -68,7 +70,7 @@ import io.github.jeonghunkim85.pokeroutine.ui.ShopDialog
 import io.github.jeonghunkim85.pokeroutine.ui.TodayScreen
 
 /**
- * 포켓루틴 v2.0.0 — 순수 네이티브 안드로이드 앱(Compose).
+ * 포켓루틴 v2.0.1 — 순수 네이티브 안드로이드 앱(Compose).
  * 웹앱(poke-routine/)은 그대로 두고, 같은 세이브 JSON·같은 게임 규칙을 쓰는 네이티브 앱을 따로 둔다.
  */
 class MainActivity : ComponentActivity() {
@@ -130,6 +132,20 @@ private fun AppRoot(vm: AppViewModel) {
                 val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 importValidation = vm.validateImport(text)
             }.onFailure { vm.say("파일을 읽지 못했어요.") }
+        }
+    }
+
+    /* Google 계정 승인 화면 — 설정의 'Google 계정 연결'에서 처음 한 번만 뜹니다 */
+    val driveApprovalLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        vm.onDriveApprovalResult(res.data)
+    }
+    LaunchedEffect(vm.driveApproval) {
+        val pi = vm.driveApproval ?: return@LaunchedEffect
+        vm.consumeDriveApproval()
+        runCatching {
+            driveApprovalLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        }.onFailure {
+            vm.say("Google 승인 화면을 열지 못했어요. 다시 시도해 주세요.")
         }
     }
 
@@ -213,6 +229,11 @@ private fun AppRoot(vm: AppViewModel) {
                         onExport = { exportLauncher.launch(vm.exportFileName()) },
                         onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                         onReset = { confirmReset = true },
+                        onDriveConnect = { vm.driveConnect() },
+                        onDriveDisconnect = { vm.driveDisconnect() },
+                        onDriveBackup = { vm.driveBackup() },
+                        onDriveRestore = { vm.driveRestore() },
+                        onDriveAutoSync = { vm.setDriveAutoSync(it) },
                     )
                 }
             }
@@ -262,6 +283,26 @@ private fun AppRoot(vm: AppViewModel) {
     }
     importValidation?.let { v ->
         ImportPreviewDialog(v, vm, onDismiss = { importValidation = null })
+    }
+    /* Drive 백업을 불러오기 전 확인 — 적용하면 Drive 기억도 함께 갱신된다 */
+    vm.driveRestoreValidation?.let { v ->
+        ImportPreviewDialog(
+            validation = v,
+            vm = vm,
+            title = "Drive 백업을 이 기기에 불러올까요?",
+            confirmText = "불러오기",
+            onDismiss = { vm.consumeDriveRestore() },
+            onConfirm = { normalized -> vm.applyDriveRestore(normalized) },
+        )
+    }
+    /* 이 기기와 Drive 가 서로 다른 최근 저장을 가지고 있을 때 — 창을 닫으면 아무것도 바꾸지 않는다 */
+    vm.driveConflict?.let { c ->
+        DriveConflictDialog(
+            c = c,
+            onPull = { vm.resolveDriveConflict(pull = true) },
+            onPush = { vm.resolveDriveConflict(pull = false) },
+            onDismiss = { vm.dismissDriveConflict() },
+        )
     }
     if (confirmReset) {
         ConfirmDialog(

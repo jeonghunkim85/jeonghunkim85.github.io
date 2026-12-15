@@ -20,28 +20,22 @@ import kotlinx.coroutines.withContext
 /**
  * Google Drive(appDataFolder) 동기화 — 웹앱 js/sync.js 와 같은 파일(poke-routine-save.json)을 쓴다.
  *
- * ## 지금 상태 (v2.0.0)
- * 네이티브에서 Google OAuth 토큰을 받으려면 **Android 유형 OAuth 클라이언트**가 필요하다
- * (패키지 이름 + 서명 SHA-1 을 Google Cloud Console 에 등록). 웹앱용 '웹 애플리케이션' 클라이언트는
- * 토큰 교환에 client secret 을 요구하고 승인된 리디렉션 URI 도 브라우저 원본이라 네이티브에서 쓸 수 없다.
- * 이 빌드를 만든 환경에서는 Google Cloud Console 화면이 열리지 않아(콘솔 JS 차단) 클라이언트를 만들지 못했다.
+ * ## v2.0.1 — 토큰은 DriveAuth(AuthorizationClient)가 받고, 이 파일은 Drive REST 만 담당한다
+ * Cloud Console 의 프로젝트 `poke-routine`(번호 153898637235)에 Android 유형 OAuth 클라이언트가 등록돼 있다:
+ * 패키지 `io.github.jeonghunkim85.pokeroutine` · 서명 SHA-1
+ * `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26` · 클라이언트 ID 는 아래 [ANDROID_CLIENT_ID].
  *
- * 그래서 v2.0.0 은 **동작하지 않는 동기화 버튼을 두지 않고**, 로컬 저장 + 세이브 JSON 내보내기/불러오기를
- * 기본 경로로 쓴다. 아래 코드는 콘솔에서 클라이언트를 만든 뒤 ANDROID_CLIENT_ID 만 채우면 바로 쓰도록
- * OAuth(PKCE)·Drive REST 를 구현해 둔 것이다(토큰은 기기에만, 메모리 보관).
- *
- * ## 켜는 방법 (한 번만)
- * 1. Google Cloud Console → API 및 서비스 → 사용자 인증 정보 → OAuth 클라이언트 ID 만들기
- * 2. 애플리케이션 유형 **Android**, 패키지 이름 `io.github.jeonghunkim85.pokeroutine`,
- *    SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26` (debug.keystore)
- * 3. 만들어진 클라이언트 ID(`...apps.googleusercontent.com`)를 아래 ANDROID_CLIENT_ID 에 넣고 다시 빌드.
- *    AndroidManifest 에 그 클라이언트의 리디렉션 스킴
- *    `<클라이언트ID앞부분>:/oauth2redirect` intent-filter 를 함께 넣는다.
- * 4. OAuth 동의 화면 테스트 사용자에 shockshot@gmail.com 이 이미 들어 있어야 한다(웹앱 설정 때 등록).
+ * 토큰은 [DriveAuth] 가 Google 이 권장하는 Android 방식(`AuthorizationClient` — 패키지 이름 + 서명으로 앱을 확인)으로 받는다.
+ * 아래 PKCE 함수들([newAuthRequest]·[exchangeCode])은 **커스텀 URI 스킴**을 쓰는 예전 경로로, Android 유형 클라이언트는
+ * 그 스킴이 기본 비활성이라(Google: `Custom URI scheme is not enabled for your Android client`) 지금은 쓰지 않는다.
+ * 콘솔에서 'Enable custom URI scheme' 을 켜는 경우를 위해 구현만 남겨 둔다.
  */
 object GoogleDrive {
-    /** v2.0.0: 아직 비어 있다 — 콘솔에서 Android 클라이언트를 만든 뒤 채운다. */
-    const val ANDROID_CLIENT_ID = ""
+    /** Cloud Console 에 등록된 Android 유형 OAuth 클라이언트 ID (비밀값 아님 — 앱에 공개되는 식별자) */
+    const val ANDROID_CLIENT_ID = "153898637235-k460i1tt9s1dpv3jspvimthql9780mpk.apps.googleusercontent.com"
+    /** Android 클라이언트에 등록된 앱 서명 SHA-1 (debug.keystore) */
+    const val ANDROID_SHA1 = "A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26"
+    const val PACKAGE_NAME = "io.github.jeonghunkim85.pokeroutine"
 
     const val FILE_NAME = "poke-routine-save.json"
     private const val DRIVE = "https://www.googleapis.com/drive/v3"
@@ -50,6 +44,11 @@ object GoogleDrive {
     const val SCOPE = "https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** 마지막 REST 실패 이유 — 설정 화면의 '자세히'에 보여 준다. */
+    @Volatile
+    var lastError: String? = null
+        private set
 
     data class DriveFile(val id: String, val modifiedTime: String?, val size: Long?)
     data class Tokens(val accessToken: String, val expiresAt: Long)
@@ -172,6 +171,13 @@ object GoogleDrive {
     suspend fun downloadFile(token: String, fileId: String): String? =
         request("$DRIVE/files/${enc(fileId)}?alt=media", "GET", null, token)
 
+    /** 연결 해제 — 이 앱에 준 권한을 Google 쪽에서도 거둔다(다음 연결 때 다시 승인 화면). */
+    suspend fun revoke(token: String): Boolean {
+        val body = "token=${enc(token)}"
+        val res = request("https://oauth2.googleapis.com/revoke", "POST", body, null, "application/x-www-form-urlencoded")
+        return res != null
+    }
+
     private suspend fun request(
         url: String,
         method: String,
@@ -197,11 +203,14 @@ object GoogleDrive {
             val code = conn.responseCode
             if (code !in 200..299) {
                 val err = conn.errorStream?.bufferedReader()?.readText() ?: ""
+                lastError = "HTTP $code $err"
                 println("[포켓루틴] Drive 오류 HTTP $code $err")
                 return@withContext null
             }
+            lastError = null
             conn.inputStream.bufferedReader().readText()
         } catch (e: Exception) {
+            lastError = e.message ?: e.javaClass.simpleName
             println("[포켓루틴] Drive 요청 실패: ${e.message}")
             null
         } finally {

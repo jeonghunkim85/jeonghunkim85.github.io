@@ -17,6 +17,10 @@ import io.github.jeonghunkim85.pokeroutine.data.SaveCodec
 import io.github.jeonghunkim85.pokeroutine.data.SaveState
 import io.github.jeonghunkim85.pokeroutine.data.SaveStore
 import io.github.jeonghunkim85.pokeroutine.data.Util
+import io.github.jeonghunkim85.pokeroutine.drive.DriveAuth
+import io.github.jeonghunkim85.pokeroutine.drive.DriveSync
+import io.github.jeonghunkim85.pokeroutine.drive.DriveSyncLogic
+import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.Shop
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
@@ -63,10 +67,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var eggPending: Boolean by mutableStateOf(false)
         private set
 
+    /* ── Drive 동기화 화면 상태 ── */
+    var driveConnected: Boolean by mutableStateOf(false)
+        private set
+    var driveBusy: Boolean by mutableStateOf(false)
+        private set
+
+    /** Google 승인 화면을 띄우라고 화면에 넘기는 인텐트(처음 연결 때만) */
+    var driveApproval: android.app.PendingIntent? by mutableStateOf(null)
+        private set
+
+    /** 이 기기와 Drive 가 서로 다른 최근 저장을 가지고 있을 때 물어볼 값 */
+    var driveConflict: DriveConflict? by mutableStateOf(null)
+        private set
+
+    /** Drive 백업을 불러오기 전 확인 창에 보여 줄 내용 */
+    var driveRestoreValidation: SaveCodec.Validation? by mutableStateOf(null)
+        private set
+
     private var eggBusy = false
     private var eggFailAt = 0L
     private var ticker: Job? = null
     private var eggJob: Job? = null
+
+    /* Drive 동기화 상태 */
+    private var autoSyncJob: Job? = null
+    private var applyingRemote = false
+    private var quietPersist = false
 
     private val ctx get() = getApplication<Application>()
 
@@ -110,6 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             resolveEgg(force = true)
             startTicker()
             retryLegacyIfNeeded(fromLegacy)
+            driveResumeOnStart()
         }
     }
 
@@ -178,6 +206,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun persist() {
         SaveStore.save(ctx, state)
         revision++
+        if (!quietPersist && !applyingRemote) scheduleAutoSync()
+    }
+
+    /** 동기화 때문에 생긴 저장 — 자동 동기화를 다시 예약하지 않는다(스스로를 다시 부르는 반복 방지). */
+    private fun persistQuiet() {
+        quietPersist = true
+        try {
+            SaveStore.save(ctx, state)
+            revision++
+        } finally {
+            quietPersist = false
+        }
     }
 
     fun rollover(): Boolean {
@@ -567,6 +607,334 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh(announce = false)
         say("처음 상태로 초기화했어요")
     }
+
+    /* ── Google Drive 동기화 ───────────────────────── */
+
+    data class DriveConflict(val localSaved: String?, val remoteTime: String?)
+
+    private var driveRestoreFile: GoogleDrive.DriveFile? = null
+
+    /** 앱을 다시 켰을 때: 이미 승인된 계정이면 조용히 토큰을 받아 Drive 최신 상태를 맞춘다. */
+    private fun driveResumeOnStart() {
+        if (!state.sync.enabled) return
+        viewModelScope.launch {
+            driveBusy = true
+            try {
+                DriveSync.accessToken(ctx)
+                driveConnected = true
+                driveCheck(interactive = false)
+            } catch (e: DriveSync.ApprovalRequired) {
+                driveConnected = false
+                DriveSync.noteError("Google 승인이 필요해요. 설정에서 계정을 다시 연결해 주세요.")
+            } catch (e: Exception) {
+                driveConnected = false
+                DriveSync.noteError(e.message)
+            } finally {
+                driveBusy = false
+                revision++
+            }
+        }
+    }
+
+    /** 'Google 계정 연결' — 처음이면 승인 인텐트를 화면에 넘기고, 이미 승인됐으면 바로 연결한다. */
+    fun driveConnect() {
+        if (driveBusy) return
+        driveBusy = true
+        viewModelScope.launch {
+            try {
+                when (val r = DriveAuth.authorize(ctx)) {
+                    is DriveAuth.Result.Token -> finishDriveConnect(r.accessToken)
+                    is DriveAuth.Result.NeedApproval -> {
+                        driveApproval = r.pendingIntent
+                        say("Google 계정 승인 화면을 여는 중…")
+                    }
+                    is DriveAuth.Result.Failed -> say("Google 연결 실패 · ${r.message}")
+                }
+            } catch (e: Exception) {
+                say("Google 연결 실패 · ${e.message ?: "알 수 없는 오류"}")
+            } finally {
+                driveBusy = false
+                revision++
+            }
+        }
+    }
+
+    /** 승인 인텐트를 띄운 화면이 결과를 돌려준다. */
+    fun onDriveApprovalResult(data: android.content.Intent?) {
+        when (val r = DriveAuth.resultFromIntent(ctx, data)) {
+            is DriveAuth.Result.Token -> {
+                driveBusy = true
+                viewModelScope.launch {
+                    try {
+                        finishDriveConnect(r.accessToken)
+                    } catch (e: Exception) {
+                        say("Google 연결 실패 · ${e.message ?: "알 수 없는 오류"}")
+                    } finally {
+                        driveBusy = false
+                        revision++
+                    }
+                }
+            }
+            is DriveAuth.Result.NeedApproval -> say("Google 승인을 다시 시도해 주세요.")
+            is DriveAuth.Result.Failed -> say("Google 연결 실패 · ${r.message}")
+        }
+    }
+
+    fun consumeDriveApproval() {
+        driveApproval = null
+    }
+
+    private suspend fun finishDriveConnect(accessToken: String) {
+        DriveSync.adoptToken(accessToken)
+        driveConnected = true
+        val user = GoogleDrive.userInfo(accessToken)
+        if (user == null) {
+            say("Google 계정 정보를 확인하지 못했어요 · ${GoogleDrive.lastError ?: "다시 시도해 주세요"}")
+            revision++
+            return
+        }
+        /* 다른 Google 계정으로 바뀌었으면 다른 계정의 파일과 비교하지 않도록 동기화 기억을 지운다 */
+        if (state.sync.user?.sub != null && state.sync.user?.sub != user.sub) {
+            state.sync.lastSyncAt = null
+            state.sync.driveFileId = null
+            state.sync.driveModifiedTime = null
+        }
+        state.sync.user = user
+        state.sync.enabled = true
+        persistQuiet()
+        say("${user.email.ifBlank { user.name }} 계정을 연결했어요")
+        driveCheck(interactive = true)
+    }
+
+    /** 웹 checkDrive 와 같은 판단으로 올리기/내리기/충돌 물어보기 */
+    private suspend fun driveCheck(interactive: Boolean) {
+        try {
+            val res = DriveSync.check(ctx, state)
+            DriveSync.noteError(null)
+            when (res.action) {
+                DriveSyncLogic.ACT_PULL -> {
+                    val payload = res.payload ?: throw DriveSync.Failed("Drive 파일을 읽지 못했어요")
+                    applyDrivePayload(payload, res.file)
+                    say("☁️ Drive의 최신 세이브를 받았어요")
+                }
+                DriveSyncLogic.ACT_UPLOAD, DriveSyncLogic.ACT_PUSH -> {
+                    noteUploaded(res.file)
+                    if (interactive) say("☁️ 이 기기 세이브를 Drive에 올렸어요")
+                }
+                DriveSyncLogic.ACT_SAME -> {
+                    state.sync.driveFileId = res.file?.id ?: state.sync.driveFileId
+                    state.sync.driveModifiedTime = res.file?.modifiedTime
+                    persistQuiet()
+                    if (interactive) say("☁️ 이미 최신 상태예요")
+                }
+                else -> {
+                    driveConflict = DriveConflict(state.meta.savedAt, res.file?.modifiedTime)
+                }
+            }
+        } catch (e: DriveSync.ApprovalRequired) {
+            driveConnected = false
+            say("Google 승인이 필요해요. 설정에서 계정을 다시 연결해 주세요.")
+        } catch (e: Exception) {
+            DriveSync.noteError(e.message)
+            say("동기화 실패 · ${driveFail(e)}")
+        } finally {
+            revision++
+        }
+    }
+
+    private fun noteUploaded(file: GoogleDrive.DriveFile?) {
+        state.sync.driveFileId = file?.id ?: state.sync.driveFileId
+        state.sync.driveModifiedTime = file?.modifiedTime
+        state.sync.lastSyncAt = Util.nowIso()
+        persistQuiet()
+    }
+
+    /** Drive 세이브를 이 기기에 적용 — PIN·동기화 설정은 이 기기 값을 유지한다(웹과 같은 규칙). */
+    private fun applyDrivePayload(normalized: SaveState, file: GoogleDrive.DriveFile?) {
+        applyingRemote = true
+        try {
+            applyImport(normalized)
+            state.sync.driveFileId = file?.id
+            state.sync.driveModifiedTime = file?.modifiedTime
+            state.sync.lastSyncAt = Util.nowIso()
+            DriveSync.markPushed(state)
+            persistQuiet()
+        } finally {
+            applyingRemote = false
+        }
+    }
+
+    /** '지금 백업' — 수동으로 올린다. */
+    fun driveBackup() {
+        if (driveBusy) return
+        driveBusy = true
+        viewModelScope.launch {
+            try {
+                val up = DriveSync.upload(ctx, state)
+                noteUploaded(GoogleDrive.DriveFile(up.fileId, up.modifiedTime, null))
+                DriveSync.noteError(null)
+                say("☁️ Google Drive에 백업했어요")
+            } catch (e: Exception) {
+                say("백업 실패 · ${driveFail(e)}")
+            } finally {
+                driveBusy = false
+                revision++
+            }
+        }
+    }
+
+    /** 'Drive에서 불러오기' — 먼저 확인 창을 띄우고, 확인하면 적용한다. */
+    fun driveRestore() {
+        if (driveBusy) return
+        driveBusy = true
+        viewModelScope.launch {
+            try {
+                val file = DriveSync.remoteFile(ctx)
+                if (file == null) {
+                    DriveSync.noteError(null)
+                    say("Drive에 백업 파일이 아직 없어요. 먼저 백업해 주세요.")
+                    return@launch
+                }
+                val text = DriveSync.downloadText(ctx, file.id)
+                driveRestoreFile = file
+                driveRestoreValidation = SaveCodec.validateSave(SaveCodec.parse(text))
+                if (driveRestoreValidation?.ok != true) say("Drive 백업 파일을 읽지 못했어요") else revision++
+            } catch (e: Exception) {
+                say("불러오기 실패 · ${driveFail(e)}")
+            } finally {
+                driveBusy = false
+                revision++
+            }
+        }
+    }
+
+    fun applyDriveRestore(normalized: SaveState) {
+        val file = driveRestoreFile
+        applyingRemote = true
+        try {
+            applyImport(normalized)
+            state.sync.driveFileId = file?.id
+            state.sync.driveModifiedTime = file?.modifiedTime
+            state.sync.lastSyncAt = Util.nowIso()
+            DriveSync.markPushed(state)
+            persistQuiet()
+        } finally {
+            applyingRemote = false
+        }
+        driveRestoreValidation = null
+        driveRestoreFile = null
+        say("☁️ Drive 백업을 불러왔어요")
+    }
+
+    fun consumeDriveRestore() {
+        driveRestoreValidation = null
+        driveRestoreFile = null
+    }
+
+    /** 충돌 창에서 고른 쪽으로 맞춘다. */
+    fun dismissDriveConflict() {
+        driveConflict = null
+        revision++
+    }
+
+    fun resolveDriveConflict(pull: Boolean) {
+        driveConflict = null
+        driveBusy = true
+        viewModelScope.launch {
+            try {
+                if (pull) {
+                    val file = DriveSync.remoteFile(ctx) ?: throw DriveSync.Failed("Drive 파일을 찾지 못했어요")
+                    val payload = DriveSync.download(ctx, file.id)
+                    applyDrivePayload(payload, file)
+                    say("☁️ Drive 백업으로 맞췄어요")
+                } else {
+                    val up = DriveSync.upload(ctx, state)
+                    noteUploaded(GoogleDrive.DriveFile(up.fileId, up.modifiedTime, null))
+                    say("☁️ 이 기기 세이브로 Drive를 덮어썼어요")
+                }
+            } catch (e: Exception) {
+                say("동기화 실패 · ${driveFail(e)}")
+            } finally {
+                driveBusy = false
+                revision++
+            }
+        }
+    }
+
+    /** 연결 해제 — Google 쪽 권한도 거두고, 이 기기의 동기화 기억을 지운다(Drive 파일은 그대로). */
+    fun driveDisconnect() {
+        viewModelScope.launch {
+            DriveSync.revokeToken()
+            driveConnected = false
+            state.sync.user = null
+            state.sync.enabled = false
+            state.sync.lastSyncAt = null
+            state.sync.driveFileId = null
+            state.sync.driveModifiedTime = null
+            persistQuiet()
+            say("Google 연결을 해제했어요. Drive에 백업한 세이브는 지워지지 않아요.")
+        }
+    }
+
+    fun setDriveAutoSync(enabled: Boolean) {
+        state.sync.autoSync = enabled
+        persistQuiet()
+        say(if (enabled) "자동 동기화를 켰어요" else "자동 동기화를 껐어요")
+    }
+
+    /** 실패 이유를 짧은 문장으로 — 승인이 필요하면 연결 상태도 같이 내린다. */
+    private fun driveFail(e: Exception): String {
+        if (e is DriveSync.ApprovalRequired) {
+            driveConnected = false
+            revision++
+            return "Google 승인이 필요해요. 설정에서 계정을 다시 연결해 주세요."
+        }
+        DriveSync.noteError(e.message)
+        return e.message ?: "알 수 없는 오류"
+    }
+
+    /** 상태가 바뀐 뒤 2.5초 조용히 기다렸다가 올린다(웹 onStateChanged 와 같은 규칙). */
+    private fun scheduleAutoSync() {
+        if (!state.sync.enabled || !state.sync.autoSync) return
+        if (!DriveSync.hasToken()) return
+        autoSyncJob?.cancel()
+        autoSyncJob = viewModelScope.launch {
+            delay(2500)
+            if (applyingRemote || !state.sync.enabled || !state.sync.autoSync) return@launch
+            if (!DriveSync.hasToken()) return@launch
+            try {
+                if (DriveSync.alreadyPushed(state)) return@launch
+                val file = DriveSync.remoteFile(ctx)
+                val remote = DriveSyncLogic.parseIso(file?.modifiedTime)
+                if (file != null && remote > DriveSyncLogic.parseIso(state.sync.lastSyncAt) + DriveSyncLogic.TOLERANCE_MS) {
+                    /* 다른 기기가 먼저 Drive 를 바꿌다 → 자동으로 덮지 않고 다음 확인/수동 동기화에서 물어본다 */
+                    return@launch
+                }
+                val up = DriveSync.upload(ctx, state)
+                state.sync.driveFileId = up.fileId
+                state.sync.driveModifiedTime = up.modifiedTime
+                state.sync.lastSyncAt = Util.nowIso()
+                persistQuiet()
+                revision++
+            } catch (e: DriveSync.ApprovalRequired) {
+                driveConnected = false
+                revision++
+            } catch (e: Exception) {
+                DriveSync.noteError(e.message)
+            }
+        }
+    }
+
+    /** 설정 화면에 보여 줄 한 줄 상태 */
+    fun driveStatusText(): String = DriveSyncLogic.statusText(
+        enabled = state.sync.enabled,
+        connected = driveConnected,
+        lastSyncAt = state.sync.lastSyncAt,
+        driveModifiedTime = state.sync.driveModifiedTime,
+        autoSync = state.sync.autoSync,
+    )
+
+    fun driveError(): String? = DriveSync.lastError
 
     /* ── 화면 계산 도우미 ──────────────────────────── */
 

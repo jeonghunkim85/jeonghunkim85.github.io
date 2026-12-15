@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.sp
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.Routine
 import io.github.jeonghunkim85.pokeroutine.data.SaveCodec
+import io.github.jeonghunkim85.pokeroutine.data.SaveState
 import io.github.jeonghunkim85.pokeroutine.data.Util
+import io.github.jeonghunkim85.pokeroutine.drive.DriveSyncLogic
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 
@@ -457,11 +459,18 @@ fun EventDialog(event: Game.Event, onDismiss: () -> Unit) {
 
 /* ── 세이브 불러오기 미리보기 ────────────────────── */
 @Composable
-fun ImportPreviewDialog(validation: SaveCodec.Validation, vm: AppViewModel, onDismiss: () -> Unit) {
+fun ImportPreviewDialog(
+    validation: SaveCodec.Validation,
+    vm: AppViewModel,
+    onDismiss: () -> Unit,
+    title: String = "이 세이브로 불러올까요?",
+    confirmText: String = "불러오기",
+    onConfirm: ((SaveState) -> Unit)? = null,
+) {
     val s = validation.summary
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (validation.ok) "이 세이브로 불러올까요?" else "불러올 수 없어요", fontWeight = FontWeight.Bold) },
+        title = { Text(if (validation.ok) title else "불러올 수 없어요", fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 if (!validation.ok) {
@@ -483,14 +492,48 @@ fun ImportPreviewDialog(validation: SaveCodec.Validation, vm: AppViewModel, onDi
         confirmButton = {
             TextButton(onClick = {
                 if (validation.ok && validation.normalized != null) {
-                    vm.applyImport(validation.normalized)
+                    if (onConfirm != null) onConfirm.invoke(validation.normalized) else vm.applyImport(validation.normalized)
                 }
                 onDismiss()
             }, enabled = validation.ok) {
-                Text("불러오기", color = if (validation.ok) PokeColors.yellowDeep else PokeColors.muted, fontWeight = FontWeight.Bold)
+                Text(confirmText, color = if (validation.ok) PokeColors.yellowDeep else PokeColors.muted, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소", color = PokeColors.muted) } },
+        containerColor = PokeColors.card,
+    )
+}
+
+/* ── Drive 동기화 충돌 — 어느 쪽을 남길지 고른다 ─────── */
+@Composable
+fun DriveConflictDialog(
+    c: AppViewModel.DriveConflict,
+    onPull: () -> Unit,
+    onPush: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("동기화 충돌", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text(
+                    "이 기기(${DriveSyncLogic.fmtTime(c.localSaved)})와 Drive(${DriveSyncLogic.fmtTime(c.remoteTime)})에 서로 다른 최근 저장이 있어요. 어느 쪽을 남길까요?",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Drive로 맞추면 이 기기의 최근 체크·기록이 사라집니다.", style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onPull) { Text("Drive 백업으로 맞추기", color = PokeColors.yellowDeep, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) { Text("나중에", color = PokeColors.muted) }
+                TextButton(onClick = onPush) { Text("이 기기 세이브로 덮어쓰기", color = PokeColors.blue) }
+            }
+        },
         containerColor = PokeColors.card,
     )
 }

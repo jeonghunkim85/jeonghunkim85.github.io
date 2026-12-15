@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.0 — 순수 Kotlin 네이티브)
+# 포켓루틴 안드로이드 앱 (v2.0.1 — 순수 Kotlin 네이티브 · Google Drive 동기화 연결)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 7 / versionName 2.0.0** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 8 / versionName 2.0.1** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -29,7 +29,10 @@
 | `game/Game.kt` | XP 계산·성장 단계·도감 등록·소급 지급·날짜 전환 규칙(웹 `game.js`) |
 | `game/Shop.kt` | 코인·상점·가방(웹 `shop.js`) |
 | `net/PokeApi.kt` | PokéAPI 런타임 로딩 + `filesDir/pokeapi/cache.json` 디스크 캐시, 알 종 뽑기·진화 라인 확정 |
-| `drive/GoogleDrive.kt` | Drive appDataFolder OAuth(PKCE)·REST — **아래 ‘Google Drive 동기화’ 참고** |
+| `drive/DriveAuth.kt` | Google 계정 승인 — Google 권장 Android 방식(`AuthorizationClient`, play-services-auth) |
+| `drive/DriveSync.kt` | Drive 실행부 — 찾기/만들기/덮어쓰기/내려받기, 토큰 보관(메모리), 401 재시도 |
+| `drive/DriveSyncLogic.kt` | 동기화 판단(웹 `planSync` 이식)·내용 해시·상태 문구 — 순수 함수 |
+| `drive/GoogleDrive.kt` | Drive REST(appDataFolder) — **아래 ‘Google Drive 동기화’ 참고** |
 | `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
 | `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
@@ -58,6 +61,10 @@ gradle testDebugUnitTest
 `app/src/test/java/…/SaveCompatTest.kt` (7개) — **웹앱 엔진(node)이 실제로 만든 세이브 JSON**(`app/src/test/resources/fixtures/`)을
 읽어 웹앱이 계산한 XP·코인·진행 이벤트·위젯 값과 같은지 비교하고, 내보낸 JSON 의 필드 집합이 웹앱과 같은지 확인합니다.
 
+`app/src/test/java/…/DriveSyncTest.kt` (16개) — Drive 동기화 판단이 웹 `js/sync.js` 와 같은지(없음→올리기·Drive 최신→내리기·
+이 기기 최신→올리기·양쪽 변경→충돌·1초 여유·첫 동기화 충돌), 내용 해시(djb2) 동일성, 시각·상태 문구 표시,
+multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android 클라이언트 ID·리디렉션 스킴 규칙. **모두 합쳐 47개입니다.**
+
 ## 홈 화면 위젯 (v1.0.4 기능 계승)
 
 - 배경 투명 · 글자 없는 포켓몬 그림 하나, **1×1 한 칸부터 2×2·3×2 까지** 자유롭게(`minWidth/minHeight 48dp`, `resizeMode=horizontal|vertical`)
@@ -66,19 +73,38 @@ gradle testDebugUnitTest
 - 앱에서 부화·진화·체크·아이템 사용·날짜 전환 등 상태가 바뀔 때마다 `WidgetSync.push()` 가 즉시 갱신
 - 알 단계이거나 그림이 없으면 투명 배경의 알 그림(`widget_egg.xml`)만 보여 준다
 
-## Google Drive 동기화 — v2.0.0 상태
+## Google Drive 동기화 — v2.0.1 에서 켰습니다
 
 웹앱은 Google Identity Services(웹 OAuth 클라이언트)로 Drive `appDataFolder` 의 `poke-routine-save.json` 을 백업합니다.
-**네이티브 앱은 그 방식을 그대로 쓸 수 없습니다** — 웹 애플리케이션 클라이언트는 토큰 교환에 client secret 을 요구하고,
-승인된 리디렉션도 브라우저 원본이기 때문입니다. 네이티브에는 **Android 유형 OAuth 클라이언트**(패키지 이름 + 서명 SHA-1)가 필요합니다.
+네이티브는 같은 파일·같은 숨김 공간을 쓰지만 **토큰을 받는 방식이 다릅니다**.
 
-이 빌드를 만든 환경에서는 Google Cloud Console 화면이 열리지 않아(콘솔 스크립트 로드 차단) 클라이언트를 만들지 못했습니다.
-그래서 v2.0.0 에는 **눌러도 되지 않는 동기화 버튼을 두지 않았고**, 설정 화면에 현재 상태와 필요한 단계(SHA-1 포함)를 적어 두었습니다.
-`drive/GoogleDrive.kt` 에는 PKCE 인증 URL·코드 교환·파일 찾기/만들기/덮어쓰기/내려받기를 구현해 두었으므로,
-콘솔에서 Android 클라이언트를 만든 뒤 `ANDROID_CLIENT_ID` 를 채우고 매니페스트에 그 클라이언트의 리디렉션 스킴을 넣어 다시 빌드하면 바로 동작합니다.
+**왜 커스텀 URI 스킴(PKCE)을 안 쓰는가**: Cloud Console 의 Android 유형 클라이언트는 커스텀 URI 스킴
+(`com.googleusercontent.apps.…:/oauth2redirect`) 리디렉션이 **기본 비활성**이라, 그 방식으로 승인 URL 을 열면
+Google 이 `400 invalid_request — Custom URI scheme is not enabled for your Android client` 로 거절합니다(실제로 확인).
+콘솔의 *Advanced settings → Enable custom URI scheme* 을 켜면 되지만 Google 이 "권장하지 않음, Android 지원 종료"라고 적은
+설정이고 앱 위장 위험이 있습니다. 그래서 이 앱은 **Google 이 Android 에 권장하는 `AuthorizationClient`**
+(`com.google.android.gms:play-services-auth`)로 승인합니다 — 패키지 이름 + 서명 SHA-1(정확히 Android 클라이언트를 만들 때
+등록한 그 값)으로 앱을 확인하므로 **콘솔을 더 건드릴 필요가 없고, 매니페스트에 리디렉션 intent-filter 나 추가 권한도 필요 없습니다.**
 
-그전까지 기기 사이 이동은 **설정 → 세이브 → 파일로 내보내기 / 파일에서 불러오기**로 합니다.
-웹앱이 Drive 에 올린 백업 파일도 그 파일 그대로 불러올 수 있습니다.
+- 등록된 Android 클라이언트: `153898637235-k460i1tt9s1dpv3jspvimthql9780mpk.apps.googleusercontent.com`
+  (프로젝트 `poke-routine` 153898637235 · 패키지 `io.github.jeonghunkim85.pokeroutine` ·
+  SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`)
+- **전제 조건**: 기기에 Google Play 서비스와 로그인된 Google 계정. 동의 화면이 '테스트' 상태이므로 테스트 사용자
+  (`shockshot@gmail.com`·`seoeun177320@gmail.com`)로 로그인돼 있어야 승인됩니다.
+- 동작:
+  1. 설정 → **Google 계정 연결** → Google 승인 화면(처음 한 번) → 계정 정보를 세이브 `sync` 에 기록
+  2. 연결 직후 Drive 최신 상태를 확인해 **새 파일이면 올리고, Drive 가 최신이면 내려받고, 양쪽 다 바뀌었으면 물어봅니다**
+  3. **자동 동기화**: 체크·소급·설정 변경으로 저장이 일어나면 2.5초 뒤 조용히 올립니다(내용이 그대로면 건너뜀).
+     다른 기기가 먼저 Drive 를 바꿨으면 자동으로 덮지 않고 다음 확인/수동 동기화 때 물어봅니다.
+  4. **지금 백업** / **Drive에서 불러오기**(덮어쓰기 전 미리보기 확인) / **연결 해제**(Google 쪽 권한도 회수, Drive 파일은 보존)
+- 토큰은 **기기 파일에 저장하지 않고 앱 메모리에만** 둡니다. 앱을 다시 켜면 Google 이 '이미 승인됨'으로 답해 조용히 새 토큰을 주므로
+  자동 동기화가 이어집니다(브라우저 로그인 창이 다시 뜨지 않습니다).
+- PIN·동기화 설정은 웹앱과 같이 세이브 내보내기/Drive 백업에 넣지 않습니다(기기별 설정).
+- Drive 를 쓸 수 없는 기기에서는 예전처럼 **설정 → 세이브 → 파일로 내보내기 / 파일에서 불러오기**로 옮기고,
+  웹앱이 Drive 에 올린 백업 파일도 그대로 불러올 수 있습니다.
+
+`drive/GoogleDrive.kt` 의 PKCE 함수(`newAuthRequest`·`exchangeCode`·`redirectUri`)는 콘솔에서 커스텀 URI 스킴을 켠 경우를 위한
+예전 경로로 남겨 두었고(`ANDROID_CLIENT_ID`·`ANDROID_SHA1` 상수가 그 클라이언트 정보), 실제 승인은 `drive/DriveAuth.kt` 가 맡습니다.
 
 ## 빌드
 
