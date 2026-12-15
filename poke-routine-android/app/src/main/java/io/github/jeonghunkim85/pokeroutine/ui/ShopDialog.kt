@@ -78,7 +78,7 @@ fun ShopDialog(vm: AppViewModel, initialTab: String, onDismiss: () -> Unit) {
                     SmallButton("🎒 가방", onClick = { tab = "bag" }, primary = tab == "bag")
                 }
                 Spacer(Modifier.height(10.dp))
-                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     if (tab == "shop") {
                         for (item in Shop.SHOP_ITEMS) {
                             val owned = item.unique && st.shinyCharm

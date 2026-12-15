@@ -194,7 +194,9 @@ private fun AppRoot(vm: AppViewModel) {
                     Spacer(Modifier.height(8.dp))
                     DexScreen(vm)
                 }
-                Tab.SETTINGS -> Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                Tab.SETTINGS -> Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                ) {
                     Spacer(Modifier.height(8.dp))
                     SettingsScreen(
                         vm = vm,
@@ -303,8 +305,15 @@ private fun TodayTab(
                 }
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
+            ) {
+                Spacer(Modifier.height(8.dp))
                 TodayScreenContent(vm, onShop, onAddItem, onItemMenu)
+                Spacer(Modifier.height(20.dp))
             }
         }
     }

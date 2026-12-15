@@ -66,7 +66,7 @@ fun SettingsScreen(
     var showDriveHelp by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("설정", style = MaterialTheme.typography.titleLarge)
