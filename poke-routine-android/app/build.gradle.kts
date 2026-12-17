@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.jeonghunkim85.pokeroutine"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.0.10"
+        versionCode = 18
+        versionName = "2.0.11"
     }
 
     buildTypes {

@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.util.Log
 import android.view.View
 import android.webkit.ConsoleMessage
+import android.webkit.ServiceWorkerController
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -63,6 +64,14 @@ import java.util.concurrent.atomic.AtomicReference
  *   고친 CSS 를 올려도 웹뷰 캐시에 남아 있던 예전 응답이 계속 나와 증상이 그대로였다.
  *   index.html 의 `?v=` 쿼리·서비스 워커 버전을 올리는 것만으로는 예전 응답이 먼저 나올 수 있어,
  *   웹뷰 쪽에서도 캐시를 확실히 비운다.
+ *
+ * v2.0.11:
+ * · v2.0.10 으로도 화면이 그대로였던 진짜 원인은 **PWA Service Worker** 였다. `clearCache`·`LOAD_NO_CACHE` 는
+ *   HTTP 캐시만 비우고, 이미 등록된 `sw.js` 가 `CacheStorage` 에 물고 있는 예전 `index.html`·`css/app.css` 는
+ *   지우지 못한다. 그래서 웹뷰가 열 때마다 구버전 워커가 예전 CSS 를 계속 내줬다.
+ * · 첫 화면이 뜬 뒤(=`onPageFinished`) `WebSaveBridge.resetCacheScript` 를 주입해 워커 등록과 캐시 저장소를
+ *   **await 로 실제로 지운 다음** 세이브를 넣고 주소를 바꿔 다시 연다. 다시 뜬 화면이 진짜 새 웹앱이다.
+ * · 서비스 워커 쪽 캐시 모드도 `LOAD_NO_CACHE` 로 둔다(`ServiceWorkerController`).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -71,7 +80,8 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var ready by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
-    var injected by remember { mutableStateOf(false) }
+    /* 첫 화면은 구버전 service worker 가 캐시에서 내준 것일 수 있다 — 한 번만 캐시 초기화를 건다 */
+    var cacheReset by remember { mutableStateOf(false) }
     val startSave = remember { vm.saveStorageText() }
 
     /* 웹앱의 「네이티브 모드로 전환」 버튼 → 이 함수로 들어온다(구성 중에 계속 최신 것으로 바꿔 둔다) */
@@ -112,11 +122,12 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
             }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (!injected) {
-                        /* 네이티브 세이브를 웹앱 localStorage 에 넣고 한 번 새로고침 — 웹앱이 그 세이브로 다시 뜬다 */
-                        injected = true
+                    if (!cacheReset) {
+                        /* v2.0.11 — 예전 서비스 워커·캐시 저장소를 지우고(비동기 삭제가 끝난 뒤) 세이브를 넣어
+                           새 주소로 다시 연다. 다시 뜬 화면이 곧 새 웹앱이다. */
+                        cacheReset = true
                         loadFailed = false
-                        view?.evaluateJavascript(WebSaveBridge.injectScript(startSave), null)
+                        view?.evaluateJavascript(WebSaveBridge.resetCacheScript(startSave), null)
                     } else {
                         ready = true
                     }
@@ -139,6 +150,12 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
             )
             /* 웹뷰를 열 때마다 캐시를 비운다 — 이전 버전 웹앱 화면이 남지 않게 */
             clearCache(true)
+            /* 서비스 워커가 대신 받아 오는 요청도 캐시를 쓰지 않게 한다(API 24+, minSdk 26 이라 늘 있다).
+               워커의 CacheStorage 자체는 페이지 안에서 지운다(`resetCacheScript`). */
+            runCatching {
+                ServiceWorkerController.getInstance().serviceWorkerWebSettings.cacheMode =
+                    WebSettings.LOAD_NO_CACHE
+            }.onFailure { Log.w("포켓루틴웹뷰", "서비스 워커 캐시 모드 설정 실패: ${it.message}") }
             loadUrl(WebSaveBridge.APP_URL)
         }
     }
@@ -203,7 +220,7 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SmallButton("다시 시도", onClick = {
                                 loadFailed = false
-                                injected = true // 주입은 이미 끝났으니 새로고침만
+                                cacheReset = true // 주입은 이미 끝났으니 새로고침만
                                 webView.reload()
                             }, primary = true)
                             SmallButton("네이티브로", onClick = { exitToNative() })

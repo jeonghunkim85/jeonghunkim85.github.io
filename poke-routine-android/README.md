@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.10 — 웹뷰 캐시 비우기 · 팝업 찌그러짐 수정 반영)
+# 포켓루틴 안드로이드 앱 (v2.0.11 — 웹뷰 서비스 워커 캐시 초기화)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 17 / versionName 2.0.10** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 18 / versionName 2.0.11** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -86,9 +86,39 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 137개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 143개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
-`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 3개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서).
+`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 9개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침).
+
+## 웹뷰 서비스 워커 캐시 초기화 — v2.0.11
+
+### 1. v2.0.10 으로도 그대로였던 이유
+`clearCache(true)` 와 `LOAD_NO_CACHE` 는 **HTTP 캐시**만 비웁니다. 웹뷰에는 PWA **서비스 워커**(`sw.js`)가 이미 등록되어
+있을 수 있고, 그 워커가 `CacheStorage` 에 넣어 둔 예전 `index.html`·`css/app.css` 는 위 두 가지로 지워지지 않습니다.
+그래서 고친 웹앱(v1.5.8)을 올려도 태블릿 웹뷰는 열 때마다 **구버전 워커가 내주는 예전 CSS** 로 화면을 그려
+증상(체크리스트 투명·팝업 납작)이 100% 그대로였습니다. 웹앱 서비스 워커는 캐시를 `ignoreSearch` 로 찾기 때문에
+`index.html` 의 `?v=` 쿼리를 올리는 것도 소용이 없습니다.
+
+### 2. 바뀐 것
+- 첫 화면이 뜬 뒤(`onPageFinished`) `WebSaveBridge.resetCacheScript` 를 주입합니다. 이 스크립트는
+  ① `navigator.serviceWorker.getRegistrations()` 로 **등록된 워커를 모두 해제**하고
+  ② `caches.keys()` / `caches.delete()` 로 **캐시 저장소를 모두 비운 뒤**
+  ③ 세이브(`pokeroutine.save.v1`)를 넣고 ④ `?v=<시각>` 을 붙여 화면을 다시 엽니다.
+- `unregister()`·`caches.delete()` 는 Promise 라서 **반드시 await 가 끝난 뒤에** 새로고침합니다.
+  동기 `location.reload()` 를 먼저 부르면 삭제가 끝나기 전에 다시 떠 또 구버전 워커에 걸립니다.
+  삭제가 응답하지 않아도 화면이 멈춰 있지 않도록 4초 안전장치를 두었습니다.
+- `ServiceWorkerController.getInstance().serviceWorkerWebSettings.cacheMode = LOAD_NO_CACHE` — 워커가 대신 받아 오는
+  요청도 캐시를 쓰지 않습니다(API 24+, minSdk 26 이라 늘 있습니다).
+- 웹뷰 모드에는 오프라인 PWA 캐시가 필요 없습니다(세이브는 네이티브에 있고, 열 때마다 주고받습니다).
+  네이티브 저장소(`localStorage` 의 세이브)는 지우지 않습니다.
+- `WebViewCacheTest` 9개로 지킵니다(위 3개 + 서비스 워커 해제·캐시 삭제·await 뒤 새로고침·세이브 원문 보존).
+
+### 3. 검증
+- 단위 테스트 **143개 전부 통과**.
+- 생성된 초기화 스크립트를 그대로 떼어 node 로 문법 검사(`--check`)하고, 목(mock) 위에서 실행해
+  **워커 해제·캐시 삭제가 모두 끝난 뒤에 새로고침**되는 것과 4초 안전장치를 확인했습니다.
+- 실제 Chromium(데스크톱 브라우저)에서 같은 스크립트를 실행해 등록 워커 1개 해제·캐시 2개 삭제·남은 캐시 0개를 확인했고,
+  다시 연 화면이 네트워크에서 받은 `css/app.css?v=20261217g`(**dvh 0건**)로 그려지는 것까지 봤습니다.
 
 ## 웹뷰 캐시 비우기 — v2.0.10
 
@@ -102,7 +132,7 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 - 웹뷰를 만들 때 `clearCache(true)` 로 HTTP 캐시를 비우고 **페이지를 열기 전에** 끝냅니다.
 - `WebSettings.cacheMode = LOAD_NO_CACHE` — 캐시를 비운 뒤에도 남은 응답을 쓰지 않고 매번 새로 받습니다.
   웹뷰 모드에 들어갈 때만 쓰는 화면이라 매번 받는 비용은 감당할 만합니다.
-- `WebViewCacheTest` 3개로 지킵니다(캐시 비우기 존재·`LOAD_NO_CACHE`·`clearCache` 가 `loadUrl` 보다 먼저).
+- `WebViewCacheTest` 9개로 지킵니다(v2.0.11 에서 서비스 워커·캐시 저장소 점검을 더했습니다).
 
 ### 3. 검증
 - 단위 테스트 전부 통과.

@@ -33,6 +33,54 @@ object WebSaveBridge {
     fun injectScript(storageText: String): String =
         "(function(){try{localStorage.setItem(${jsString(SAVE_KEY)},${jsString(storageText)});}catch(e){}location.reload();})()"
 
+    /**
+     * 구버전 PWA Service Worker·CacheStorage 를 지우고, 세이브를 넣은 뒤, 캐시를 비운 주소로 다시 연다(v2.0.11).
+     *
+     * `WebView.clearCache(true)` 와 `LOAD_NO_CACHE` 는 **HTTP 캐시**만 다룬다. 이미 등록된 서비스 워커(`sw.js`)가
+     * `CacheStorage` 에 물고 있는 예전 `index.html`·`css/app.css` 는 그대로 남아, 웹앱을 고쳐 올려도 태블릿 웹뷰가
+     * 계속 예전 화면(CSS)을 그렸다. 웹뷰 모드에는 오프라인 캐시가 필요 없으므로(네이티브 세이브가 있다)
+     * 웹뷰 모드에 들어올 때마다 워커를 해제하고 저장소를 비운다.
+     *
+     * `unregister()`·`caches.delete()` 는 **Promise** 라서, 반드시 `await` 가 끝난 뒤에 새로고침해야 한다.
+     * 동기 `location.reload()` 를 먼저 부르면 삭제가 끝나기 전에 페이지가 다시 떠 또 구버전 워커에 걸린다.
+     * (아무 일도 없을 때를 대비해 4초 안전장치를 두어, 삭제가 응답하지 않아도 화면이 멈춰 있지 않게 한다.)
+     *
+     * 캐시를 비운 표시로 주소에 `?v=<시각>` 을 붙인다. 웹앱 서비스 워커가 `ignoreSearch` 로 캐시를 찾으므로
+     * 쿼리만으로는 부족하지만(그래서 워커를 지운다), 주소가 매번 달라지면 웹뷰의 남은 캐시 항목과도 겹치지 않는다.
+     */
+    fun resetCacheScript(storageText: String): String {
+        val key = jsString(SAVE_KEY)
+        val save = jsString(storageText)
+        return """
+            (async function(){
+              var key = $key, save = $save, reopened = false;
+              function reopen(){
+                if (reopened) return;
+                reopened = true;
+                try { localStorage.setItem(key, save); } catch(e) {}
+                try { location.replace(location.pathname + '?v=' + Date.now()); }
+                catch(e) { try { location.reload(); } catch(e2) {} }
+              }
+              var purge = (async function(){
+                try {
+                  if ('serviceWorker' in navigator) {
+                    var regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map(function(r){ return r.unregister(); }));
+                  }
+                } catch(e) {}
+                try {
+                  if (typeof caches !== 'undefined' && caches.keys) {
+                    var names = await caches.keys();
+                    await Promise.all(names.map(function(n){ return caches.delete(n); }));
+                  }
+                } catch(e) {}
+              })();
+              try { await Promise.race([purge, new Promise(function(done){ setTimeout(done, 4000); })]); } catch(e) {}
+              reopen();
+            })();
+        """.trimIndent()
+    }
+
     /** 현재 localStorage 값을 그대로 돌려주는 스크립트(없으면 빈 문자열) */
     fun readScript(): String =
         "(function(){try{return localStorage.getItem(${jsString(SAVE_KEY)})||'';}catch(e){return '';}})()"
