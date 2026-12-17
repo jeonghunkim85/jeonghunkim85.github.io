@@ -192,8 +192,27 @@ export function bindNativeBridge() {
   });
 }
 
+/* ── 버전 배지 ─────────────────────────────────────
+   상단 오른쪽에 지금 화면이 실제로 불러온 웹앱 버전을 아주 작게 보여 준다.
+   안드로이드 앱의 웹뷰 모드(`AndroidScreenBridge` 가 있는 경우)에서는 `v1.5.9 · 웹뷰` 로,
+   일반 브라우저에서는 `v1.5.9` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
+export const APP_VERSION = '1.5.9';
+
+export function showVersionBadge() {
+  const el = $sel('#appVer');
+  if (!el) return;
+  const bridge = window.AndroidScreenBridge;
+  const inWebView = !!(bridge && typeof bridge.switchToNative === 'function');
+  el.textContent = inWebView ? `v${APP_VERSION} · 웹뷰` : `v${APP_VERSION}`;
+  el.classList.toggle('is-webview', inWebView);
+  el.title = inWebView ? '안드로이드 웹뷰 모드에서 불러온 웹앱 버전' : '웹앱 버전';
+}
+
 /* ── 시작 ───────────────────────────────────────── */
 function start() {
+  /* 화면을 그리기 전에 먼저 버전부터 찍는다 — 뒤에서 무엇이 실패해도 버전은 보이게 */
+  showVersionBadge();
+
   const st = store.loadState();
   setState(st);
 

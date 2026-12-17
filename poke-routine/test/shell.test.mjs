@@ -19,6 +19,9 @@ function t(name, fn) {
 
 const html = read('index.html');
 const css = read('css/app.css');
+/* 주석은 빼고 본다 — v1.5.9 설명 주석에 남은 단어(“backdrop-filter 제거”·“max-height:calc(100vh - 96px)를 없앴다”)를
+   규칙으로 잘못 잡지 않도록. */
+const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const mainJs = read('js/main.js');
 const swJs = read('sw.js');
 const pkg = JSON.parse(read('package.json'));
@@ -75,7 +78,7 @@ t('체크리스트 행 애니메이션은 transform 만 움직인다', () => {
 // vh 폴백을 앞에 두는 것으로는 못 막는다(뒤 선언이 이기므로). 그래서 아예 쓰지 않는다.
 // grep -rn "dvh" poke-routine/ → 0건이어야 한다.
 t('css/app.css 에 동적 뷰포트 단위가 없다(태블릿 WebView 에서 0px 가 됨)', () => {
-  const hits = css
+  const hits = cssRules
     .split('\n')
     .map((line, i) => [i + 1, line])
     .filter(([, line]) => /\d\s*dv(?:h|w|i|b|min|max)\b/.test(line))
@@ -83,18 +86,69 @@ t('css/app.css 에 동적 뷰포트 단위가 없다(태블릿 WebView 에서 0p
   assert.deepEqual(hits, [], `동적 뷰포트 단위는 쓰지 않는다(vh 로) —\n${hits.join('\n')}`);
 });
 
-t('팝업 시트 높이는 vh 로 잡는다', () => {
-  const panel = css.match(/\.sheet-panel\{([\s\S]*?)\}/);
+/* ── v1.5.9: 높이 계산에 vh 자체를 쓰지 않는다 ─────── */
+// vh 가 0px 로 평가되는 웹뷰에서는 max-height:calc(100vh - 96px) 가 0 이 되어
+// 오늘 체크리스트(.checklist{flex:1;min-height:0})가 0px 으로 접혀 내용이 보이지 않았다.
+// 높이·최대높이에는 % 만 쓰고, 그 부모가 position:fixed(inset:0) 이라 % 가 뷰포트 기준으로 풀린다.
+t('높이(max-height·height·min-height)에 vh 를 쓰지 않는다', () => {
+  const hits = cssRules
+    .split('\n')
+    .map((line, i) => [i + 1, line])
+    .filter(([, line]) => /(?:^|[;{\s])(?:max-height|height|min-height)\s*:[^;]*\d(?:vh|vw)\b/.test(line))
+    .map(([n, line]) => `${n}행: ${line.trim()}`);
+  assert.deepEqual(hits, [], `높이는 % 로 잡는다(vh 는 웹뷰에서 0px) —\n${hits.join('\n')}`);
+});
+
+t('팝업 시트 높이는 % 로 잡는다', () => {
+  const panel = cssRules.match(/\.sheet-panel\{([\s\S]*?)\}/);
   assert.ok(panel, '.sheet-panel 규칙이 있어야 한다');
-  assert.match(panel[1], /max-height:min\(86vh,900px\)/);
+  assert.match(panel[1], /max-height:min\(86%,900px\)/);
 });
 
-t('설정·도감 고정 패널 높이는 vh 로 잡는다', () => {
-  assert.match(css, /max-height:calc\(100vh - 100px\)/);
+t('설정·도감 고정 패널 높이는 % 로 잡는다', () => {
+  assert.match(cssRules, /max-height:86%/);
 });
 
-t('모바일 하단 시트 높이는 vh 로 잡는다', () => {
-  assert.match(css, /max-height:88vh/);
+t('모바일 하단 시트 높이는 % 로 잡는다', () => {
+  assert.match(cssRules, /max-height:88%/);
+});
+
+t('오늘 카드의 높이 제한을 풀어 체크리스트가 접히지 않는다', () => {
+  const block = cssRules.match(/@media \(min-width:1024px\)\{([\s\S]*?)\n\}/);
+  assert.ok(block, '@media (min-width:1024px) 블록이 있어야 한다');
+  const today = block[1].match(/\.today-card\{([^}]*)\}/);
+  assert.ok(today, '.today-card 규칙이 있어야 한다');
+  assert.ok(!/max-height/.test(today[1]), 'v1.5.9 — today-card 에 max-height 를 두면 vh:0 인 웹뷰에서 체크리스트가 0px 으로 접힌다');
+});
+
+/* ── v1.5.9: backdrop-filter·등장 애니메이션 제거 ──── */
+t('backdrop-filter 를 쓰지 않는다(웹뷰 레이어 클리핑 방지)', () => {
+  const hits = cssRules
+    .split('\n')
+    .map((line, i) => [i + 1, line])
+    .filter(([, line]) => /backdrop-filter/.test(line))
+    .map(([n, line]) => `${n}행: ${line.trim()}`);
+  assert.deepEqual(hits, [], `backdrop-filter 는 fixed/overflow 와 겹치면 웹뷰에서 내용을 잘라낸다 —\n${hits.join('\n')}`);
+});
+
+t('체크리스트·도감·패널에 등장 애니메이션을 걸지 않는다', () => {
+  for (const anim of ['rowIn', 'sheetIn', 'sheetUp']) {
+    assert.ok(!new RegExp(`animation:\\s*${anim}\\b`).test(cssRules), `${anim} 애니메이션 사용처가 남아 있다`);
+  }
+  const item = cssRules.match(/\n\.item\{([\s\S]*?)\}/);
+  assert.ok(item, '.item 규칙이 있어야 한다');
+  assert.ok(!/animation/.test(item[1]), '.item 에 animation 이 있으면 웹뷰에서 행이 비어 보일 수 있다');
+  const cell = cssRules.match(/\n\.dex-cell\{([\s\S]*?)\}/);
+  assert.ok(cell, '.dex-cell 규칙이 있어야 한다');
+  assert.ok(!/animation/.test(cell[1]), '.dex-cell 에 animation 이 있으면 웹뷰에서 카드가 비어 보일 수 있다');
+});
+
+t('설정·도감 고정 패널과 시트 패널에 animation 이 없다', () => {
+  const view = cssRules.match(/@media \(min-width:768px\)\{[\s\S]*?body\[data-view="dex"\] \.view-dex,\s*body\[data-view="settings"\] \.view-settings\{([\s\S]*?)\n  \}/);
+  assert.ok(view, '768px 이상 설정·도감 패널 규칙이 있어야 한다');
+  assert.ok(!/animation/.test(view[1]), '패널에 animation 이 남아 있다');
+  const panel = cssRules.match(/\.sheet-panel\{([\s\S]*?)\}/);
+  assert.ok(!/animation/.test(panel[1]), '.sheet-panel 에 animation 이 남아 있다');
 });
 
 t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
@@ -105,14 +159,24 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.5.8');
-  assert.match(html, /css\/app\.css\?v=20261217g/);
-  assert.match(html, /js\/main\.js\?v=20261217g/);
-  assert.match(html, /v1\.5\.8/);
+  assert.equal(pkg.version, '1.5.9');
+  assert.match(html, /css\/app\.css\?v=20261218a/);
+  assert.match(html, /js\/main\.js\?v=20261218a/);
+  assert.match(html, /v1\.5\.9/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v31';/);
+  assert.match(swJs, /const VERSION = 'v32';/);
+});
+
+/* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
+t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
+  assert.match(html, /id="appVer"[^>]*>v1\.5\.9</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.5\.9'/);
+  assert.match(mainJs, /AndroidScreenBridge/);
+  assert.match(mainJs, /· 웹뷰/);
+  assert.match(mainJs, /showVersionBadge\(\);/);
+  assert.match(cssRules, /\.app-ver\{/);
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

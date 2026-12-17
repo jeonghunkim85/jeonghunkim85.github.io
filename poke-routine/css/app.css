@@ -37,7 +37,7 @@
 [hidden]{display:none !important}
 html{-webkit-text-size-adjust:100%}
 body{
-  margin:0;min-height:100vh;
+  margin:0;min-height:100%;   /* v1.5.9 — 100vh 대신 100%(높이 계산에 뷰포트 단위를 쓰지 않는다) */
   font-family:var(--font);
   font-size:16px;line-height:1.5;
   color:var(--ink);
@@ -88,9 +88,10 @@ img{max-width:100%}
 .topbar{
   position:sticky;top:0;z-index:50;
   padding:calc(8px + env(safe-area-inset-top,0px)) 0 8px;
-  background:rgba(255,253,247,.86);
-  backdrop-filter:saturate(1.4) blur(14px);
-  -webkit-backdrop-filter:saturate(1.4) blur(14px);
+  /* v1.5.9 — backdrop-filter 를 없앴다. Android WebView 에서 blur + position:sticky/fixed 조합이
+     합성 레이어를 만들면서 자식(체크리스트·팝업)의 높이 계산이 0 이 되거나 잘리는 일이 있었다.
+     대신 거의 불투명한 단색 배경으로 같은 느낌을 낸다. */
+  background:rgba(255,253,247,.96);
   border-bottom:1px solid rgba(239,231,218,.9);
 }
 .topbar-inner{
@@ -106,6 +107,9 @@ img{max-width:100%}
 .brand-text{font-weight:800}
 .topbar-mid{display:flex;align-items:center;gap:10px;flex:1;min-width:0;justify-content:center}
 .today-date{font-size:.92rem;font-weight:650;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* v1.5.9 — 지금 화면이 실제로 불러온 웹앱 버전(웹뷰 모드면 `v1.5.9 · 웹뷰`). 캐시에 묶인 화면을 바로 알아채려고 둔다. */
+.app-ver{flex:none;font-size:.68rem;font-weight:700;color:var(--faint);letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.app-ver.is-webview{color:#1D4ED8}
 .streak{
   flex:none;font-size:.8rem;font-weight:750;color:var(--orange-deep);
   background:var(--orange-soft);border:1px solid #FFE0C6;border-radius:999px;padding:3px 10px;
@@ -228,8 +232,8 @@ img{max-width:100%}
 .item{
   display:grid;grid-template-columns:52px minmax(0,1fr) auto 34px;align-items:center;gap:8px;
   padding:6px 6px 6px 2px;border-radius:var(--radius-sm);
+  /* v1.5.9 — 등장 애니메이션을 없앴다(웹뷰에서 행이 통째로 비어 보이던 문제의 잔여 원인 제거) */
   border:1px solid transparent;transition:background .15s ease,border-color .15s ease;
-  animation:rowIn .22s ease both;
 }
 @media (hover:hover){.item:hover{background:#FFFCF5;border-color:#F6EEDF}}
 .item.is-done{background:var(--green-soft);border-color:#D5F2E5}
@@ -330,7 +334,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 .dex-cell{
   position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;
   padding:8px 4px 7px;border-radius:14px;background:#FFFDF8;border:1px solid var(--line);
-  transition:transform .12s ease,box-shadow .12s ease;animation:rowIn .2s ease both;
+  transition:transform .12s ease,box-shadow .12s ease;   /* v1.5.9 — 등장 애니메이션 제거 */
 }
 .dex-cell:active{transform:scale(.96)}
 @media (hover:hover){.dex-cell:hover{box-shadow:var(--shadow-lift);border-color:#EADFC8}}
@@ -380,8 +384,8 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 
 /* ── 뷰(도감/설정) 표시 규칙 ────────────────────── */
 .view-backdrop{
-  position:fixed;inset:0;z-index:59;background:rgba(40,32,20,.34);
-  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  /* v1.5.9 — backdrop-filter 제거(fixed + overflow 와 겹치면 WebView 에서 레이어 클리핑이 났다) */
+  position:fixed;inset:0;z-index:59;background:rgba(40,32,20,.45);
   animation:fadeIn .18s ease both;
 }
 body[data-view="dex"] .view-dex,
@@ -392,10 +396,13 @@ body[data-view="settings"] .view-settings{display:block}
   body[data-view="settings"] .view-settings{
     position:fixed;top:78px;left:0;right:0;margin:0 auto;
     width:min(1060px,calc(100vw - 32px));
-    max-height:calc(100vh - 100px);   /* 뷰포트 단위는 vh 만 쓴다(태블릿 WebView 에서 동적 뷰포트 단위가 0px 로 평가됨) */
+    /* v1.5.9 — `calc(100vh - 100px)` 를 쓰지 않는다. 태블릿 WebView 는 vh 를 0px 로 평가하는 경우가 있어
+       max-height 가 0 이 되고, 그러면 설정·도감 패널이 제목 한 줄(패딩 높이)만 남은 납작한 띠가 된다.
+       부모가 position:fixed(inset:0) 인 뷰포트이므로 `%` 는 뷰포트 높이 기준으로 안정적으로 계산된다. */
+    max-height:86%;
     overflow:auto;
     z-index:61;padding:20px 22px;box-shadow:var(--shadow-lg);
-    animation:sheetIn .24s cubic-bezier(.2,1.1,.4,1) both;
+    /* v1.5.9 — 패널 등장 애니메이션 제거(웹뷰에서 첫 프레임에 멈추면 패널이 깨져 보였다) */
   }
 }
 
@@ -404,8 +411,7 @@ body[data-view="settings"] .view-settings{display:block}
   display:none;
   position:fixed;left:0;right:0;bottom:0;z-index:55;
   padding:6px 8px calc(6px + var(--safe-b));
-  background:rgba(255,253,247,.94);
-  backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);
+  background:rgba(255,253,247,.96);   /* v1.5.9 — backdrop-filter 제거(위 .topbar 와 같은 이유) */
   border-top:1px solid var(--line);
   justify-content:space-around;gap:2px;
 }
@@ -420,14 +426,15 @@ body[data-view="settings"] .view-settings{display:block}
 
 /* ── 시트(모달) ─────────────────────────────────── */
 .sheet{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
-.sheet-backdrop{position:absolute;inset:0;background:rgba(40,32,20,.4);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:fadeIn .16s ease both}
+.sheet-backdrop{position:absolute;inset:0;background:rgba(40,32,20,.45);animation:fadeIn .16s ease both}   /* v1.5.9 — backdrop-filter 제거 */
 .sheet-panel{
   position:relative;width:min(480px,100%);
-  max-height:min(86vh,900px);            /* 뷰포트 단위는 vh 만 쓴다 — v1.5.8 */
+  /* v1.5.9 — vh 대신 `%`. 부모 `.sheet` 가 position:fixed;inset:0 이라 `%` 가 뷰포트 높이로 정확히 풀린다.
+     (vh 가 0px 로 평가되는 태블릿 WebView 에서 max-height:0 → 납작한 띠가 되던 문제) */
+  max-height:min(86%,900px);
   overflow:auto;
   background:#fff;border-radius:22px;box-shadow:var(--shadow-lg);
   padding:20px 20px calc(18px + var(--safe-b));
-  animation:sheetIn .24s cubic-bezier(.2,1.1,.4,1) both;
 }
 .sheet-title{font-size:1.05rem;font-weight:800;letter-spacing:-.02em;margin-bottom:4px}
 .sheet-sub{font-size:.82rem;color:var(--muted);margin-bottom:14px;line-height:1.5}
@@ -476,12 +483,11 @@ body[data-view="settings"] .view-settings{display:block}
 .event-layer{
   position:fixed;inset:0;z-index:95;display:grid;place-items:center;
   background:radial-gradient(60% 60% at 50% 45%,rgba(255,240,200,.5),rgba(30,22,10,.62));
-  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
-  animation:fadeIn .2s ease both;
+  animation:fadeIn .2s ease both;   /* v1.5.9 — backdrop-filter 제거 */
 }
 .event-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:24px 30px;text-align:center}
 .event-kicker{font-size:.8rem;font-weight:850;letter-spacing:.06em;color:#FFF3D6;text-transform:none;text-shadow:0 2px 10px rgba(0,0,0,.35);animation:popUp .3s ease both}
-.event-sprite{position:relative;display:grid;place-items:center;width:min(62vw,240px);height:min(62vw,240px)}
+.event-sprite{position:relative;display:grid;place-items:center;width:min(62vw,240px);aspect-ratio:1/1}   /* v1.5.9 — height 대신 aspect-ratio(높이에 뷰포트 단위를 쓰지 않는다) */
 .event-sprite img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 14px 22px rgba(0,0,0,.4));animation:revealPop .6s cubic-bezier(.2,1.5,.4,1) both}
 .event-sprite .halo{position:absolute;inset:6%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,236,170,.95),rgba(255,236,170,0) 70%);animation:halo 1.4s ease-in-out infinite}
 .event-name{font-size:1.5rem;font-weight:900;color:#fff;letter-spacing:-.02em;text-shadow:0 3px 14px rgba(0,0,0,.45);animation:popUp .36s .08s ease both}
@@ -547,8 +553,11 @@ body[data-view="settings"] .view-settings{display:block}
   .sprite-egg{width:100px;height:120px}
 }
 @media (min-width:1024px){
-  .today-card{position:sticky;top:78px;max-height:calc(100vh - 96px)}
-  .checklist{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+  /* v1.5.9 — today-card 의 max-height(calc(100vh - 96px))를 없앴다. vh 가 0px 로 평가되면 max-height:0 이 되어
+     `.checklist{flex:1;min-height:0}` 이 0px 으로 접히고, 행은 그려지지만 보이지 않았다(오늘 체크리스트가 비어 보이던 문제).
+     높이 제한을 풀면 체크리스트는 항상 내용만큼 펼쳐진다. */
+  .today-card{position:sticky;top:78px}
+  .checklist{overscroll-behavior:contain}
   .stage-sprite{width:176px;height:168px}
   .sprite-img{width:132px;height:132px}
   .sprite-egg{width:104px;height:124px}
@@ -630,7 +639,7 @@ body[data-view="settings"] .view-settings{display:block}
   .view-backdrop{display:none !important}
   .toasts{bottom:calc(76px + var(--safe-b))}
   .sheet{padding:0;align-items:flex-end}
-  .sheet-panel{width:100%;border-radius:22px 22px 0 0;max-height:88vh;animation:sheetUp .26s cubic-bezier(.2,1.1,.4,1) both}
+  .sheet-panel{width:100%;border-radius:22px 22px 0 0;max-height:88%}   /* v1.5.9 — vh·등장 애니메이션 제거 */
   .field-label{min-width:0;flex-basis:100%}
   .segmented{width:100%}
   .segmented button{flex:1;padding:0 8px}
