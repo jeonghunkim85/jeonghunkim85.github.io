@@ -314,6 +314,20 @@ function laterKey(a, b) {
 }
 
 /**
+ * 도감에 이미 등록된 종 id 집합 — 알에서 새 종 뽑기·분기 진화에서 '미보유 우선'에 쓴다.
+ * 이로치 여부와 상관없이 종(speciesId) 기준으로 모은다.
+ */
+export function ownedSpeciesIds(state) {
+  const ids = new Set();
+  const list = state && state.pokemon && Array.isArray(state.pokemon.pokedex) ? state.pokemon.pokedex : [];
+  for (const e of list) {
+    const n = Number(e && e.speciesId);
+    if (Number.isFinite(n) && n > 0) ids.add(n);
+  }
+  return ids;
+}
+
+/**
  * 기존 세이브 보정: 예전에는 졸업할 때 최종 진화형 1마리만 등록되어 앞단계가 비어 있었다.
  * ① 옛 항목(speciesId=라인 첫 단계, finalId=최종형)을 최종형 항목으로 바로잡고
  * ② 앞 단계 항목을 만들어 채운다. ③ 같은 종+이로치 항목은 하나로 합친다.

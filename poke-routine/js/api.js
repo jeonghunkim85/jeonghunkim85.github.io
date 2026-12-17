@@ -197,41 +197,82 @@ function findNode(node, id) {
 /* ── 무작위 종 선택 (포획률 가중치) ─────────────── */
 export const EGG_TIER_CAP = { normal: 255, great: 120, rare: 45 };
 
-/** maxCap을 주면 포획률이 그 이하인 종만 뽑는다(아직 정보를 모르는 종은 120으로 본다). */
-export function pickRandomSpeciesId(opts = {}) {
-  const maxCap = Number(opts.maxCap) || 255;
-  let total = 0;
-  const weights = new Array(MAX_DEX + 1);
+/**
+ * 도감 보유 종 id 집합 — 알 종 뽑기·분기 진화에서 '아직 없는 종 우선'에 쓴다.
+ * Set·배열·undefined 어느 쪽으로 와도 숫자 id 의 Set 으로 맞춘다.
+ */
+export function toOwnedSet(ownedIds) {
+  const set = new Set();
+  if (!ownedIds) return set;
+  const list = ownedIds instanceof Set ? ownedIds : (Array.isArray(ownedIds) ? ownedIds : null);
+  if (!list) return set;
+  for (const v of list) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) set.add(n);
+  }
+  return set;
+}
+
+function speciesWeights(maxCap) {
+  const weights = new Array(MAX_DEX + 1).fill(0);
   for (let id = 1; id <= MAX_DEX; id += 1) {
     const c = cache.species[id];
-    let w;
     if (c) {
       const cap = Number(c.cap) || 120;
-      w = cap > maxCap ? 0 : (c.legendary ? 4 : Math.max(4, Math.min(255, cap)));
+      weights[id] = cap > maxCap ? 0 : (c.legendary ? 4 : Math.max(4, Math.min(255, cap)));
     } else {
-      w = maxCap >= 120 ? 110 : 0;
+      weights[id] = maxCap >= 120 ? 110 : 0;
     }
-    weights[id] = w;
-    total += w;
+  }
+  return weights;
+}
+
+/** 가중치 배열에서 하나를 뽑는다. allow(id) 가 false 인 종은 후보에서 뺀다. */
+function pickWeighted(weights, rng, allow) {
+  let total = 0;
+  for (let id = 1; id < weights.length; id += 1) {
+    if ((!allow || allow(id)) && weights[id] > 0) total += weights[id];
   }
   if (!(total > 0)) return 0;
-  let r = Math.random() * total;
-  for (let id = 1; id <= MAX_DEX; id += 1) {
-    r -= weights[id];
+  let r = rng() * total;
+  let last = 0;
+  for (let id = 1; id < weights.length; id += 1) {
+    const w = weights[id];
+    if (!(w > 0) || (allow && !allow(id))) continue;
+    last = id;
+    r -= w;
     if (r <= 0) return id;
   }
-  return 1;
+  return last;
+}
+
+/**
+ * maxCap을 주면 포획률이 그 이하인 종만 뽑는다(아직 정보를 모르는 종은 120으로 본다).
+ * ownedIds 를 주면 도감에 없는 종만 먼저 뽑고, 그런 종이 하나도 없을 때만 전체에서 뽑는다.
+ */
+export function pickRandomSpeciesId(opts = {}) {
+  const maxCap = Number(opts.maxCap) || 255;
+  const rng = typeof opts.random === 'function' ? opts.random : Math.random;
+  const weights = speciesWeights(maxCap);
+  const owned = toOwnedSet(opts.ownedIds);
+  if (owned.size) {
+    const fresh = pickWeighted(weights, rng, (id) => !owned.has(id));
+    if (fresh) return fresh;
+  }
+  return pickWeighted(weights, rng, null);
 }
 
 /**
  * 등급별 알에서 나올 종을 뽑는다.
  * 일반 알 = 전체, 고급 알 = captureRate ≤ 120, 희귀 알 = captureRate ≤ 45(스타터·전설 등)
  */
-export async function pickEggSpeciesId(tier = 'normal') {
+export async function pickEggSpeciesId(tier = 'normal', opts = {}) {
   const maxCap = EGG_TIER_CAP[tier] || 255;
-  if (maxCap >= 255) return pickRandomSpeciesId();
+  const rng = typeof opts.random === 'function' ? opts.random : Math.random;
+  const owned = toOwnedSet(opts.ownedIds);
+  if (maxCap >= 255) return pickRandomSpeciesId({ ownedIds: owned, random: rng });
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const id = pickRandomSpeciesId({ maxCap });
+    const id = pickRandomSpeciesId({ maxCap, ownedIds: owned, random: rng });
     if (!id) break;
     let sp = null;
     try { sp = await species(id); } catch (e) { sp = null; }
@@ -241,19 +282,51 @@ export async function pickEggSpeciesId(tier = 'normal') {
       return id;
     }
   }
-  /* 캐시에 조건에 맞는 종이 없으면 후보를 직접 조회해 찾는다 */
+  /* 캐시에 조건에 맞는 종이 없으면 후보를 직접 조회해 찾는다 — 미보유 종을 먼저 찾고, 없으면 보유 종으로 */
+  let ownedFallback = 0;
   for (let i = 0; i < 12; i += 1) {
-    const id = 1 + Math.floor(Math.random() * MAX_DEX);
+    const id = 1 + Math.floor(rng() * MAX_DEX);
     try {
       const sp = await species(id);
-      if ((Number(sp.cap) || 120) <= maxCap) return id;
+      if ((Number(sp.cap) || 120) > maxCap) continue;
+      if (!owned.size || !owned.has(id)) return id;
+      if (!ownedFallback) ownedFallback = id;
     } catch (e) { /* 다음 후보 */ }
   }
-  return pickRandomSpeciesId();
+  if (ownedFallback) return ownedFallback;
+  return pickRandomSpeciesId({ ownedIds: owned, random: rng });
+}
+
+/* ── 분기 진화 선택(도감 미보유 우선) ─────────────── */
+/** 이 분기(자기 자신 + 하위 진화형)에 도감에 없는 종이 하나라도 있는가 */
+export function hasUnownedInBranch(node, owned) {
+  if (!node) return false;
+  if (!owned || !owned.has(Number(node.id))) return true;
+  return (node.to || []).some((child) => hasUnownedInBranch(child, owned));
+}
+
+/**
+ * 분기 진화에서 다음 단계를 고른다.
+ * ① 직접 미보유 진화형, ② 그 단계는 이미 있어도 더 아래에 미보유 진화형이 있는 분기 — 둘을 우선 후보로 묶고,
+ * ③ 분기 전체(하위 포함)를 이미 다 모았을 때만 모든 선택지에서 무작위로 고른다.
+ */
+export function pickEvolutionBranch(options, ownedIds, rng = Math.random) {
+  const list = Array.isArray(options) ? options.filter(Boolean) : [];
+  if (!list.length) return null;
+  const owned = toOwnedSet(ownedIds);
+  const fresh = owned.size ? list.filter((node) => hasUnownedInBranch(node, owned)) : [];
+  const pool = fresh.length ? fresh : list;
+  const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
+  return pool[idx];
 }
 
 /* ── 한 진화 라인 확정 ──────────────────────────── */
+/**
+ * 알의 진화 라인을 확정한다. opts.ownedIds(도감 보유 종) 를 주면 분기에서 아직 없는 진화형을 먼저 고른다.
+ */
 export async function resolveLine(id, opts = {}) {
+  const owned = toOwnedSet(opts.ownedIds);
+  const rng = typeof opts.random === 'function' ? opts.random : Math.random;
   let sp = await species(id);
   let guard = 0;
   while (sp.from && guard < 6) {
@@ -269,8 +342,7 @@ export async function resolveLine(id, opts = {}) {
   const path = [node];
   let g2 = 0;
   while (node.to.length && path.length < 3 && g2 < 5) {
-    const options = node.to;
-    node = options[Math.floor(Math.random() * options.length)];
+    node = pickEvolutionBranch(node.to, owned, rng) || node.to[0];
     path.push(node);
     g2 += 1;
   }
@@ -285,7 +357,7 @@ export async function resolveLine(id, opts = {}) {
     baseId: ids[0],
     chainIds: ids,
     names,
-    isShiny: Math.random() < (Number.isFinite(Number(opts.shinyRate)) ? Number(opts.shinyRate) : SHINY_RATE),
+    isShiny: rng() < (Number.isFinite(Number(opts.shinyRate)) ? Number(opts.shinyRate) : SHINY_RATE),
   };
 }
 

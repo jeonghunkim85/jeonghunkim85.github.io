@@ -76,10 +76,13 @@ async function ensureEgg(force) {
   eggBusy = true;
   try {
     const tier = cur.eggTier || 'normal';
-    const rate = game.shinyRateOf(getState());
-    const speciesId = await api.pickEggSpeciesId(tier);
+    const st0 = getState();
+    const rate = game.shinyRateOf(st0);
+    /* 도감에 없는 종을 먼저 뽑고, 분기 진화에서도 아직 없는 진화형을 먼저 고른다 */
+    const ownedIds = game.ownedSpeciesIds(st0);
+    const speciesId = await api.pickEggSpeciesId(tier, { ownedIds });
     if (!speciesId) throw new Error('알 종을 뽑지 못했습니다.');
-    const line = await api.resolveLine(speciesId, { shinyRate: rate });
+    const line = await api.resolveLine(speciesId, { shinyRate: rate, ownedIds });
     const now = getState();
     const target = now.pokemon.current;
     if (target && !target.speciesId) {
