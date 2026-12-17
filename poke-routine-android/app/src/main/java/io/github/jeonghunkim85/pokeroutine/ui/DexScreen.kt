@@ -1,5 +1,7 @@
 package io.github.jeonghunkim85.pokeroutine.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +48,7 @@ import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 
 /**
- * 도감 — 진화 단계별로 등록된 포켓몬을 세대·이로치·이름/번호로 찾아본다.
+ * 도감 — 진화 단계별로 등록된 포켓몬을 세대·등급·이로치·이름/번호로 찾아본다.
  * 웹앱 js/dex.js 와 같은 필터·표시 규칙.
  */
 @Composable
@@ -55,15 +57,35 @@ fun DexScreen(vm: AppViewModel) {
     val rev = vm.revision
     var gen by remember { mutableIntStateOf(0) }
     var shinyOnly by remember { mutableStateOf(false) }
+    var rarityFilter by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<DexEntry?>(null) }
 
     val all = vm.dexEntries()
+
+    /* 등급 필터 — 배지와 같은 기준(그 진화 라인의 최종형 종)의 등급을 한 번 모아 둔다 */
+    var rarityMap by remember(all.size) { mutableStateOf<Map<Int, PokeApi.Rarity>>(emptyMap()) }
+    val rarityIds = remember(all.size, all.firstOrNull()?.id) {
+        all.map { dexRarityId(it) }.filter { it > 0 }.distinct()
+    }
+    LaunchedEffect(rarityIds) {
+        val known = HashMap<Int, PokeApi.Rarity>()
+        for (id in rarityIds) {
+            val sp = runCatching { PokeApi.species(id) }.getOrNull() ?: continue
+            known[id] = sp.rarity
+        }
+        rarityMap = known
+    }
+
     val shown = all.filter { e ->
-        (gen == 0 || Util.generationOf(e.speciesId) == gen) &&
-            (!shinyOnly || e.isShiny) &&
-            (query.isBlank() || e.name.contains(query.trim(), ignoreCase = true) ||
-                e.dexNo.toString().contains(query.trim().replace("#", "").replace("No.", "")))
+        dexMatches(
+            e,
+            gen = gen,
+            shinyOnly = shinyOnly,
+            rarityFilter = rarityFilter,
+            rarityKey = rarityMap[dexRarityId(e)]?.key,
+            query = query,
+        )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -84,6 +106,16 @@ fun DexScreen(vm: AppViewModel) {
                     onClick = { gen = g },
                     primary = gen == g,
                 )
+            }
+        }
+        /* 등급 필터 — 세대·이로치·검색 필터와 AND 로 함께 걸린다 */
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(vertical = 2.dp).horizontalScroll(rememberScrollState()),
+        ) {
+            SmallButton(text = "전체 등급", onClick = { rarityFilter = "all" }, primary = rarityFilter == "all")
+            for (r in PokeApi.Rarity.entries) {
+                SmallButton(text = r.label, onClick = { rarityFilter = r.key }, primary = rarityFilter == r.key)
             }
         }
         OutlinedTextField(
@@ -227,4 +259,37 @@ private fun DexDetailDialog(e: DexEntry, onDismiss: () -> Unit) {
 private fun dayText(key: String): String {
     val d = Util.parseDateKey(key) ?: return key
     return "${d.year}.${Util.pad2(d.monthValue)}.${Util.pad2(d.dayOfMonth)}"
+}
+
+/* ── 필터 규칙(단위 테스트 대상) — 웹앱 js/dex.js · js/util.js dexMatches 와 같다 ── */
+
+/** 등급을 볼 때 쓰는 종 id — 배지와 같이 그 진화 라인의 최종형 종을 기준으로 한다. */
+internal fun dexRarityId(e: DexEntry): Int = if (e.finalId > 0) e.finalId else e.speciesId
+
+/** 등급 필터: 'all' 은 모두 통과, 등급을 아직 모르면(null) 등급 필터에서는 빠진다. */
+internal fun rarityMatches(rarityKey: String?, filter: String): Boolean {
+    if (filter.isEmpty() || filter == "all") return true
+    return rarityKey != null && rarityKey == filter
+}
+
+/** 도감 AND 필터 — 세대 · 등급 · 이로치 · 이름/번호 검색을 모두 함께 만족해야 보인다. */
+internal fun dexMatches(
+    e: DexEntry,
+    gen: Int,
+    shinyOnly: Boolean,
+    rarityFilter: String,
+    rarityKey: String?,
+    query: String,
+): Boolean {
+    if (gen != 0 && Util.generationOf(e.speciesId) != gen) return false
+    if (shinyOnly && !e.isShiny) return false
+    if (!rarityMatches(rarityKey, rarityFilter)) return false
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    if (e.name.contains(q, ignoreCase = true)) return true
+    /* 번호는 원래 값(39)과 표기형(0039·No.0039) 모두로 찾는다 */
+    val digits = q.replace("No.", "").replace("#", "").filter { it.isDigit() }
+    if (digits.isEmpty()) return false
+    val no = e.dexNo.toString()
+    return no.contains(digits) || no.padStart(4, '0').contains(digits)
 }
