@@ -12,6 +12,7 @@ import { toast } from './ui-kit.js';
 import * as lock from './lock.js';
 import * as sync from './sync.js';
 import * as shop from './shop.js';
+import * as history from './history.js';
 
 /* 진단용 오류 수집(콘솔을 볼 수 없는 환경에서도 상태 확인 가능) */
 window.__pkErrors = [];
@@ -57,6 +58,7 @@ function rollover() {
   game.normalizePokemonForNewDay(st, prev, today);
   st.meta.activeDate = today;
   game.ensureTodayLog(st, today, carried);
+  history.pruneHistory(st);
   store.saveState(st);
   return true;
 }
@@ -82,6 +84,8 @@ async function ensureEgg(force) {
     const target = now.pokemon.current;
     if (target && !target.speciesId) {
       game.applyEggSpecies(target, line);
+      /* 종이 늦게 정해진 알의 기록(이름='알')을 지금 종 이름으로 고친다 */
+      history.resolvePendingPokemon(now, target);
       store.saveState(now);
       render();
     }

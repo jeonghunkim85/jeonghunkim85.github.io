@@ -3,6 +3,7 @@ import {
   dateKey, weekdayOf, addDays, nowHHMM, hhmmToMin, uid, clamp, round1, generationOf,
 } from './util.js';
 import { DEFAULT_ROUTINES } from './store.js';
+import * as history from './history.js';
 
 export const GRADUATE_XP = 100;
 export const THRESHOLDS = [30, 60, 85];
@@ -431,10 +432,23 @@ export function reconcileProgression(state) {
 
     if (idx > cur) {
       for (let i = cur + 1; i <= idx; i += 1) {
+        /* 기록: 이 단계 포켓몬이 도감에 처음 들어가는지 먼저 확인한다(신규 등록/이미 등록 구분) */
+        const stageIdx = dexStageIndexFor(i, Array.isArray(p.chainIds) ? p.chainIds.length : 0);
+        const stageSpecies = Array.isArray(p.chainIds) && p.chainIds[stageIdx] ? p.chainIds[stageIdx] : p.speciesId;
+        const stageKey = stageSpecies ? dexKeyOf(stageSpecies, p.isShiny) : null;
+        const hadDex = stageKey
+          ? state.pokemon.pokedex.some((e) => e.key === stageKey || dexKeyOf(e.speciesId, e.isShiny) === stageKey)
+          : false;
         p.stage = STAGE_KEYS[i];
         if (i === 1 && !p.hatchedAt) p.hatchedAt = key;
         /* 부화·진화하는 순간 해당 단계 포켓몬을 도감에 개별 등록 */
         registerStagesUpTo(state, p, i);
+        history.addPokemon(state, p, {
+          stage: i,
+          source: i === 1 ? 'hatch' : 'evolve',
+          isNew: !hadDex,
+          note: history.pokemonNote(i === 1 ? 'hatch' : 'evolve', i, p.eggTier),
+        });
         events.push({
           type: i === 1 ? 'hatch' : 'evolve',
           stageIndex: i,
@@ -452,8 +466,20 @@ export function reconcileProgression(state) {
     if (graduating) {
       // 종 정보가 아직 도착하지 않은 알은 도감에 넣지 않는다(다음 갱신 때 처리)
       if (!p.speciesId) break;
+      const chainLen = Math.max(1, Math.min(3, Array.isArray(p.chainIds) ? p.chainIds.length : 1));
+      const finalSpecies = Array.isArray(p.chainIds) && p.chainIds[chainLen - 1] ? p.chainIds[chainLen - 1] : p.speciesId;
+      const finalKey = finalSpecies ? dexKeyOf(finalSpecies, p.isShiny) : null;
+      const hadFinal = finalKey
+        ? state.pokemon.pokedex.some((e) => e.key === finalKey || dexKeyOf(e.speciesId, e.isShiny) === finalKey)
+        : false;
       events.push({ type: 'graduate', pokemon: snapshotForEvent(p, stageVisual(p)), xp: GRADUATE_XP });
       addToPokedex(state, p);
+      history.addPokemon(state, p, {
+        stage: chainLen,
+        source: 'graduate',
+        isNew: !hadFinal,
+        note: history.pokemonNote('graduate', chainLen, p.eggTier),
+      });
       const leftover = Math.max(0, xp - GRADUATE_XP);
       state.pokemon.current = newEgg(state, { xpBase: leftover, xpBaseDate: key, xpBaseDayValue: dayXp });
       continue;

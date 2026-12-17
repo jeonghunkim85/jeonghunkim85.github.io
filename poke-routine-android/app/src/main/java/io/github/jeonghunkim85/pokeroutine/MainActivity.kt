@@ -58,6 +58,7 @@ import io.github.jeonghunkim85.pokeroutine.ui.ConfirmDialog
 import io.github.jeonghunkim85.pokeroutine.ui.DexScreen
 import io.github.jeonghunkim85.pokeroutine.ui.DriveConflictDialog
 import io.github.jeonghunkim85.pokeroutine.ui.EventDialog
+import io.github.jeonghunkim85.pokeroutine.ui.HistoryScreen
 import io.github.jeonghunkim85.pokeroutine.ui.ImportPreviewDialog
 import io.github.jeonghunkim85.pokeroutine.ui.ItemMenuDialog
 import io.github.jeonghunkim85.pokeroutine.ui.PinPadDialog
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String, val icon: String) {
     TODAY("오늘 할 일", "✅"),
     RECORD("월별 기록", "📅"),
+    HISTORY("기록", "📜"),
     DEX("도감", "📖"),
     SETTINGS("설정", "⚙️"),
 }
@@ -200,10 +202,16 @@ private fun AppRoot(vm: AppViewModel) {
                     onAddItem = { askParent("오늘 할 일을 추가하려면 부모님 비밀번호가 필요해요.") { addItemOpen = true } },
                     onItemMenu = { id -> askParent("항목을 수정하거나 삭제하려면 부모님 비밀번호가 필요해요.") { itemMenuId = id } },
                     onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." },
+                    onHistory = { tab = Tab.HISTORY },
                 )
                 Tab.RECORD -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(8.dp))
                     RecordScreen(vm, onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." })
+                    Spacer(Modifier.height(20.dp))
+                }
+                Tab.HISTORY -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    HistoryScreen(vm)
                     Spacer(Modifier.height(20.dp))
                 }
                 Tab.DEX -> Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
@@ -326,6 +334,7 @@ private fun TodayTab(
     onAddItem: () -> Unit,
     onItemMenu: (String) -> Unit,
     onUnlock: () -> Unit,
+    onHistory: () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
@@ -334,7 +343,7 @@ private fun TodayTab(
                 Box(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
                     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Spacer(Modifier.height(8.dp))
-                        TodayScreenContent(vm, onShop, onAddItem, onItemMenu)
+                        TodayScreenContent(vm, onShop, onAddItem, onItemMenu, onHistory)
                         Spacer(Modifier.height(20.dp))
                     }
                 }
@@ -353,7 +362,7 @@ private fun TodayTab(
                     .padding(horizontal = 14.dp),
             ) {
                 Spacer(Modifier.height(8.dp))
-                TodayScreenContent(vm, onShop, onAddItem, onItemMenu)
+                TodayScreenContent(vm, onShop, onAddItem, onItemMenu, onHistory)
                 Spacer(Modifier.height(20.dp))
             }
         }
@@ -365,8 +374,14 @@ private fun TodayTab(
  * 이 래퍼가 항목을 그대로 펼쳐 준다(중첩 스크롤 방지).
  */
 @Composable
-private fun TodayScreenContent(vm: AppViewModel, onShop: () -> Unit, onAddItem: () -> Unit, onItemMenu: (String) -> Unit) {
+private fun TodayScreenContent(
+    vm: AppViewModel,
+    onShop: () -> Unit,
+    onAddItem: () -> Unit,
+    onItemMenu: (String) -> Unit,
+    onHistory: () -> Unit,
+) {
     Column {
-        TodayScreen(vm, onShop, onAddItem, onItemMenu)
+        TodayScreen(vm, onShop, onAddItem, onItemMenu, onHistory)
     }
 }

@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jeonghunkim85.pokeroutine.WidgetSync
 import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
+import io.github.jeonghunkim85.pokeroutine.data.HistoryEntry
 import io.github.jeonghunkim85.pokeroutine.data.LegacyMigration
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.Routine
@@ -22,6 +23,7 @@ import io.github.jeonghunkim85.pokeroutine.drive.DriveSync
 import io.github.jeonghunkim85.pokeroutine.drive.DriveSyncLogic
 import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
 import io.github.jeonghunkim85.pokeroutine.game.Game
+import io.github.jeonghunkim85.pokeroutine.game.History
 import io.github.jeonghunkim85.pokeroutine.game.Shop
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 import kotlinx.coroutines.Dispatchers
@@ -240,6 +242,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Game.normalizePokemonForNewDay(state, prev, today)
         state.meta.activeDate = today
         Game.ensureTodayLog(state, today, carried)
+        History.prune(state)
         selectedDate = today
         val d = Util.parseDateKey(today) ?: java.time.LocalDate.now()
         calYear = d.year
@@ -309,6 +312,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val target = state.pokemon.current
                 if (target != null && target.speciesId == null) {
                     Game.applyEggSpecies(target, line.toGameLine())
+                    /* 종이 늦게 정해진 알의 기록(이름='알')을 지금 종 이름으로 고친다 */
+                    History.resolvePendingPokemon(state, target)
                     persist()
                     WidgetSync.push(ctx, state)
                     refresh(announce = false)
@@ -943,6 +948,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun streak(): Int = Game.streak(state)
 
     fun levelOf(xp: Double): Int = Game.levelOf(xp)
+
+    /* ── 활동 기록 ─────────────────────────────────── */
+
+    /** 최근 보관 기간(7일) 기록을 날짜별로 묶어서 보여 준다 — 부모님 잠금과 무관하게 열린다 */
+    fun historyGroups(days: Int = History.KEEP_DAYS): List<History.DayGroup> {
+        val today = state.meta.activeDate.ifEmpty { Util.dateKey() }
+        return History.groupByDate(History.recent(state, days), today)
+    }
+
+    fun historyToday(): String = state.meta.activeDate.ifEmpty { Util.dateKey() }
+
+    fun historySummary(e: HistoryEntry): String = History.summary(e)
+
+    fun historyKindText(kind: String): String = History.KIND_TEXT[kind] ?: "기록"
 
     fun bubbleText(): String {
         val stats = Game.dayStats(state, state.meta.activeDate)

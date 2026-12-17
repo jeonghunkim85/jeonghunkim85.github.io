@@ -91,6 +91,37 @@
     "xp": 85,
     "xpBase": 25
   },
+  "historyCount": 4,
+  "history": [
+    {
+      "id": "hi_mxreeqp6x96zs",
+      "kind": "pokemon",
+      "name": "장크로다일",
+      "date": "2026-12-14",
+      "source": "evolve"
+    },
+    {
+      "id": "hi_fixture3",
+      "kind": "item_use",
+      "name": "이상한 사탕",
+      "date": "2026-12-14",
+      "source": "use"
+    },
+    {
+      "id": "hi_fixture2",
+      "kind": "item_get",
+      "name": "고급 알",
+      "date": "2026-12-13",
+      "source": "shop"
+    },
+    {
+      "id": "hi_fixture1",
+      "kind": "pokemon",
+      "name": "리아코",
+      "date": "2026-12-12",
+      "source": "hatch"
+    }
+  ],
   "widget": {
     "pokemonName": "장크로다일",
     "stageLabel": "2진화",

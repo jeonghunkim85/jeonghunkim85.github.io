@@ -1,6 +1,7 @@
 package io.github.jeonghunkim85.pokeroutine.game
 
 import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
+import io.github.jeonghunkim85.pokeroutine.data.HistoryEntry
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.SaveState
 import io.github.jeonghunkim85.pokeroutine.data.Util
@@ -79,6 +80,18 @@ object Shop {
             addBagItem(state, "candy", DAILY_GOAL_BONUS_CANDY)
             bonus = DAILY_GOAL_BONUS_COINS
             candy = DAILY_GOAL_BONUS_CANDY
+            val candyItem = itemOf("candy")
+            History.addItem(
+                state = state,
+                kind = HistoryEntry.KIND_ITEM_GET,
+                name = candyItem?.name ?: "이상한 사탕",
+                emoji = candyItem?.emoji ?: "🍬",
+                qty = DAILY_GOAL_BONUS_CANDY,
+                coins = DAILY_GOAL_BONUS_COINS,
+                itemId = "candy",
+                source = "bonus",
+                note = "하루 목표 100% 달성 보너스",
+            )
         }
         return CoinResult(gained, bonus, candy)
     }
@@ -101,6 +114,17 @@ object Shop {
         if (coins < cost) return BuyResult(false, "coins", item, n, cost, coins)
         state.coins = coins - cost
         if (item.unique) state.shinyCharm = true else addBagItem(state, item.id, n)
+        History.addItem(
+            state = state,
+            kind = HistoryEntry.KIND_ITEM_GET,
+            name = item.name,
+            emoji = item.emoji,
+            qty = n,
+            coins = -cost,
+            itemId = item.id,
+            source = "shop",
+            note = "상점에서 구매",
+        )
         return BuyResult(true, null, item, n, cost, state.coins)
     }
 
@@ -119,6 +143,10 @@ object Shop {
             if (!state.shinyCharm) return SellResult(false, "empty", item)
             state.shinyCharm = false
             state.coins = coinBalance(state) + item.price
+            History.addItem(
+                state = state, kind = HistoryEntry.KIND_ITEM_SELL, name = item.name, emoji = item.emoji,
+                qty = 1, coins = item.price, itemId = item.id, source = "sell", note = "되팔기",
+            )
             return SellResult(true, null, item, 1, item.price)
         }
         val have = bagCount(state, id)
@@ -127,6 +155,10 @@ object Shop {
         val refund = item.price * count
         addBagItem(state, id, -count)
         state.coins = coinBalance(state) + refund
+        History.addItem(
+            state = state, kind = HistoryEntry.KIND_ITEM_SELL, name = item.name, emoji = item.emoji,
+            qty = count, coins = refund, itemId = item.id, source = "sell", note = "되팔기",
+        )
         return SellResult(true, null, item, count, refund)
     }
 
@@ -146,6 +178,12 @@ object Shop {
         if (state.pokemon.current == null) return UseResult(false, "no-pokemon")
         addBagItem(state, "candy", -1)
         val granted = Game.grantXp(state, CANDY_XP)
+        val candy = itemOf("candy")
+        History.addItem(
+            state = state, kind = HistoryEntry.KIND_ITEM_USE, name = candy?.name ?: "이상한 사탕",
+            emoji = candy?.emoji ?: "🍬", qty = 1, xp = granted, itemId = "candy", source = "use",
+            note = "지금 포켓몬에게 XP",
+        )
         return UseResult(true, null, granted)
     }
 
@@ -160,6 +198,11 @@ object Shop {
         val from = p.nature
         val to = pool[Game.random.nextInt(pool.size)]
         p.nature = to
+        val mint = itemOf("mint")
+        History.addItem(
+            state = state, kind = HistoryEntry.KIND_ITEM_USE, name = mint?.name ?: "성격 민트",
+            emoji = mint?.emoji ?: "🌿", qty = 1, itemId = "mint", source = "use", note = "성격 $from → $to",
+        )
         return UseResult(true, null, 0.0, from, to)
     }
 
@@ -177,6 +220,11 @@ object Shop {
         addBagItem(state, id, -1)
         val egg = Game.newEgg(state, xpBaseDate = key, xpBaseDayValue = stats.xpEarned, eggTier = item.egg)
         state.pokemon.current = egg
+        History.addItem(
+            state = state, kind = HistoryEntry.KIND_ITEM_USE, name = item.name, emoji = item.emoji,
+            qty = 1, itemId = item.id, source = "use",
+            note = if (prev != null) "${if (prev.stage == CurrentPokemon.STAGE_EGG) "알" else prev.name.ifEmpty { "포켓몬" }} → 새 알" else "새 알로 교체",
+        )
         return UseResult(
             ok = true,
             tier = item.egg,

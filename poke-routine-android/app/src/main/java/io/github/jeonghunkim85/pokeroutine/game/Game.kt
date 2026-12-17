@@ -471,9 +471,24 @@ object Game {
 
             if (idx > cur) {
                 for (i in (cur + 1)..idx) {
+                    /* 기록: 이 단계 포켓몬이 도감에 처음 들어가는지 먼저 확인한다(신규 등록/이미 등록 구분) */
+                    val stageIdx = dexStageIndexFor(i, p.chainIds.size)
+                    val stageSpecies = p.chainIds.getOrNull(stageIdx) ?: p.speciesId
+                    val stageKey = stageSpecies?.let { dexKeyOf(it, p.isShiny) }
+                    val hadDex = stageKey != null && state.pokemon.pokedex.any {
+                        it.key == stageKey || dexKeyOf(it.speciesId, it.isShiny) == stageKey
+                    }
                     p.stage = STAGE_KEYS[i]
                     if (i == 1 && p.hatchedAt == null) p.hatchedAt = key
                     registerStagesUpTo(state, p, i)
+                    History.addPokemon(
+                        state = state,
+                        p = p,
+                        stage = i,
+                        source = if (i == 1) "hatch" else "evolve",
+                        isNew = !hadDex,
+                        note = History.pokemonNote(if (i == 1) "hatch" else "evolve", i, p.eggTier),
+                    )
                     events.add(Event(
                         type = if (i == 1) "hatch" else "evolve",
                         stageIndex = i,
@@ -490,8 +505,22 @@ object Game {
             if (graduating) {
                 // 종 정보가 아직 도착하지 않은 알은 도감에 넣지 않는다(다음 갱신 때 처리)
                 if (p.speciesId == null) break
+                val chainLen = maxOf(1, minOf(3, p.chainIds.size))
+                val finalSpecies = p.chainIds.getOrNull(chainLen - 1) ?: p.speciesId
+                val finalKey = finalSpecies?.let { dexKeyOf(it, p.isShiny) }
+                val hadFinal = finalKey != null && state.pokemon.pokedex.any {
+                    it.key == finalKey || dexKeyOf(it.speciesId, it.isShiny) == finalKey
+                }
                 events.add(Event("graduate", stageVisual(p).stageIndex, snapshotForEvent(p, stageVisual(p)), GRADUATE_XP))
                 addToPokedex(state, p)
+                History.addPokemon(
+                    state = state,
+                    p = p,
+                    stage = chainLen,
+                    source = "graduate",
+                    isNew = !hadFinal,
+                    note = History.pokemonNote("graduate", chainLen, p.eggTier),
+                )
                 val leftover = maxOf(0.0, xp - GRADUATE_XP)
                 state.pokemon.current = newEgg(state, xpBase = leftover, xpBaseDate = key, xpBaseDayValue = dayXp)
                 continue

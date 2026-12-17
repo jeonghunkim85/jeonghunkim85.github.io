@@ -3,7 +3,7 @@ import { getState, refresh } from './context.js';
 import * as game from './game.js';
 import { spriteChain, pokemonInfo } from './api.js';
 import {
-  $sel, $all, esc, formatDateLong, formatDateShort, keyToDate, WEEKDAYS,
+  $sel, $all, esc, formatDateLong, formatDateShort, keyToDate, WEEKDAYS, dateKey,
   minutesLeft, humanLeft, generationOf, nowMinutes,
 } from './util.js';
 import { toast, openSheet, closeSheet, loadSprite, dexNoText, confirmSheet, bindSheetOnce, applyRarityBadge } from './ui-kit.js';
@@ -11,6 +11,7 @@ import { sfx } from './fx.js';
 import { renderDex } from './dex.js';
 import { renderSettings, openRoutineEditor } from './settings.js';
 import { openShop } from './shop.js';
+import * as history from './history.js';
 import * as lock from './lock.js';
 
 const uiState = {
@@ -551,6 +552,48 @@ export async function openAddItem() {
   });
 }
 
+/* ── 기록 보기 ────────────────────────────────────── */
+function histRow(e) {
+  const qty = e.kind === 'pokemon' ? '' : (e.qty > 1 ? ` <b class="hist-qty">×${e.qty}</b>` : '');
+  const badge = e.kind === 'pokemon' && e.isNew ? ' <span class="hist-new">새 등록</span>' : '';
+  const detail = history.entrySummary(e);
+  return `<li class="hist-row kind-${e.kind}">
+    <span class="hist-time">${esc(e.time)}</span>
+    <span class="hist-ico" aria-hidden="true">${esc(e.emoji)}</span>
+    <span class="hist-main">
+      <span class="hist-name">${esc(e.name)}${qty}${badge}</span>
+      ${detail ? `<span class="hist-detail">${esc(detail)}</span>` : ''}
+    </span>
+    <span class="hist-kind">${esc(history.KIND_TEXT[e.kind] || '기록')}</span>
+  </li>`;
+}
+
+/** 기록 보기 시트 — 오늘·어제·그제… 날짜별로 최근 7일 기록을 보여 준다(부모님 잠금 없이) */
+export function openHistory() {
+  const st = state();
+  if (!st) return;
+  const today = (st.meta && st.meta.activeDate) || dateKey();
+  const groups = history.groupByDate(history.recentHistory(st, history.HISTORY_KEEP_DAYS), today);
+  const wrap = document.createElement('div');
+  wrap.className = 'hist-wrap';
+  wrap.innerHTML = groups.length
+    ? groups.map((g) => `<section class="hist-day">
+        <h3 class="hist-day-head">
+          <span class="hist-day-label">${esc(g.label)}${g.date === today ? '' : ` <span class="hist-date">${esc(g.date.slice(5).replace('-', '/'))}</span>`}</span>
+          <span class="hist-day-count">${g.entries.length}건</span>
+        </h3>
+        <ul class="hist-list">${g.entries.map(histRow).join('')}</ul>
+      </section>`).join('')
+      + `<p class="hint hist-foot">최근 ${history.HISTORY_KEEP_DAYS}일 기록을 보여 줘요. 그보다 오래된 기록은 자동으로 정리돼요.</p>`
+    : `<p class="empty">아직 기록이 없어요.<br><span class="muted">상점에서 아이템을 사거나 루틴을 채워 부화하면 여기에 쌓여요.</span></p>`;
+  openSheet({
+    title: '📜 기록 보기',
+    subtitle: '아이템 획득 · 사용 · 되팔기와 포켓몬 획득을 날짜별로 모았어요.',
+    content: wrap,
+    actions: [{ label: '닫기', kind: 'ghost' }],
+  });
+}
+
 /* ── 항목 메뉴 ──────────────────────────────────── */
 export async function openItemMenu(itemId) {
   if (!(await lock.requireParent('항목을 수정하거나 삭제하려면 부모님 비밀번호가 필요해요.'))) return;
@@ -769,6 +812,11 @@ export function bindUI() {
 
   const shopBtn = $sel('#btnShop');
   if (shopBtn) shopBtn.addEventListener('click', () => openShop('shop'));
+
+  const histBtn = $sel('#btnHistory');
+  if (histBtn) histBtn.addEventListener('click', openHistory);
+  const histPill = $sel('#btnHistoryPill');
+  if (histPill) histPill.addEventListener('click', openHistory);
 
   const lockBtn = $sel('#btnParentLock');
   if (lockBtn) lockBtn.addEventListener('click', onParentLockClick);

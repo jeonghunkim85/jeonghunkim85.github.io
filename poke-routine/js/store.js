@@ -1,5 +1,6 @@
 // store.js — 상태 스키마, localStorage 저장, 세이브 내보내기/불러오기 검증
 import { dateKey, isDateKey, isTimeString, uid, clamp, WEEKDAYS } from './util.js';
+import { normalizeHistory } from './history.js';
 
 export const SAVE_KEY = 'pokeroutine.save.v1';
 export const SCHEMA_VERSION = 1;
@@ -59,6 +60,8 @@ export function createDefaultState() {
     coins: 0,
     bag: makeBag(),
     shinyCharm: false,
+    /* 활동 기록 — 아이템 획득·사용·판매, 포켓몬 획득(history.js). 없던 세이브는 빈 목록으로 열린다 */
+    history: [],
     /* 부모님 잠금(PIN)과 서버 동기화 설정은 이 기기에만 남는다(세이브 내보내기·서버 업로드 제외) */
     security: { pin: DEFAULT_PIN, pinChanged: false, updatedAt: now },
     sync: {
@@ -209,6 +212,8 @@ export function normalizeState(raw) {
   base.coins = Math.max(0, Math.min(99999999, Math.round(Number(raw.coins) || 0)));
   base.bag = makeBag(raw.bag && typeof raw.bag === 'object' ? raw.bag : {});
   base.shinyCharm = !!raw.shinyCharm;
+  /* 활동 기록 — 필드가 없던 예전 세이브는 빈 목록 */
+  base.history = normalizeHistory(raw.history);
 
   const pk = raw.pokemon && typeof raw.pokemon === 'object' ? raw.pokemon : {};
   base.pokemon.current = normCurrent(pk.current);
@@ -292,6 +297,7 @@ export function buildExport(state) {
     coins: Math.max(0, Number(state.coins) || 0),
     bag: makeBag(state.bag),
     shinyCharm: !!state.shinyCharm,
+    history: normalizeHistory(state.history).map((e) => ({ ...e })),
     meta: { activeDate: state.meta.activeDate },
   };
   return payload;

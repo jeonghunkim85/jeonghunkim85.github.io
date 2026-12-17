@@ -1,10 +1,10 @@
 {
   "name": "poke-routine",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "private": true,
   "type": "module",
   "description": "포켓루틴 — 데일리 루틴으로 포켓몬을 키우는 웹앱(정적). Google Drive 동기화는 js/sync.js.",
   "scripts": {
-    "test": "node test/logic.test.mjs && node test/sync.test.mjs && node test/rarity.test.mjs"
+    "test": "node test/logic.test.mjs && node test/sync.test.mjs && node test/rarity.test.mjs && node test/history.test.mjs"
   }
 }

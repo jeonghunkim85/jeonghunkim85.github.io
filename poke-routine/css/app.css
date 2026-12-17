@@ -758,3 +758,38 @@ body[data-view="settings"] .view-settings{display:block}
 .rar-mythical{background:linear-gradient(120deg,#FFE1EE,#FFF0F7);border-color:#FFCADF;color:#DB2777}
 .dex-cell .rar-badge{font-size:.56rem;padding:0 5px;margin-top:1px}
 .detail-meta dd .rar-badge{font-size:.66rem}
+
+/* ── 활동 기록(기록 보기) ────────────────────────── */
+.pill.hist-pill{background:#F2F7FF;border-color:#D7E4FB;color:#1D4ED8;font-weight:800;gap:5px}
+.pill.hist-pill:active{transform:scale(.96)}
+.hist-wrap{display:flex;flex-direction:column;gap:12px}
+.hist-day{display:flex;flex-direction:column;gap:6px}
+.hist-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.86rem;font-weight:850;color:var(--ink-soft);padding:0 2px}
+.hist-day-label{display:inline-flex;align-items:baseline;gap:6px}
+.hist-date{font-size:.72rem;font-weight:700;color:var(--faint);font-variant-numeric:tabular-nums}
+.hist-day-count{font-size:.72rem;font-weight:750;color:var(--muted);background:#F4EEE2;border-radius:999px;padding:1px 8px}
+.hist-list{display:flex;flex-direction:column;gap:5px}
+.hist-row{display:grid;grid-template-columns:44px 32px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.hist-time{font-size:.74rem;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums}
+.hist-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:1rem;background:#FFF8EC;border:1px solid #F3E3C4}
+.hist-row.kind-item_use .hist-ico{background:#EAF2FF;border-color:#CFE0FA}
+.hist-row.kind-item_sell .hist-ico{background:#E7F8F0;border-color:#C9EEDC}
+.hist-row.kind-pokemon .hist-ico{background:#F3EEFF;border-color:#DCCBFF}
+.hist-main{min-width:0;display:flex;flex-direction:column;gap:1px}
+.hist-name{font-size:.88rem;font-weight:750;color:var(--ink);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.hist-qty{font-size:.78rem;font-weight:800;color:var(--amber-deep)}
+.hist-new{font-size:.62rem;font-weight:800;color:#1D4ED8;background:#F2F7FF;border:1px solid #DCE7FB;border-radius:999px;padding:0 5px}
+.hist-detail{font-size:.74rem;color:var(--muted);line-height:1.35;word-break:break-all}
+.hist-kind{font-size:.66rem;font-weight:800;color:var(--muted);background:#F6F4EF;border-radius:999px;padding:2px 7px;white-space:nowrap}
+.hist-row.kind-item_get .hist-kind{color:#8A5A08;background:#FFF6E0}
+.hist-row.kind-item_use .hist-kind{color:#1D4ED8;background:#E7EFFF}
+.hist-row.kind-item_sell .hist-kind{color:#0E7A55;background:#E7F8F0}
+.hist-row.kind-pokemon .hist-kind{color:#6D28D9;background:#F3EEFF}
+.hist-foot{margin:2px 2px 0}
+@media (max-width:767px){
+  .hist-row{grid-template-columns:40px 28px minmax(0,1fr) auto;gap:6px;padding:7px 8px}
+  .hist-ico{width:28px;height:28px;font-size:.92rem}
+  .hist-name{font-size:.84rem}
+  .hist-detail{font-size:.7rem}
+  .hist-kind{font-size:.6rem;padding:2px 6px}
+}

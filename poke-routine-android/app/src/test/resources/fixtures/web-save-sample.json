@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-15T01:35:24.640Z",
+  "exportedAt": "2026-12-17T10:10:16.361Z",
   "settings": {
     "dailyGoalCount": 5,
     "growthMode": "evolve",
@@ -23,7 +23,7 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.638Z"
+      "createdAt": "2026-12-17T10:10:16.359Z"
     },
     {
       "id": "rt_fixture1",
@@ -41,7 +41,7 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.638Z"
+      "createdAt": "2026-12-17T10:10:16.359Z"
     },
     {
       "id": "rt_fixture2",
@@ -57,7 +57,7 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.639Z"
+      "createdAt": "2026-12-17T10:10:16.359Z"
     },
     {
       "id": "rt_fixture3",
@@ -75,7 +75,7 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.639Z"
+      "createdAt": "2026-12-17T10:10:16.359Z"
     },
     {
       "id": "rt_fixture4",
@@ -93,7 +93,7 @@
       ],
       "active": true,
       "doubleXp": true,
-      "createdAt": "2026-12-15T01:35:24.639Z"
+      "createdAt": "2026-12-17T10:10:16.359Z"
     }
   ],
   "dailyLogs": {
@@ -463,6 +463,71 @@
     "eggRare": 0
   },
   "shinyCharm": false,
+  "history": [
+    {
+      "id": "hi_fixture3",
+      "at": "2026-12-14T09:10:00.000Z",
+      "date": "2026-12-14",
+      "time": "18:10",
+      "kind": "item_use",
+      "name": "이상한 사탕",
+      "emoji": "🍬",
+      "qty": 1,
+      "coins": 0,
+      "xp": 25,
+      "itemId": "candy",
+      "speciesId": null,
+      "stage": 0,
+      "isNew": false,
+      "isShiny": false,
+      "source": "use",
+      "note": "지금 포켓몬에게 XP",
+      "pending": false,
+      "pokemonId": null
+    },
+    {
+      "id": "hi_fixture2",
+      "at": "2026-12-13T12:40:00.000Z",
+      "date": "2026-12-13",
+      "time": "21:40",
+      "kind": "item_get",
+      "name": "고급 알",
+      "emoji": "🥚",
+      "qty": 1,
+      "coins": -150,
+      "xp": 0,
+      "itemId": "eggGreat",
+      "speciesId": null,
+      "stage": 0,
+      "isNew": false,
+      "isShiny": false,
+      "source": "shop",
+      "note": "상점에서 구매",
+      "pending": false,
+      "pokemonId": null
+    },
+    {
+      "id": "hi_fixture1",
+      "at": "2026-12-12T01:20:00.000Z",
+      "date": "2026-12-12",
+      "time": "10:20",
+      "kind": "pokemon",
+      "name": "리아코",
+      "emoji": "🐣",
+      "qty": 1,
+      "coins": 0,
+      "xp": 0,
+      "itemId": null,
+      "speciesId": 158,
+      "stage": 1,
+      "isNew": true,
+      "isShiny": false,
+      "source": "hatch",
+      "note": "알 부화",
+      "pending": false,
+      "pokemonId": "pk_fixture1"
+    }
+  ],
   "meta": {
     "activeDate": "2026-12-14"
   }

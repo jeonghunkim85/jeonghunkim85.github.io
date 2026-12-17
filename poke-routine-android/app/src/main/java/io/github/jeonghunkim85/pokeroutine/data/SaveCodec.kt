@@ -22,6 +22,9 @@ import kotlinx.serialization.json.put
  */
 object SaveCodec {
 
+    /** 읽을 때 받아 두는 기록 수 상한(보관 규칙은 game/History.prune 이 지킨다) */
+    private const val HISTORY_HARD_CAP = 400
+
     private val pretty = Json { prettyPrint = true; encodeDefaults = true }
     private val compact = Json { prettyPrint = false }
 
@@ -222,6 +225,60 @@ object SaveCodec {
         }
     }
 
+    /**
+     * 활동 기록 정규화 — 웹 `history.normalizeHistory` 와 같은 규칙.
+     * 모르는 kind·날짜를 알 수 없는 항목은 버리고, 모자란 필드는 기본값으로 채운 뒤 최신순으로 정렬한다.
+     */
+    fun normHistory(raw: JsonElement?): MutableList<HistoryEntry> {
+        val arr = arr(raw) ?: return mutableListOf()
+        val out = mutableListOf<HistoryEntry>()
+        for (el in arr) {
+            val o = obj(el) ?: continue
+            val speciesId = scalarText(o.field("speciesId"))?.toDoubleOrNull()
+                ?.takeIf { !it.isNaN() && it > 0 }?.let { Math.round(it).toInt() }
+            val kind = strOrNull(o.field("kind"))?.takeIf { HistoryEntry.KINDS.contains(it) }
+                ?: if (speciesId != null) HistoryEntry.KIND_POKEMON else null
+                ?: continue
+            val at = strOrNull(o.field("at")) ?: ""
+            val dateRaw = strOrNull(o.field("date"))
+            val date = when {
+                Util.isDateKey(dateRaw) -> dateRaw!!
+                at.length >= 10 && Util.isDateKey(at.substring(0, 10)) -> at.substring(0, 10)
+                else -> null
+            } ?: continue
+            out.add(HistoryEntry().apply {
+                id = strOrNull(o.field("id"))?.let { slice(it, 48) } ?: Util.uid("hi")
+                this.at = at.ifEmpty { "${date}T00:00:00.000Z" }
+                this.date = date
+                time = strOrNull(o.field("time"))?.takeIf { Util.isTimeString(it) } ?: "00:00"
+                this.kind = kind
+                name = slice(
+                    strOrNull(o.field("name"))?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: if (kind == HistoryEntry.KIND_POKEMON) "포켓몬" else "아이템",
+                    40,
+                )
+                emoji = slice(strOrNull(o.field("emoji")) ?: "", 8)
+                    .ifEmpty { if (kind == HistoryEntry.KIND_POKEMON) "🐣" else "🎁" }
+                qty = Util.clamp(if (o.field("qty") == null) 1 else Math.round(numOr(o.field("qty"), 1.0)).toInt(), 1, 99)
+                coins = Math.round(numOr(o.field("coins"), 0.0)).toInt()
+                xp = Util.round1(numOr(o.field("xp"), 0.0))
+                itemId = strOrNull(o.field("itemId"))?.let { slice(it, 20) }
+                this.speciesId = speciesId
+                stage = Util.clamp(Math.round(numOr(o.field("stage"), 0.0)).toInt(), 0, 3)
+                isNew = truthy(o.field("isNew"))
+                isShiny = truthy(o.field("isShiny"))
+                source = strOrNull(o.field("source"))?.let { slice(it, 16) }
+                note = slice(strOrNull(o.field("note")) ?: "", 80)
+                pending = truthy(o.field("pending"))
+                pokemonId = strOrNull(o.field("pokemonId"))?.let { slice(it, 48) }
+            })
+        }
+        /* 화면은 최신이 위 — at 이 큰 것부터 */
+        out.sortWith(compareByDescending { it.at })
+        /* 안전 상한 — 실제 정리는 History.prune 이 보관 규칙대로 한다 */
+        return out.take(HISTORY_HARD_CAP).toMutableList()
+    }
+
     private fun normDexEntry(raw: JsonElement?): DexEntry? {
         val o = obj(raw) ?: return null
         val sid = numOr(o.field("speciesId"), 0.0)
@@ -284,6 +341,8 @@ object SaveCodec {
         base.coins = maxOf(0, minOf(99999999, Math.round(numOr(root.field("coins"), 0.0)).toInt()))
         base.bag = makeBag(obj(root.field("bag")))
         base.shinyCharm = truthy(root.field("shinyCharm"))
+        /* 활동 기록 — 필드가 없던 예전 세이브는 빈 목록 */
+        base.history = normHistory(root.field("history"))
 
         val pk = obj(root.field("pokemon")) ?: JsonObject(emptyMap())
         base.pokemon.current = normCurrent(pk.field("current"))
@@ -347,6 +406,7 @@ object SaveCodec {
         put("coins", maxOf(0, state.coins))
         put("bag", bagJson(state.bag))
         put("shinyCharm", state.shinyCharm)
+        put("history", buildJsonArray { for (h in state.history) add(historyJson(h)) })
         put("meta", buildJsonObject { put("activeDate", state.meta.activeDate) })
     }
 
@@ -477,6 +537,28 @@ object SaveCodec {
 
     private fun bagJson(b: Bag): JsonObject = buildJsonObject {
         for (k in SaveState.BAG_KEYS) put(k, maxOf(0, b.get(k)))
+    }
+
+    private fun historyJson(h: HistoryEntry): JsonObject = buildJsonObject {
+        put("id", h.id)
+        put("at", h.at)
+        put("date", h.date)
+        put("time", h.time)
+        put("kind", h.kind)
+        put("name", h.name)
+        put("emoji", h.emoji)
+        put("qty", h.qty)
+        put("coins", h.coins)
+        put("xp", jsonPrim(Util.jsonNum(h.xp)))
+        put("itemId", str(h.itemId))
+        put("speciesId", h.speciesId?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("stage", h.stage)
+        put("isNew", h.isNew)
+        put("isShiny", h.isShiny)
+        put("source", str(h.source))
+        put("note", h.note)
+        put("pending", h.pending)
+        put("pokemonId", str(h.pokemonId))
     }
 
     /* ── 불러오기 검증(웹 validateSave 와 같은 규칙) ──────── */

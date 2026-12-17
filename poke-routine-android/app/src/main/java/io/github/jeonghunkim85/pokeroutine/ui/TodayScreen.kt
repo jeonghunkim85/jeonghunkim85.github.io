@@ -55,6 +55,7 @@ fun TodayScreen(
     onShop: () -> Unit,
     onAddItem: () -> Unit,
     onItemMenu: (String) -> Unit,
+    onHistory: () -> Unit = {},
 ) {
     /* 세이브가 바뀔 때마다 이 화면이 다시 그려지도록 revision 을 읽어 둔다 — 아래 key 에도 넣는다 */
     val rev = vm.revision
@@ -79,7 +80,7 @@ fun TodayScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TodayHeader(vm)
+        TodayHeader(vm, onHistory)
         PokeCard {
                 StageTopRow(vm, onShop)
                 Spacer(Modifier.height(12.dp))
@@ -181,7 +182,7 @@ private fun SurfaceBubble(text: String) {
 }
 
 @Composable
-private fun TodayHeader(vm: AppViewModel) {
+private fun TodayHeader(vm: AppViewModel, onHistory: () -> Unit) {
     val st = vm.state
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
@@ -193,6 +194,8 @@ private fun TodayHeader(vm: AppViewModel) {
                 color = if (streak > 0) PokeColors.orange else PokeColors.muted,
             )
         }
+        SmallButton(text = "📜 기록", onClick = onHistory)
+        Spacer(Modifier.width(6.dp))
         val unlocked = vm.isUnlocked()
         SmallButton(
             text = if (unlocked) "🔓 부모님 모드${vm.remainingMinutes().let { if (it > 0) " · ${it}분" else "" }}" else "🔒 부모님 잠금",

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-15T01:35:24.636Z",
+  "exportedAt": "2026-12-17T10:10:16.357Z",
   "settings": {
     "dailyGoalCount": 0,
     "growthMode": "evolve",
@@ -8,7 +8,7 @@
   },
   "routines": [
     {
-      "id": "rt_mxo14x5o7bafm",
+      "id": "rt_mxreeqp1vh7o5",
       "title": "아침에 일찍 일어나기",
       "emoji": "⏰",
       "deadline": "07:50",
@@ -23,10 +23,10 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.636Z"
+      "createdAt": "2026-12-17T10:10:16.357Z"
     },
     {
-      "id": "rt_mxo14x5oewi0l",
+      "id": "rt_mxreeqp19q7yh",
       "title": "수학 1 페이지",
       "emoji": "✏️",
       "deadline": null,
@@ -41,10 +41,10 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.636Z"
+      "createdAt": "2026-12-17T10:10:16.357Z"
     },
     {
-      "id": "rt_mxo14x5owdybn",
+      "id": "rt_mxreeqp1d8qim",
       "title": "영어(라즈) 1권",
       "emoji": "📚",
       "deadline": null,
@@ -59,10 +59,10 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.636Z"
+      "createdAt": "2026-12-17T10:10:16.357Z"
     },
     {
-      "id": "rt_mxo14x5o26jmp",
+      "id": "rt_mxreeqp1zeerm",
       "title": "줄넘기 20회",
       "emoji": "🏃",
       "deadline": null,
@@ -77,10 +77,10 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.636Z"
+      "createdAt": "2026-12-17T10:10:16.357Z"
     },
     {
-      "id": "rt_mxo14x5ox9wf0",
+      "id": "rt_mxreeqp1cid1i",
       "title": "샤워하기",
       "emoji": "🚿",
       "deadline": "21:30",
@@ -95,7 +95,7 @@
       ],
       "active": true,
       "doubleXp": false,
-      "createdAt": "2026-12-15T01:35:24.636Z"
+      "createdAt": "2026-12-17T10:10:16.357Z"
     }
   ],
   "dailyLogs": {},
@@ -112,7 +112,8 @@
     "eggRare": 0
   },
   "shinyCharm": false,
+  "history": [],
   "meta": {
-    "activeDate": "2026-12-15"
+    "activeDate": "2026-12-17"
   }
 }

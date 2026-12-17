@@ -76,6 +76,23 @@ class SaveCompatTest {
         assertEquals("22:40", log.items[0].completedAt)
         assertTrue(log.confirmed)
         assertEquals("2026-12-13T01:00:00.000Z", st.dailyLogs["2026-12-12"]!!.editedAt)
+
+        /* 활동 기록 — 웹앱이 쓴 history 배열을 필드 손실 없이 읽는다 */
+        assertEquals(3, st.history.size)
+        assertEquals(
+            listOf("item_use", "item_get", "pokemon"),
+            st.history.map { it.kind },
+        )
+        assertEquals("이상한 사탕", st.history[0].name)
+        assertEquals(25.0, st.history[0].xp, 0.001)
+        assertEquals("18:10", st.history[0].time)
+        assertEquals("고급 알", st.history[1].name)
+        assertEquals(-150, st.history[1].coins)
+        assertEquals("리아코", st.history[2].name)
+        assertEquals(158, st.history[2].speciesId)
+        assertEquals(1, st.history[2].stage)
+        assertTrue(st.history[2].isNew)
+        assertEquals("pk_fixture1", st.history[2].pokemonId)
     }
 
     @Test
@@ -177,6 +194,11 @@ class SaveCompatTest {
         val webItem0 = ((((webRaw["dailyLogs"] as JsonObject)["2026-12-14"] as JsonObject)["items"]) as JsonArray)[0].jsonObject
         val mineItem0 = ((((mine["dailyLogs"] as JsonObject)["2026-12-14"] as JsonObject)["items"]) as JsonArray)[0].jsonObject
         assertEquals(webItem0.keys.sorted(), mineItem0.keys.sorted())
+        /* 활동 기록도 웹앱과 같은 필드 집합으로 쓴다 */
+        val webHist0 = (webRaw["history"] as JsonArray)[0].jsonObject
+        val mineHist0 = (mine["history"] as JsonArray)[0].jsonObject
+        assertEquals(webHist0.keys.sorted(), mineHist0.keys.sorted())
+        assertEquals((webRaw["history"] as JsonArray).size, (mine["history"] as JsonArray).size)
 
         // 정수는 소수점 없이(28.0 → 28) 쓴다 — 웹 JSON.stringify 와 같은 모양
         val text = SaveCodec.exportText(st)
@@ -192,6 +214,11 @@ class SaveCompatTest {
         assertEquals(st.pokemon.current!!.dexStages, again.pokemon.current!!.dexStages)
         assertEquals(st.dailyLogs["2026-12-13"]!!.items.map { it.status }, again.dailyLogs["2026-12-13"]!!.items.map { it.status })
         assertEquals(st.routines.map { it.doubleXp }, again.routines.map { it.doubleXp })
+        assertEquals(st.history.size, again.history.size)
+        assertEquals(st.history.map { it.id }, again.history.map { it.id })
+        assertEquals(st.history.map { it.kind }, again.history.map { it.kind })
+        assertEquals(st.history.map { it.name }, again.history.map { it.name })
+        assertEquals(st.history.map { it.coins }, again.history.map { it.coins })
     }
 
     @Test

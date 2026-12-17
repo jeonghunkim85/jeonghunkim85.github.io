@@ -1,6 +1,7 @@
 // shop.js — 코인 상점과 가방(아이템 구매·사용)
 import { getState, refresh } from './context.js';
 import * as game from './game.js';
+import * as history from './history.js';
 import { BAG_KEYS, makeBag } from './store.js';
 import { esc } from './util.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './ui-kit.js';
@@ -94,6 +95,16 @@ export function reconcileCoins(state) {
     addBagItem(state, 'candy', DAILY_GOAL_BONUS_CANDY);
     out.bonus = DAILY_GOAL_BONUS_COINS;
     out.candy = DAILY_GOAL_BONUS_CANDY;
+    history.addItem(state, {
+      kind: 'item_get',
+      name: ITEM_BY_ID.candy.name,
+      emoji: ITEM_BY_ID.candy.emoji,
+      qty: DAILY_GOAL_BONUS_CANDY,
+      coins: DAILY_GOAL_BONUS_COINS,
+      itemId: 'candy',
+      source: 'bonus',
+      note: '하루 목표 100% 달성 보너스',
+    });
   }
   return out;
 }
@@ -110,6 +121,16 @@ export function buyItem(state, id, qty = 1) {
   state.coins = coins - cost;
   if (item.unique) state.shinyCharm = true;
   else addBagItem(state, item.id, n);
+  history.addItem(state, {
+    kind: 'item_get',
+    name: item.name,
+    emoji: item.emoji,
+    qty: n,
+    coins: -cost,
+    itemId: item.id,
+    source: 'shop',
+    note: '상점에서 구매',
+  });
   return { ok: true, item, count: n, cost, coins: state.coins };
 }
 
@@ -126,6 +147,16 @@ export function sellItem(state, id, n = 1) {
     if (!state.shinyCharm) return { ok: false, reason: 'empty' };
     state.shinyCharm = false;
     state.coins = coinBalance(state) + item.price;
+    history.addItem(state, {
+      kind: 'item_sell',
+      name: item.name,
+      emoji: item.emoji,
+      qty: 1,
+      coins: item.price,
+      itemId: item.id,
+      source: 'sell',
+      note: '되말기',
+    });
     return { ok: true, item, count: 1, refund: item.price };
   }
   const have = bagCount(state, id);
@@ -134,6 +165,16 @@ export function sellItem(state, id, n = 1) {
   const refund = item.price * count;
   addBagItem(state, id, -count);
   state.coins = coinBalance(state) + refund;
+  history.addItem(state, {
+    kind: 'item_sell',
+    name: item.name,
+    emoji: item.emoji,
+    qty: count,
+    coins: refund,
+    itemId: item.id,
+    source: 'sell',
+    note: '되말기',
+  });
   return { ok: true, item, count, refund };
 }
 
@@ -144,6 +185,16 @@ export function useCandy(state) {
   if (!state.pokemon || !state.pokemon.current) return { ok: false, reason: 'no-pokemon' };
   addBagItem(state, 'candy', -1);
   const granted = game.grantXp(state, CANDY_XP);
+  history.addItem(state, {
+    kind: 'item_use',
+    name: ITEM_BY_ID.candy.name,
+    emoji: ITEM_BY_ID.candy.emoji,
+    qty: 1,
+    xp: granted,
+    itemId: 'candy',
+    source: 'use',
+    note: '지금 포켓몬에게 XP',
+  });
   return { ok: true, granted };
 }
 
@@ -158,6 +209,15 @@ export function useMint(state) {
   const from = p.nature;
   const to = pool[Math.floor(Math.random() * pool.length)];
   p.nature = to;
+  history.addItem(state, {
+    kind: 'item_use',
+    name: ITEM_BY_ID.mint.name,
+    emoji: ITEM_BY_ID.mint.emoji,
+    qty: 1,
+    itemId: 'mint',
+    source: 'use',
+    note: `성격 ${from} → ${to}`,
+  });
   return { ok: true, from, to };
 }
 
@@ -179,6 +239,15 @@ export function useEgg(state, id) {
     eggTier: item.egg,
   });
   state.pokemon.current = egg;
+  history.addItem(state, {
+    kind: 'item_use',
+    name: item.name,
+    emoji: item.emoji,
+    qty: 1,
+    itemId: item.id,
+    source: 'use',
+    note: prev ? `${prev.stage === 'egg' ? '알' : (prev.name || '포켓몬')} → 새 알` : '새 알로 교체',
+  });
   return {
     ok: true,
     tier: item.egg,

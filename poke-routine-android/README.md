@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.3 — 체크 완료 표시 개선)
+# 포켓루틴 안드로이드 앱 (v2.0.4 — 기록 보기)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 10 / versionName 2.0.3** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 11 / versionName 2.0.4** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -12,11 +12,12 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `MainActivity.kt` | Compose 호스트 — 하단 탭(오늘·기록·도감·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
+| `MainActivity.kt` | Compose 호스트 — 하단 탭(오늘·월별 기록·기록·도감·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
 | `PokeApp.kt` | 앱 시작 — PokéAPI 캐시 로드, Coil 이 GIF 를 재생하도록 설정 |
 | `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다 |
 | `ui/TodayScreen.kt` | 포켓몬 스테이지 카드(움직이는 스프라이트·XP 바·말풍선) + 오늘의 체크리스트 |
 | `ui/RecordScreen.kt` | 월별 달력(날짜별 달성률·⭐) + 선택 날짜 상세, 부모님 잠금 시 과거 소급 수정 |
+| `ui/HistoryScreen.kt` | 📜 활동 기록 — 아이템 획득·사용·되팔기와 포켓몬 획득을 오늘·어제·그제 날짜별로(부모님 잠금 없이) |
 | `ui/DexScreen.kt` | 도감 — 세대·이로치·이름/번호 필터, 상세(타입·진화 라인) |
 | `ui/SettingsScreen.kt` | 성장 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
 | `ui/Dialogs.kt` | PIN 패드, 루틴 편집, 오늘만 할 일, 항목 메뉴, 부화·진화·졸업 연출, 불러오기 미리보기 |
@@ -28,6 +29,7 @@
 | `data/Util.kt` | 날짜·시간·요일·숫자 도우미(웹 `util.js`) |
 | `game/Game.kt` | XP 계산·성장 단계·도감 등록·소급 지급·날짜 전환 규칙(웹 `game.js`) |
 | `game/Shop.kt` | 코인·상점·가방(웹 `shop.js`) |
+| `game/History.kt` | 활동 기록 쌓기·보관 규칙·날짜 묶음(웹 `history.js`) |
 | `net/PokeApi.kt` | PokéAPI 런타임 로딩 + `filesDir/pokeapi/cache.json` 디스크 캐시, 알 종 뽑기·진화 라인 확정 |
 | `drive/DriveAuth.kt` | Google 계정 승인 — Google 권장 Android 방식(`AuthorizationClient`, play-services-auth) |
 | `drive/DriveSync.kt` | Drive 실행부 — 찾기/만들기/덮어쓰기/내려받기, 토큰 보관(메모리), 401 재시도 |
@@ -36,7 +38,7 @@
 | `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
 | `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
-## 웹앱(v1.5.2)과의 호환
+## 웹앱(v1.5.3)과의 호환
 
 - **세이브 JSON**: 웹앱이 내보내는 `poke-routine-save-*.json` 과 Drive `appDataFolder` 의 `poke-routine-save.json` 을
   필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마(version 1)·필드 이름·정규화 규칙이 같습니다.
@@ -59,7 +61,7 @@ gradle testDebugUnitTest
 상점 구매/되팔기·사탕/민트/알 사용·도감 단계 등록·기존 세이브 보정·소급·연속 달성일·날짜 전환/이월·위젯 요약.
 
 `app/src/test/java/…/SaveCompatTest.kt` (7개) — **웹앱 엔진(node)이 실제로 만든 세이브 JSON**(`app/src/test/resources/fixtures/`)을
-읽어 웹앱이 계산한 XP·코인·진행 이벤트·위젯 값과 같은지 비교하고, 내보낸 JSON 의 필드 집합이 웹앱과 같은지 확인합니다.
+읽어 웹앱이 계산한 XP·코인·진행 이벤트·위젯 값과 같은지 비교하고, 내보낸 JSON 의 필드 집합(활동 기록 포함)이 웹앱과 같은지 확인합니다.
 
 `app/src/test/java/…/DriveSyncTest.kt` (16개) — Drive 동기화 판단이 웹 `js/sync.js` 와 같은지(없음→올리기·Drive 최신→내리기·
 이 기기 최신→올리기·양쪽 변경→충돌·1초 여유·첫 동기화 충돌), 내용 해시(djb2) 동일성, 시각·상태 문구 표시,
@@ -67,7 +69,20 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 
 `app/src/test/java/…/RarityTest.kt` (7개) — **등급 판별이 웹앱 `getSpeciesRarity` 와 같은지**(환상>전설 우선순위, 포획률 경계
 45·46·120·121, 종 정보 없음→일반, `legendary` 호환 속성)와 **등급 필드가 없는 예전 디스크 캐시를 캐시 미스로 보는지**(`isRarityComplete`).
-**모두 합쳐 54개입니다.**
+**모두 합쳐 69개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환).
+
+## 기록 보기 — v2.0.4
+
+하단 탭 **📜 기록**(오늘 화면 머리의 `📜 기록` 버튼으로도 이동)에서 **아이템 획득·사용·되팔기와 포켓몬 획득**을
+**오늘 · 어제 · 그제 …** 날짜별 카드로 봅니다. 부모님 잠금 없이 누구나 열람(읽기 전용)할 수 있습니다.
+
+- **무엇이 쌓이나**: 상점 구매(이상한 사탕·성격 민트·등급별 알·빛나는 부적), 하루 목표 100% 달성 보너스(🍬+30🪙),
+  가방 사용(사탕 XP·민트 성격 변경·알 교체), 되팔기, 그리고 **부화(30%)·1차/2차 진화(60·85%)·졸업(100%)**.
+  포켓몬 항목은 **도감 새 등록인지**를 `새 등록` 배지로 구분하고, 이로치는 `이로치`로 표시합니다.
+- **보관**: 세이브 `history` 배열(최신이 앞). 최근 **7일**을 보여 주고, **최근 3일 기록은 어떤 경우에도 자르지 않습니다** —
+  전체 200건 상한을 넘으면 그보다 오래된 것부터 덜어냅니다(`game/History.prune`).
+- **세이브 호환**: `history` 필드가 없는 예전 세이브(v1.5.2·v2.0.3)는 빈 목록으로 열리고, 웹앱이 쓴 기록을
+  그대로 읽고 웹앱이 다시 읽을 수 있는 모양으로 씁니다(SaveCompatTest 가 확인).
 
 ## 체크 완료 표시 — v2.0.3
 
@@ -107,7 +122,9 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 - **캐시 호환**: `filesDir/pokeapi/cache.json` 의 예전 레코드에 `isLegendary`·`isMythical`·`captureRate` 가 없으면
   그 레코드를 쓰지 않고 PokéAPI 에서 다시 받아 채웁니다(`isRarityComplete`). 기존 `cap`·`legendary` 는 그대로 남아
   알 등급 가중치(`pickRandomSpeciesId`)가 예전과 똑같이 동작합니다.
-- **세이브 JSON 스키마는 그대로**입니다(v1.5.1·v2.0.1 세이브와 100% 호환). 등급은 세이브에 저장하지 않고 PokéAPI 에서 언제든 다시 계산합니다.
+- **세이브 JSON 스키마는 그대로**입니다(v1.5.1·v2.0.1·v2.0.2 세이브와 호환). 등급은 세이브에 저장하지 않고 PokéAPI 에서 언제든 다시 계산합니다.
+
+  (v2.0.4 에서 `history` 필드가 더해졌습니다 — 없던 세이브는 빈 목록으로 열립니다.)
 
 ## 홈 화면 위젯 (v1.0.4 기능 계승)
 

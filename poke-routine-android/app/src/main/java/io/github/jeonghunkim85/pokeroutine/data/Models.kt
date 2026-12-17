@@ -179,6 +179,44 @@ class PokemonBox {
     var counter: Int = 0
 }
 
+/**
+ * 활동 기록 한 줄 — 웹앱 `js/history.js` 와 같은 필드를 쓴다.
+ * 아이템 획득(item_get)·사용(item_use)·되팔기(item_sell), 포켓몬 획득(pokemon).
+ */
+class HistoryEntry {
+    var id: String = ""
+    /** ISO-8601(UTC) 시각 — 정렬·보관용 */
+    var at: String = ""
+    /** 화면에 묶을 날짜(YYYY-MM-DD, 기기 시간대) */
+    var date: String = ""
+    /** 화면에 보여 줄 시각(HH:mm) */
+    var time: String = ""
+    var kind: String = KIND_ITEM_GET
+    var name: String = ""
+    var emoji: String = ""
+    var qty: Int = 1
+    var coins: Int = 0
+    var xp: Double = 0.0
+    var itemId: String? = null
+    var speciesId: Int? = null
+    var stage: Int = 0
+    var isNew: Boolean = false
+    var isShiny: Boolean = false
+    var source: String? = null
+    var note: String = ""
+    /** 종이 아직 없던 알에서 남긴 기록(이름 '알') — 종이 정해지면 채운다 */
+    var pending: Boolean = false
+    var pokemonId: String? = null
+
+    companion object {
+        const val KIND_ITEM_GET = "item_get"
+        const val KIND_ITEM_USE = "item_use"
+        const val KIND_ITEM_SELL = "item_sell"
+        const val KIND_POKEMON = "pokemon"
+        val KINDS = listOf(KIND_ITEM_GET, KIND_ITEM_USE, KIND_ITEM_SELL, KIND_POKEMON)
+    }
+}
+
 class SaveState {
     var version: Int = SCHEMA_VERSION
     var createdAt: String = ""
@@ -190,6 +228,8 @@ class SaveState {
     var coins: Int = 0
     var bag: Bag = Bag()
     var shinyCharm: Boolean = false
+    /** 활동 기록 — 최신이 앞. 비어 있던 세이브는 빈 목록으로 열린다(history.js 와 같은 규칙) */
+    var history: MutableList<HistoryEntry> = mutableListOf()
     /** 이 기기에만 남는 값(내보내기·Drive 업로드에서 빠진다) */
     var security: Security = Security()
     var sync: SyncConfig = SyncConfig()
