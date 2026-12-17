@@ -122,6 +122,40 @@ await ta('한 번 보강한 레코드는 다음부터 캐시로 쓴다', async (
   assert.equal(sp.isMythical, true);
 });
 
+/* ── 도감 필터(세대·보유·등급·검색) AND 조건 ───────────── */
+const { dexMatches } = await import('../js/util.js');
+const D = (o) => ({ speciesId: 39, dexNo: 39, name: '푸린', isShiny: false, stage: 2, stageCount: 3, ...o });
+
+t('등급 필터: 전체는 모두 통과, 지정 등급만 통과한다', () => {
+  assert.equal(dexMatches(D(), { rarity: 'all' }, 'uncommon'), true);
+  assert.equal(dexMatches(D(), { rarity: 'uncommon' }, 'uncommon'), true);
+  assert.equal(dexMatches(D(), { rarity: 'rare' }, 'uncommon'), false);
+  /* 등급을 아직 모르면(null) 등급 필터에서는 빠진다 */
+  assert.equal(dexMatches(D(), { rarity: 'uncommon' }, null), false);
+  assert.equal(dexMatches(D(), { rarity: 'all' }, null), true);
+});
+
+t('등급 필터는 세대·보유·검색 필터와 AND로 함께 걸린다', () => {
+  const m = (e, f, r) => dexMatches(e, f, r);
+  /* 1세대 뮤(151) 전설·환상 */
+  assert.equal(m(D({ speciesId: 151, dexNo: 151, name: '뮤' }), { gen: 1, rarity: 'mythical' }, 'mythical'), true);
+  assert.equal(m(D({ speciesId: 151, dexNo: 151, name: '뮤' }), { gen: 2, rarity: 'mythical' }, 'mythical'), false);
+  /* 이로치만 + 등급 */
+  assert.equal(m(D({ isShiny: false }), { kind: 'shiny', rarity: 'uncommon' }, 'uncommon'), false);
+  assert.equal(m(D({ isShiny: true }), { kind: 'shiny', rarity: 'uncommon' }, 'uncommon'), true);
+  /* 검색(이름·번호) + 등급 */
+  assert.equal(m(D(), { q: '푸린', rarity: 'uncommon' }, 'uncommon'), true);
+  assert.equal(m(D(), { q: '0039', rarity: 'uncommon' }, 'uncommon'), true);
+  assert.equal(m(D(), { q: '39', rarity: 'uncommon' }, 'uncommon'), true);
+  assert.equal(m(D(), { q: '뮤', rarity: 'uncommon' }, 'uncommon'), false);
+});
+
+t('등급 필터 다섯 값이 모두 동작한다', () => {
+  for (const key of ['common', 'uncommon', 'rare', 'legendary', 'mythical']) {
+    assert.equal(dexMatches(D(), { rarity: key }, key), true, `${key} 불일치`);
+  }
+});
+
 const failed = results.filter((r) => r.startsWith('❌'));
 for (const line of results) console.log(line);
 console.log(`\n${results.length - failed.length} / ${results.length} 통과`);

@@ -96,6 +96,32 @@ export function esc(s) {
 export function $sel(sel, root = document) { return root.querySelector(sel); }
 export function $all(sel, root = document) { return Array.from(root.querySelectorAll(sel)); }
 
+/**
+ * 도감 필터(세대·보유·등급·검색)의 AND 조건 — 화면(dex.js)과 단위 테스트가 같은 규칙을 쓴다.
+ * rarityKey 는 그 항목의 등급 키(common·uncommon·rare·legendary·mythical), 아직 모르면 null.
+ */
+export function dexMatches(entry, filters = {}, rarityKey = null) {
+  if (!entry) return false;
+  const gen = Number(filters.gen) || 0;
+  if (gen && generationOf(entry.speciesId) !== gen) return false;
+  const kind = filters.kind || 'all';
+  if (kind === 'shiny' && !entry.isShiny) return false;
+  if (kind === 'normal' && entry.isShiny) return false;
+  const rarity = filters.rarity || 'all';
+  if (rarity !== 'all' && rarityKey !== rarity) return false;
+  const q = String(filters.q || '').trim().toLowerCase();
+  if (q) {
+    const nameHit = String(entry.name || '').toLowerCase().includes(q);
+    /* 번호는 원래 값(39)과 표기형(0039·No.0039) 모두로 찾을 수 있게 한다 */
+    const noPlain = String(entry.dexNo || '').replace(/\D/g, '');
+    const noPad = noPlain.padStart(4, '0');
+    const qPlain = q.replace(/^no\.?/, '').replace(/^#/, '').replace(/\D/g, '');
+    const noHit = !!qPlain && (noPlain.includes(qPlain) || noPad.includes(qPlain));
+    if (!nameHit && !noHit) return false;
+  }
+  return true;
+}
+
 export function on(target, type, fn, opts) {
   if (!target) return () => {};
   target.addEventListener(type, fn, opts);

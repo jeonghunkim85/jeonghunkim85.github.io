@@ -1,30 +1,61 @@
 // dex.js — 도감 화면
 import { getState } from './context.js';
-import { spriteChain, pokemonInfo, TYPE_KO, MAX_DEX } from './api.js';
-import { $sel, $all, esc, generationOf, keyToDate } from './util.js';
+import {
+  spriteChain, pokemonInfo, TYPE_KO, MAX_DEX, species as speciesInfo, getSpeciesRarity,
+} from './api.js';
+import { $sel, $all, esc, generationOf, keyToDate, dexMatches } from './util.js';
 import { loadSprite, openSheet, dexNoText, toast, applyRarityBadge } from './ui-kit.js';
 
-const filters = { gen: 0, kind: 'all', q: '' };
+const filters = { gen: 0, kind: 'all', q: '', rarity: 'all' };
+
+/* 등급 필터용 종별 등급 캐시 — 배지와 같은 기준(finalId 종의 등급)을 쓴다. */
+const rarityMap = new Map();
+const rarityAsked = new Set();
+let rarityTimer = 0;
 
 function state() { return getState(); }
 
-function matches(entry) {
-  if (filters.gen && generationOf(entry.speciesId) !== filters.gen) return false;
-  if (filters.kind === 'shiny' && !entry.isShiny) return false;
-  if (filters.kind === 'normal' && entry.isShiny) return false;
-  if (filters.q) {
-    const q = filters.q.trim().toLowerCase();
-    const nameHit = String(entry.name || '').toLowerCase().includes(q);
-    const noHit = String(entry.dexNo || '').includes(q.replace(/^no\.?/, '').replace(/^#/, ''));
-    if (!nameHit && !noHit) return false;
+function raritySpeciesId(entry) {
+  return Number(entry && (entry.finalId || entry.speciesId)) || 0;
+}
+
+function rarityKeyOf(entry) {
+  const id = raritySpeciesId(entry);
+  if (!id) return null;
+  return rarityMap.has(id) ? rarityMap.get(id) : null;
+}
+
+/** 아직 모르는 등급을 PokéAPI(캐시 우선)에서 받아 두고, 등급 필터가 켜져 있으면 다시 그린다. */
+function ensureRarities(list) {
+  for (const e of list) {
+    const id = raritySpeciesId(e);
+    if (!id || rarityMap.has(id) || rarityAsked.has(id)) continue;
+    rarityAsked.add(id);
+    speciesInfo(id).then((sp) => {
+      rarityMap.set(id, getSpeciesRarity(sp).key);
+    }).catch(() => {
+      /* 오프라인 등으로 못 받아오면 일반으로 본다(배지와 같은 폴백) */
+      rarityMap.set(id, 'common');
+    }).then(() => {
+      if (filters.rarity === 'all') return;
+      clearTimeout(rarityTimer);
+      rarityTimer = setTimeout(() => { if (filters.rarity !== 'all') renderDex(); }, 80);
+    });
   }
-  return true;
+}
+
+function matches(entry) {
+  /* 등급을 아직 모르는 항목은 등급 필터에서만 잠시 빠지고, 등급이 도착하면 다시 그려진다 */
+  const key = rarityKeyOf(entry);
+  if (filters.rarity !== 'all' && !key) return false;
+  return dexMatches(entry, filters, key);
 }
 
 export function renderDex() {
   const st = state();
   if (!st) return;
   const all = st.pokemon.pokedex.slice().sort((a, b) => a.dexNo - b.dexNo);
+  ensureRarities(all);
   const countEl = $sel('#dexCount');
   if (countEl) {
     const shiny = all.filter((e) => e.isShiny).length;
@@ -172,6 +203,20 @@ export function bindDex() {
   if (gen) gen.addEventListener('change', () => { filters.gen = Number(gen.value) || 0; renderDex(); });
   const kind = $sel('#dexKind');
   if (kind) kind.addEventListener('change', () => { filters.kind = kind.value; renderDex(); });
+  const rarityBox = $sel('#dexRarity');
+  if (rarityBox) {
+    rarityBox.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-rarity]');
+      if (!chip) return;
+      const next = chip.dataset.rarity || 'all';
+      if (filters.rarity === next) return;
+      filters.rarity = next;
+      $all('#dexRarity [data-rarity]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === chip));
+      });
+      renderDex();
+    });
+  }
   const q = $sel('#dexSearch');
   if (q) {
     let t = 0;
