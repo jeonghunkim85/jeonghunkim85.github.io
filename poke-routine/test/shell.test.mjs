@@ -5,7 +5,7 @@
 //  2) 등장 애니메이션이 opacity:0 에서 시작하면 WebView 에서 내용이 영영 투명해진다
 //     (오늘의 체크리스트가 비어 보이고 부모님 잠금·설정 팝업이 깨져 보이던 원인)
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -68,34 +68,51 @@ t('체크리스트 행 애니메이션은 transform 만 움직인다', () => {
   assert.ok(m && /transform/.test(m[1]) && !/opacity/.test(m[1]));
 });
 
-/* ── 상·하단 시스템 바 / dvh 폴백 ───────────────── */
-t('팝업 시트 높이에 vh 폴백이 있다(dvh 모르는 WebView)', () => {
+/* ── 뷰포트 높이는 vh 만 (v1.5.8) ─────────────────── */
+// 태블릿의 Android System WebView 는 동적 뷰포트 단위를 '지원함'으로 파싱하면서도 0px 로 평가한다.
+// 그러면 max-height:calc(100vh - 100px) 를 뒤에서 덮어써 max-height:0 이 되고,
+// padding 만 남아 설정·부모님 잠금 팝업이 40px 짜리 납작한 띠가 된다(2026-12-17 사진).
+// vh 폴백을 앞에 두는 것으로는 못 막는다(뒤 선언이 이기므로). 그래서 아예 쓰지 않는다.
+// grep -rn "dvh" poke-routine/ → 0건이어야 한다.
+t('css/app.css 에 동적 뷰포트 단위가 없다(태블릿 WebView 에서 0px 가 됨)', () => {
+  const hits = css
+    .split('\n')
+    .map((line, i) => [i + 1, line])
+    .filter(([, line]) => /\d\s*dv(?:h|w|i|b|min|max)\b/.test(line))
+    .map(([n, line]) => `${n}행: ${line.trim()}`);
+  assert.deepEqual(hits, [], `동적 뷰포트 단위는 쓰지 않는다(vh 로) —\n${hits.join('\n')}`);
+});
+
+t('팝업 시트 높이는 vh 로 잡는다', () => {
   const panel = css.match(/\.sheet-panel\{([\s\S]*?)\}/);
   assert.ok(panel, '.sheet-panel 규칙이 있어야 한다');
-  const body = panel[1];
-  const vh = body.indexOf('max-height:min(86vh,900px)');
-  const dvh = body.indexOf('max-height:min(86dvh,900px)');
-  assert.ok(vh > -1 && dvh > vh, 'vh 폴백이 dvh 선언보다 먼저 와야 한다');
+  assert.match(panel[1], /max-height:min\(86vh,900px\)/);
 });
 
-t('설정·도감 고정 패널에도 vh 폴백이 있다', () => {
-  assert.match(css, /max-height:calc\(100vh - 100px\);\s*\/\*[^*]*\*\/\s*max-height:calc\(100dvh - 100px\)/);
+t('설정·도감 고정 패널 높이는 vh 로 잡는다', () => {
+  assert.match(css, /max-height:calc\(100vh - 100px\)/);
 });
 
-t('모바일 하단 시트에도 vh 폴백이 있다', () => {
-  assert.match(css, /max-height:88vh;max-height:88dvh/);
+t('모바일 하단 시트 높이는 vh 로 잡는다', () => {
+  assert.match(css, /max-height:88vh/);
+});
+
+t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
+  const files = readdirSync(join(ROOT, 'js')).filter((f) => f.endsWith('.js'));
+  const hits = files.filter((f) => /\d\s*dv(?:h|w|i|b|min|max)\b/.test(read(`js/${f}`)));
+  assert.deepEqual(hits, [], `js 에서도 vh 만 쓴다: ${hits.join(', ')}`);
 });
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.5.7');
-  assert.match(html, /css\/app\.css\?v=20261217f/);
-  assert.match(html, /js\/main\.js\?v=20261217f/);
-  assert.match(html, /v1\.5\.7/);
+  assert.equal(pkg.version, '1.5.8');
+  assert.match(html, /css\/app\.css\?v=20261217g/);
+  assert.match(html, /js\/main\.js\?v=20261217g/);
+  assert.match(html, /v1\.5\.8/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v30';/);
+  assert.match(swJs, /const VERSION = 'v31';/);
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

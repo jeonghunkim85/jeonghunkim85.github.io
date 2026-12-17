@@ -37,7 +37,7 @@
 [hidden]{display:none !important}
 html{-webkit-text-size-adjust:100%}
 body{
-  margin:0;min-height:100vh;min-height:100dvh;
+  margin:0;min-height:100vh;
   font-family:var(--font);
   font-size:16px;line-height:1.5;
   color:var(--ink);
@@ -392,8 +392,7 @@ body[data-view="settings"] .view-settings{display:block}
   body[data-view="settings"] .view-settings{
     position:fixed;top:78px;left:0;right:0;margin:0 auto;
     width:min(1060px,calc(100vw - 32px));
-    max-height:calc(100vh - 100px);      /* dvh 를 모르는 WebView 대비 */
-    max-height:calc(100dvh - 100px);
+    max-height:calc(100vh - 100px);   /* 뷰포트 단위는 vh 만 쓴다(태블릿 WebView 에서 동적 뷰포트 단위가 0px 로 평가됨) */
     overflow:auto;
     z-index:61;padding:20px 22px;box-shadow:var(--shadow-lg);
     animation:sheetIn .24s cubic-bezier(.2,1.1,.4,1) both;
@@ -424,8 +423,7 @@ body[data-view="settings"] .view-settings{display:block}
 .sheet-backdrop{position:absolute;inset:0;background:rgba(40,32,20,.4);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:fadeIn .16s ease both}
 .sheet-panel{
   position:relative;width:min(480px,100%);
-  max-height:min(86vh,900px);            /* dvh 를 모르는 WebView 대비 */
-  max-height:min(86dvh,900px);
+  max-height:min(86vh,900px);            /* 뷰포트 단위는 vh 만 쓴다 — v1.5.8 */
   overflow:auto;
   background:#fff;border-radius:22px;box-shadow:var(--shadow-lg);
   padding:20px 20px calc(18px + var(--safe-b));
@@ -549,7 +547,7 @@ body[data-view="settings"] .view-settings{display:block}
   .sprite-egg{width:100px;height:120px}
 }
 @media (min-width:1024px){
-  .today-card{position:sticky;top:78px;max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px)}
+  .today-card{position:sticky;top:78px;max-height:calc(100vh - 96px)}
   .checklist{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
   .stage-sprite{width:176px;height:168px}
   .sprite-img{width:132px;height:132px}
@@ -632,7 +630,7 @@ body[data-view="settings"] .view-settings{display:block}
   .view-backdrop{display:none !important}
   .toasts{bottom:calc(76px + var(--safe-b))}
   .sheet{padding:0;align-items:flex-end}
-  .sheet-panel{width:100%;border-radius:22px 22px 0 0;max-height:88vh;max-height:88dvh;animation:sheetUp .26s cubic-bezier(.2,1.1,.4,1) both}
+  .sheet-panel{width:100%;border-radius:22px 22px 0 0;max-height:88vh;animation:sheetUp .26s cubic-bezier(.2,1.1,.4,1) both}
   .field-label{min-width:0;flex-basis:100%}
   .segmented{width:100%}
   .segmented button{flex:1;padding:0 8px}
