@@ -56,6 +56,13 @@ import java.util.concurrent.atomic.AtomicReference
  * · 태블릿에서 화면이 깨지던 문제: `useWideViewPort`/`loadWithOverviewMode`/`textZoom` 을 명시하고,
  *   시스템 글자 크기 배율이 웹 화면 레이아웃을 흔들지 않게 고정했다. 뒤로 가기는 그대로 네이티브 복귀.
  * · 상태바·내비게이션 바는 액티비티가 시스템 바를 비켜 쓰므로(edge-to-edge 아님) 웹뷰가 가리지 않는다.
+ *
+ * v2.0.10:
+ * · 웹뷰를 열 때마다 HTTP 캐시를 비운다(`clearCache(true)`) + 캐시를 쓰지 않고 매번 새로 받는다.
+ *   웹앱 v1.5.8 전에는 CSS 가 동적 뷰포트 단위를 써서 설정·부모님 잠금 팝업이 납작하게 찌그러졌는데,
+ *   고친 CSS 를 올려도 웹뷰 캐시에 남아 있던 예전 응답이 계속 나와 증상이 그대로였다.
+ *   index.html 의 `?v=` 쿼리·서비스 워커 버전을 올리는 것만으로는 예전 응답이 먼저 나올 수 있어,
+ *   웹뷰 쪽에서도 캐시를 확실히 비운다.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -88,7 +95,10 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
                 builtInZoomControls = false
                 displayZoomControls = false
                 mediaPlaybackRequiresUserGesture = false
-                cacheMode = WebSettings.LOAD_DEFAULT
+                /* v2.0.10 — 예전 웹앱의 CSS/JS 가 캐시에 남아 팝업이 납작하게 찌그러진 화면이 계속 보이던 문제.
+                   clearCache 를 부르고 나서도 캐시를 쓰면 남은 응답이 나올 수 있어 LOAD_NO_CACHE 로 둔다
+                   (웹뷰 모드에 들어올 때만 쓰는 화면이라 매번 새로 받는 비용은 감당할 만하다). */
+                cacheMode = WebSettings.LOAD_NO_CACHE
                 allowFileAccess = false
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -127,6 +137,8 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
                 ),
                 ScreenBridge.JS_NAME,
             )
+            /* 웹뷰를 열 때마다 캐시를 비운다 — 이전 버전 웹앱 화면이 남지 않게 */
+            clearCache(true)
             loadUrl(WebSaveBridge.APP_URL)
         }
     }

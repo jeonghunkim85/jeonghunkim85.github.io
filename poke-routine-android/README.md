@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.9 — 웹뷰 모드 화면·팝업 수정 · 설정으로 복귀)
+# 포켓루틴 안드로이드 앱 (v2.0.10 — 웹뷰 캐시 비우기 · 팝업 찌그러짐 수정 반영)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 16 / versionName 2.0.9** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 17 / versionName 2.0.10** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -86,9 +86,26 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 134개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 137개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
-`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도).
+`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 3개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서).
+
+## 웹뷰 캐시 비우기 — v2.0.10
+
+### 1. 왜 필요한가
+웹앱 v1.5.8 에서 CSS 의 동적 뷰포트 단위(높이를 브라우저 주소창 유무에 맞춰 계산하는 단위)를 없앴습니다.
+태블릿의 Android System WebView 가 그 단위를 **문법상 지원하는 것으로 파싱하면서 0px 로 평가**해,
+설정·부모님 잠금 팝업의 `max-height` 가 0 이 되고 `padding` 높이(약 40px)만 남아 납작한 띠가 되던 문제였습니다.
+그런데 웹앱을 고쳐 올려도 **웹뷰 캐시에 남아 있던 예전 CSS** 가 계속 나와 증상이 그대로였습니다.
+
+### 2. 바뀐 것
+- 웹뷰를 만들 때 `clearCache(true)` 로 HTTP 캐시를 비우고 **페이지를 열기 전에** 끝냅니다.
+- `WebSettings.cacheMode = LOAD_NO_CACHE` — 캐시를 비운 뒤에도 남은 응답을 쓰지 않고 매번 새로 받습니다.
+  웹뷰 모드에 들어갈 때만 쓰는 화면이라 매번 받는 비용은 감당할 만합니다.
+- `WebViewCacheTest` 3개로 지킵니다(캐시 비우기 존재·`LOAD_NO_CACHE`·`clearCache` 가 `loadUrl` 보다 먼저).
+
+### 3. 검증
+- 단위 테스트 전부 통과.
 
 ## 웹뷰 모드 화면·팝업 수정 — v2.0.9
 
@@ -103,7 +120,7 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
   이 셋이 빠져 있으면 웹뷰가 뷰포트 메타를 무시하고 글자를 자동 확대(text autosizing)해 레이아웃이 흐트러집니다.
 - **웹앱 CSS(v1.5.7)**: 등장 애니메이션이 `opacity:0` 에서 시작하는데 `animation-fill-mode:both` 라서, 애니메이션 시계가
   멈춘 환경에서는 **오늘의 체크리스트가 통째로 투명**(행은 자리를 차지)해지고 **부모님 잠금·설정·도감 팝업이 반투명하게 깨져**
-  보였습니다. 등장 연출을 `transform` 만 쓰도록 바꾸고, `dvh` 앞에 `vh` 폴백을 넣었습니다.
+  보였습니다. 등장 연출을 `transform` 만 쓰도록 바꿨습니다(높이 단위는 v2.0.10 의 웹앱 v1.5.8 에서 정리).
 - 시스템 바: 액티비티가 edge-to-edge 가 아니라(시스템 바를 비켜 쓰는 창) 웹뷰가 상태바·내비게이션 바를 가리지 않습니다.
   웹뷰 상단이 잘리지 않도록 인셋 패딩을 덧대지 않았습니다(덧대면 오히려 여백이 생깁니다).
 
