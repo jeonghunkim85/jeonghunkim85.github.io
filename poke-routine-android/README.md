@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.6 — 도감 미보유 우선)
+# 포켓루틴 안드로이드 앱 (v2.0.7 — 고정 루틴 편집 크래시 수정)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 13 / versionName 2.0.6** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 14 / versionName 2.0.7** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -70,7 +70,34 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 `app/src/test/java/…/RarityTest.kt` (7개) — **등급 판별이 웹앱 `getSpeciesRarity` 와 같은지**(환상>전설 우선순위, 포획률 경계
 45·46·120·121, 종 정보 없음→일반, `legendary` 호환 속성)와 **등급 필드가 없는 예전 디스크 캐시를 캐시 미스로 보는지**(`isRarityComplete`).
 `app/src/test/java/…/OwnedPriorityTest.kt` (10개) — **도감 미보유 우선**이 웹앱과 같은지(아래 참고).
-**모두 합쳐 83개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터).
+**모두 합쳐 105개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+`RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
+`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도).
+
+## 고정 루틴 편집 크래시 수정 · 업데이트 링크 · 탭 점프 — v2.0.7
+
+**고정 루틴 수정(그리고 ＋ 루틴 추가)을 누르면 앱이 죽던 문제**를 고쳤습니다. 원인은 `ui/Dialogs.kt` 의
+`RoutineEditorDialog` 로, 바깥 `Column(Modifier.verticalScroll(...))`(171줄) 안에 아이콘 목록을
+`Row(Modifier.verticalScroll(...))`(181줄)로 또 넣어 둔 것이었습니다. `Modifier.verticalScroll` 은 자식을
+**maxHeight = Infinity** 로 측정하므로, 그 안의 같은 방향 스크롤은 `checkScrollableContainerConstraints` 가
+
+> `IllegalStateException: Vertically scrollable component was measured with an infinity maximum height
+> constraints, which is disallowed.`
+
+를 던지고, 다이얼로그가 처음 그려지는 순간 프로세스가 종료됩니다(화면이 열리자마자 크래시).
+아이콘 줄은 가로 목록이므로 **`horizontalScroll`** 로 바꿨습니다 — 크래시가 사라지고 이모지 20개가 실제로 가로로 넘어갑니다.
+
+- 같은 실수가 다시 들어오지 않도록 `ScrollNestingTest.kt` 가 UI 소스에서 **같은 방향 스크롤 중첩**을 찾아 실패합니다.
+- 오늘 화면의 `AddItemDialog` 아이콘 줄도 같은 모양이었지만 바깥이 스크롤이 아니라 크래시는 없었습니다(스크롤만 안 됐음) — 함께 가로 스크롤로 고쳤습니다.
+- 고정 루틴 편집의 상태 전이(추가·수정·켜기/끄기·삭제가 오늘 체크리스트에 반영되는 규칙)를 `RoutineEditTest.kt`(18개)로 고정했습니다.
+
+**설정 → 정보 맨 아래에 `⬆️ 업데이트 확인 (GitHub Releases)` 버튼**을 넣었습니다. 누르면 브라우저로
+<https://github.com/jeonghunkim85/jeonghunkim85.github.io/releases> 가 열려 새 APK 를 받아 덮어 설치할 수 있습니다
+(버전 표기도 `BuildConfig.VERSION_NAME` 을 쓰도록 바꿔 v2.0.1 로 굳어 있던 것을 없앴습니다).
+
+**포켓몬 탭 점프** — 웹앱의 css `@keyframes jump`(.55s) 를 그대로 옮겨, 스프라이트를 누르면 위로 26dp 떴다가
+내려오며 살짝 커졌다 작아지는 움직임(0%→32% −26dp·1.06 → 62% 0·0.97 → 80% −8dp → 100%)이 재생됩니다.
+말풍선은 지금처럼 함께 뜹니다.
 
 ## 도감 미보유 우선 — v2.0.6
 

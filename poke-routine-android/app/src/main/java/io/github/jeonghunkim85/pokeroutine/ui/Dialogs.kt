@@ -3,6 +3,7 @@ package io.github.jeonghunkim85.pokeroutine.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,7 +179,13 @@ fun RoutineEditorDialog(vm: AppViewModel, routine: Routine?, onDismiss: () -> Un
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("아이콘", style = MaterialTheme.typography.labelSmall)
-                Row(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                /* 아이콘 줄은 가로 목록이다 — 세로 스크롤(바깥 Column) 안에 세로 스크롤을 겹치면
+                   Compose 가 'infinity maximum height' 로 IllegalStateException 을 던져 앱이 죽는다.
+                   (v2.0.7 크래시 원인) 그래서 반드시 가로 스크롤을 쓴다. */
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     for (em in (listOf(emoji) + AppViewModel.EMOJI_SET).distinct()) {
                         Box(
                             modifier = Modifier
@@ -319,7 +326,7 @@ fun AddItemDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     placeholder = { Text("예) 스쿼트 20개", fontSize = 13.sp) },
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                     for (em in (listOf("📌") + AppViewModel.EMOJI_SET).distinct()) {
                         Box(
                             modifier = Modifier

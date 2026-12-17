@@ -32,12 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.jeonghunkim85.pokeroutine.BuildConfig
 import io.github.jeonghunkim85.pokeroutine.data.Routine
 import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
@@ -66,6 +68,7 @@ fun SettingsScreen(
     @Suppress("UNUSED_VARIABLE")
     val rev = vm.revision
     val st = vm.state
+    val ctx = LocalContext.current
     val unlocked = vm.isUnlocked()
     var showPinChange by remember { mutableStateOf(false) }
     var showDriveHelp by remember { mutableStateOf(false) }
@@ -256,9 +259,17 @@ fun SettingsScreen(
             val dex = st.pokemon.pokedex.size
             val shiny = st.pokemon.pokedex.count { it.isShiny }
             Text(
-                "포켓루틴(PokéRoutine) v2.0.1 · 네이티브 안드로이드 · MIT License",
+                "포켓루틴(PokéRoutine) v${BuildConfig.VERSION_NAME} · 네이티브 안드로이드 · MIT License",
                 style = MaterialTheme.typography.bodySmall,
             )
+
+            /* 업데이트는 GitHub Releases 에서 APK 를 받아 덮어 설치한다 — 링크를 앱 안에 둔다 */
+            Spacer(Modifier.height(8.dp))
+            SmallButton("⬆️ 업데이트 확인 (GitHub Releases)", onClick = {
+                openInBrowser(ctx, RELEASES_URL) { vm.say("브라우저를 열지 못했어요. 주소를 직접 열어 주세요: $RELEASES_URL") }
+            }, primary = true)
+            Spacer(Modifier.height(4.dp))
+            Text(RELEASES_URL, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(4.dp))
             Text(
                 "포켓몬 데이터와 스프라이트는 PokéAPI · PokeAPI/sprites 에서 실행 중에 불러옵니다. 저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.",
@@ -422,6 +433,16 @@ private fun DriveHelpDialog(onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기", color = PokeColors.muted) } },
         containerColor = PokeColors.card,
     )
+}
+
+/** 업데이트용 — 새 APK 는 이 릴리스 페이지에서 받아 덮어 설치한다. */
+private const val RELEASES_URL = "https://github.com/jeonghunkim85/jeonghunkim85.github.io/releases"
+
+/** 브라우저(또는 기본 앱)로 링크를 연다. 브라우저가 없거나 막혀도 앱이 죽지 않도록 감싼다. */
+private fun openInBrowser(ctx: android.content.Context, url: String, onFail: () -> Unit) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(intent) }.onFailure { onFail() }
 }
 
 private fun fmtSaved(iso: String): String {

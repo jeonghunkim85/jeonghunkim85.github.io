@@ -1,5 +1,8 @@
 package io.github.jeonghunkim85.pokeroutine.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,11 +29,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +47,7 @@ import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -253,12 +259,28 @@ private fun StageSprite(vm: AppViewModel, size: Int, onTap: () -> Unit) {
     val visualIdx = if (p != null && p.speciesId != null) Game.stageIndexFor(xp) else 0
     val isEgg = visualIdx == 0
     val v = p?.let { Game.stageVisual(it) }
+    /* 탭하면 웹앱과 같은 점프(0.55초, css @keyframes jump) — 조금 떴다 내려오며 살짝 커졌다 작아진다 */
+    val scope = rememberCoroutineScope()
+    val jump = remember { Animatable(0f) }
     Box(
         modifier = Modifier
             .size(size.dp)
+            .graphicsLayer {
+                val frame = jumpFrame(jump.value)
+                translationY = frame.first.dp.toPx()
+                scaleX = frame.second
+                scaleY = frame.second
+            }
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xFFFFF9EA))
-            .clickable(onClick = onTap),
+            .clickable {
+                onTap()
+                scope.launch {
+                    jump.snapTo(0f)
+                    jump.animateTo(1f, tween(durationMillis = 550, easing = CubicBezierEasing(0.3f, 1.6f, 0.5f, 1f)))
+                    jump.snapTo(0f)
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (isEgg || v == null || v.spriteId == 0) {
@@ -450,3 +472,26 @@ private fun ChecklistRow(item: LogItem, onCheck: () -> Unit, onMore: () -> Unit)
         }
     }
 }
+
+/**
+ * 웹앱 css `@keyframes jump`(.55s) 를 그대로 옮긴 값 — (위로 뜬 높이 dp, 확대 배율).
+ * 0% → 32%(-26dp·1.06) → 62%(0·0.97) → 80%(-8dp) → 100%(0·1)
+ * 값을 80% 지점에 넣지 않은 배율은 css 처럼 62%→100% 구간에서 이어서 보간한다.
+ */
+internal fun jumpFrame(t: Float): Pair<Float, Float> {
+    val k = t.coerceIn(0f, 1f)
+    val y = when {
+        k <= 0.32f -> lerpF(0f, -26f, k / 0.32f)
+        k <= 0.62f -> lerpF(-26f, 0f, (k - 0.32f) / 0.30f)
+        k <= 0.80f -> lerpF(0f, -8f, (k - 0.62f) / 0.18f)
+        else -> lerpF(-8f, 0f, (k - 0.80f) / 0.20f)
+    }
+    val scale = when {
+        k <= 0.32f -> lerpF(1f, 1.06f, k / 0.32f)
+        k <= 0.62f -> lerpF(1.06f, 0.97f, (k - 0.32f) / 0.30f)
+        else -> lerpF(0.97f, 1f, (k - 0.62f) / 0.38f)
+    }
+    return y to scale
+}
+
+private fun lerpF(a: Float, b: Float, f: Float): Float = a + (b - a) * f.coerceIn(0f, 1f)
