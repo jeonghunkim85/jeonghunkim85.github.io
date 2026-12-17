@@ -391,7 +391,10 @@ body[data-view="settings"] .view-settings{display:block}
   body[data-view="dex"] .view-dex,
   body[data-view="settings"] .view-settings{
     position:fixed;top:78px;left:0;right:0;margin:0 auto;
-    width:min(1060px,calc(100vw - 32px));max-height:calc(100dvh - 100px);overflow:auto;
+    width:min(1060px,calc(100vw - 32px));
+    max-height:calc(100vh - 100px);      /* dvh 를 모르는 WebView 대비 */
+    max-height:calc(100dvh - 100px);
+    overflow:auto;
     z-index:61;padding:20px 22px;box-shadow:var(--shadow-lg);
     animation:sheetIn .24s cubic-bezier(.2,1.1,.4,1) both;
   }
@@ -420,7 +423,10 @@ body[data-view="settings"] .view-settings{display:block}
 .sheet{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
 .sheet-backdrop{position:absolute;inset:0;background:rgba(40,32,20,.4);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:fadeIn .16s ease both}
 .sheet-panel{
-  position:relative;width:min(480px,100%);max-height:min(86dvh,900px);overflow:auto;
+  position:relative;width:min(480px,100%);
+  max-height:min(86vh,900px);            /* dvh 를 모르는 WebView 대비 */
+  max-height:min(86dvh,900px);
+  overflow:auto;
   background:#fff;border-radius:22px;box-shadow:var(--shadow-lg);
   padding:20px 20px calc(18px + var(--safe-b));
   animation:sheetIn .24s cubic-bezier(.2,1.1,.4,1) both;
@@ -506,21 +512,26 @@ body[data-view="settings"] .view-settings{display:block}
 .toast.warn{background:rgba(180,83,9,.96)}
 .toast.err{background:rgba(185,28,28,.96)}
 
-/* ── 애니메이션 ─────────────────────────────────── */
+/* ── 애니메이션 ───────────────────────────────────
+   등장 애니메이션(keyframes)은 **투명도로 시작하지 않는다**.
+   안드로이드 WebView 처럼 애니메이션 시계가 멈추거나 첫 프레임이 안 그려지는 환경에서는
+   `opacity:0` + `animation-fill-mode:both` 가 그대로 굳어 내용이 영영 안 보였다
+   (오늘의 체크리스트가 통째로 비고, 부모님 잠금·설정 팝업이 반투명하게 깨져 보이던 원인).
+   그래서 등장 연출은 위치·크기(transform)로만 하고, 혹시 멈춰도 내용은 항상 보이게 둔다. */
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @keyframes wobble{0%,88%,100%{transform:rotate(0)}90%{transform:rotate(-6deg)}93%{transform:rotate(5deg)}96%{transform:rotate(-3deg)}}
 @keyframes jump{0%{transform:translateY(0) scale(1)}32%{transform:translateY(-26px) scale(1.06)}62%{transform:translateY(0) scale(.97)}80%{transform:translateY(-8px)}100%{transform:translateY(0) scale(1)}}
 @keyframes flash{0%,100%{filter:drop-shadow(0 8px 10px rgba(150,110,30,.25))}50%{filter:brightness(2.6) saturate(.2) drop-shadow(0 0 18px #fff)}}
 @keyframes pulse{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:.9;transform:scale(1.06)}}
 @keyframes shine{0%{transform:translateX(-110%)}55%,100%{transform:translateX(110%)}}
-@keyframes rowIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@keyframes fadeIn{from{opacity:0}to{opacity:1}}
-@keyframes sheetIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
-@keyframes toastIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes popUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes revealPop{0%{opacity:0;transform:scale(.4) rotate(-8deg)}60%{opacity:1;transform:scale(1.08) rotate(2deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes rowIn{from{transform:translateY(4px)}to{transform:none}}
+@keyframes fadeIn{from{opacity:.55}to{opacity:1}}
+@keyframes sheetIn{from{transform:translateY(14px) scale(.985)}to{transform:none}}
+@keyframes toastIn{from{transform:translateY(10px) scale(.96)}to{transform:none}}
+@keyframes popUp{from{transform:translateY(10px)}to{transform:none}}
+@keyframes revealPop{0%{transform:scale(.4) rotate(-8deg)}60%{transform:scale(1.08) rotate(2deg)}100%{transform:scale(1) rotate(0)}}
 @keyframes halo{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}
-@keyframes stampIn{0%{opacity:0;transform:scale(2.4) rotate(-18deg)}70%{opacity:1;transform:scale(.94) rotate(6deg)}100%{opacity:1;transform:scale(1) rotate(-6deg)}}
+@keyframes stampIn{0%{transform:scale(2.4) rotate(-18deg)}70%{transform:scale(.94) rotate(6deg)}100%{transform:scale(1) rotate(-6deg)}}
 @keyframes sparkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1.15)}}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 
@@ -538,7 +549,7 @@ body[data-view="settings"] .view-settings{display:block}
   .sprite-egg{width:100px;height:120px}
 }
 @media (min-width:1024px){
-  .today-card{position:sticky;top:78px;max-height:calc(100dvh - 96px)}
+  .today-card{position:sticky;top:78px;max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px)}
   .checklist{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
   .stage-sprite{width:176px;height:168px}
   .sprite-img{width:132px;height:132px}
@@ -621,14 +632,14 @@ body[data-view="settings"] .view-settings{display:block}
   .view-backdrop{display:none !important}
   .toasts{bottom:calc(76px + var(--safe-b))}
   .sheet{padding:0;align-items:flex-end}
-  .sheet-panel{width:100%;border-radius:22px 22px 0 0;max-height:88dvh;animation:sheetUp .26s cubic-bezier(.2,1.1,.4,1) both}
+  .sheet-panel{width:100%;border-radius:22px 22px 0 0;max-height:88vh;max-height:88dvh;animation:sheetUp .26s cubic-bezier(.2,1.1,.4,1) both}
   .field-label{min-width:0;flex-basis:100%}
   .segmented{width:100%}
   .segmented button{flex:1;padding:0 8px}
   .btn-row .btn{min-width:0}
   .detail-dex img{width:96px;height:96px}
 }
-@keyframes sheetUp{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+@keyframes sheetUp{from{transform:translateY(30px)}to{transform:none}}
 
 /* ── 움직임 최소화 설정 ─────────────────────────── */
 @media (prefers-reduced-motion:reduce){
@@ -647,6 +658,16 @@ body[data-view="settings"] .view-settings{display:block}
 .lock-status{font-size:.92rem;font-weight:800;color:#8A5A08;background:#FFF6E0;border:1px solid #F5E3B8;border-radius:999px;padding:3px 10px}
 .lock-status.unlocked{color:#0E7A55;background:#E7F8F0;border-color:#C9EEDC}
 .lock-block .btn-row .btn{flex:1}
+
+/* ── 안드로이드 앱(웹뷰 모드) 전용 — 네이티브 화면으로 돌아가기 ──
+   window.AndroidScreenBridge 가 있는 앱 웹뷰에서만 보인다(보통 브라우저에서는 hidden 그대로). */
+.setting-block.native-block{
+  background:linear-gradient(160deg,#F4F8FF,#EEF4FF);border:1px solid #D8E5FB;border-radius:16px;
+  padding:12px 14px;margin:0 0 14px;
+}
+.setting-block.native-block h3{color:#1D4ED8;margin-bottom:4px}
+.setting-block.native-block .hint{margin-bottom:8px}
+.setting-block.native-block .btn{width:100%}
 .lock-notice{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px;border-radius:14px;background:#FFF9EE;border:1px dashed #EBD6A9;margin-bottom:6px}
 .lock-notice-title{font-size:.86rem;font-weight:800;color:#8A5A08}
 .lock-notice .btn{min-height:40px}

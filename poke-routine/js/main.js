@@ -3,7 +3,7 @@ import { setState, getState, onRefresh, refresh } from './context.js';
 import * as store from './store.js';
 import * as game from './game.js';
 import * as api from './api.js';
-import { dateKey } from './util.js';
+import { dateKey, $sel } from './util.js';
 import { render, bindUI, tick, setView } from './ui.js';
 import { bindDex } from './dex.js';
 import { bindSettings } from './settings.js';
@@ -165,6 +165,33 @@ function refreshAll(opts = {}) {
 
 onRefresh(refreshAll);
 
+/* ── 안드로이드 앱(웹뷰 모드)에서만 보이는 '네이티브 모드로 전환' 버튼 ─────────
+   네이티브 앱의 WebModeScreen 이 WebView 에 `AndroidScreenBridge.switchToNative()` 를
+   붙여 준다. 일반 브라우저에는 그 객체가 없으므로 설정 항목 자체가 숨어 있다가,
+   앱 웹뷰에서 열렸을 때만 보인다. 누르면 앱이 세이브를 먼저 대조한 뒤 네이티브 화면으로 돌아간다. */
+export function bindNativeBridge() {
+  const block = $sel('#nativeBlock');
+  const btn = $sel('#btnToNative');
+  if (!block || !btn) return;
+  const bridge = window.AndroidScreenBridge;
+  if (!bridge || typeof bridge.switchToNative !== 'function') {
+    block.hidden = true;
+    return;
+  }
+  block.hidden = false;
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    btn.textContent = '네이티브 모드로 바꾸는 중…';
+    try {
+      bridge.switchToNative();
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = '📱 네이티브 모드로 전환';
+      toast('네이티브 모드로 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요.', { kind: 'err' });
+    }
+  });
+}
+
 /* ── 시작 ───────────────────────────────────────── */
 function start() {
   const st = store.loadState();
@@ -180,6 +207,7 @@ function start() {
   bindUI();
   bindDex();
   bindSettings();
+  bindNativeBridge();
   render();
   lock.renderLockUI();
   pushWidgetState();
