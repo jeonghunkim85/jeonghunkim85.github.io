@@ -60,8 +60,10 @@ export function renderDex() {
 
   grid.innerHTML = shown.map((e) => `
     <button type="button" class="dex-cell ${e.isShiny ? 'shiny' : ''}" data-entry="${e.id}" aria-label="${esc(e.name)} ${dexNoText(e.dexNo)} ${stageLabel(e)}">
-      <span class="no">${dexNoText(e.dexNo)}</span>
-      ${stageTag(e)}
+      <span class="dex-top">
+        <span class="no">${dexNoText(e.dexNo)}</span>
+        ${stageTag(e)}
+      </span>
       <img alt="${esc(e.name)}" loading="lazy" decoding="async" data-id="${e.finalId}" data-shiny="${e.isShiny ? 1 : 0}">
       <span class="nm">${esc(e.name)}</span>
       <span class="rar-badge" data-rar="${e.finalId}" title="등급" hidden>—</span>

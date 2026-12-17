@@ -330,10 +330,12 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 }
 .dex-cell:active{transform:scale(.96)}
 @media (hover:hover){.dex-cell:hover{box-shadow:var(--shadow-lift);border-color:#EADFC8}}
-.dex-cell .no{font-size:.66rem;color:var(--faint);font-variant-numeric:tabular-nums;font-weight:700}
+/* 카드 상단 바 — 도감 번호(왼쪽)와 진화 단계 배지(오른쪽)를 흐름 배치해 좁은 카드에서도 겹치지 않는다 */
+.dex-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1px 3px;width:100%;line-height:1.5}
+.dex-cell .no{font-size:.66rem;color:var(--faint);font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .dex-cell .nm{font-size:.78rem;font-weight:700;letter-spacing:-.01em;text-align:center;line-height:1.2}
 .dex-cell img{width:72px;height:72px;object-fit:contain;image-rendering:pixelated}
-.dex-cell .st{position:absolute;top:5px;right:6px;font-size:.66rem}
+.dex-cell .st{position:absolute;bottom:4px;left:6px;font-size:.66rem}
 .dex-cell.shiny{background:linear-gradient(160deg,#FBF6FF,#FFF3FA);border-color:#E4D4FF}
 .dex-cell .cnt{position:absolute;bottom:4px;right:6px;font-size:.6rem;font-weight:800;color:var(--amber-deep);background:#FFF3D6;border-radius:6px;padding:0 4px}
 
@@ -610,6 +612,8 @@ body[data-view="settings"] .view-settings{display:block}
   .dex-filters .search{grid-column:1 / -1}
   .dex-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}
   .dex-cell img{width:56px;height:56px}
+  .dex-cell .no{font-size:.62rem}
+  .dex-cell .stg{font-size:.54rem;padding:0 2px}
   .view-backdrop{display:none !important}
   .toasts{bottom:calc(76px + var(--safe-b))}
   .sheet{padding:0;align-items:flex-end}
@@ -740,7 +744,7 @@ body[data-view="settings"] .view-settings{display:block}
   .shop-ico{width:38px;height:38px;font-size:1.15rem}
   .shop-name{font-size:.84rem}
 }
-.dex-cell .stg{position:absolute;top:5px;left:6px;font-size:.58rem;font-weight:800;color:#1D4ED8;background:#F2F7FF;border:1px solid #DCE7FB;border-radius:5px;padding:0 3px;line-height:1.5}
+.dex-cell .stg{flex:0 0 auto;font-size:.58rem;font-weight:800;color:#1D4ED8;background:#F2F7FF;border:1px solid #DCE7FB;border-radius:5px;padding:0 3px;line-height:1.5;white-space:nowrap}
 .shop-buy .btn.is-poor{filter:grayscale(.35);opacity:.62}
 
 /* ── 포켓몬 등급 배지(일반·고급·희귀·전설·환상) ───── */
