@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.4 — 기록 보기)
+# 포켓루틴 안드로이드 앱 (v2.0.6 — 도감 미보유 우선)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 11 / versionName 2.0.4** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 13 / versionName 2.0.6** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -69,7 +69,19 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 
 `app/src/test/java/…/RarityTest.kt` (7개) — **등급 판별이 웹앱 `getSpeciesRarity` 와 같은지**(환상>전설 우선순위, 포획률 경계
 45·46·120·121, 종 정보 없음→일반, `legendary` 호환 속성)와 **등급 필드가 없는 예전 디스크 캐시를 캐시 미스로 보는지**(`isRarityComplete`).
-**모두 합쳐 69개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환).
+`app/src/test/java/…/OwnedPriorityTest.kt` (10개) — **도감 미보유 우선**이 웹앱과 같은지(아래 참고).
+**모두 합쳐 83개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터).
+
+## 도감 미보유 우선 — v2.0.6
+
+알에서 종을 뽑을 때(`PokeApi.pickRandomSpeciesId`·`pickEggSpeciesId`)와 분기 진화에서 다음 단계를 고를 때
+(`PokeApi.pickEvolutionBranch`) **도감에 아직 없는 종을 먼저** 고릅니다. `Game.ownedSpeciesIds(state)` 가
+도감 항목의 `speciesId` 를 모아 `ownedIds` 로 넘깁니다.
+
+- 등급별 알: 그 등급 조건(포획률)을 만족하는 미보유 종만 먼저 뽑고, 하나도 없으면(다 모았으면) 전체에서 뽑습니다.
+- 분기 진화: ① 직접 미보유 진화형 ② 그 단계는 이미 있어도 더 아래(손자 이하)에 미보유 진화형이 있는 분기를
+  우선 후보로 묶고, 분기 전체를 다 모았을 때만 모든 갈래에서 무작위로 고릅니다(이브이 8종·개무소·랄토스 등).
+- 세이브 스키마는 그대로입니다 — 도감은 이미 `speciesId` 를 저장하고 있어 추가 필드가 없습니다.
 
 ## 기록 보기 — v2.0.4
 

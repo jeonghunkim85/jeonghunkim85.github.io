@@ -238,6 +238,13 @@ object Game {
 
     fun dexKeyOf(speciesId: Int, isShiny: Boolean): String = "$speciesId${if (isShiny) "-s" else ""}"
 
+    /**
+     * 도감에 이미 등록된 종 id 집합 — 알에서 새 종 뽑기·분기 진화에서 '미보유 우선'에 쓴다.
+     * 웹앱 `js/game.js` 의 ownedSpeciesIds 와 같다(이로치 여부와 상관없이 speciesId 기준).
+     */
+    fun ownedSpeciesIds(state: SaveState): Set<Int> =
+        state.pokemon.pokedex.mapNotNull { it.speciesId.takeIf { id -> id > 0 } }.toSet()
+
     /** 1·2·3단계가 진화 라인의 몇 번째 칸인지(2단계 라인은 마지막 칸으로 모인다) */
     fun dexStageIndexFor(stageIdx: Int, chainLen: Int): Int {
         if (chainLen <= 0) return -1

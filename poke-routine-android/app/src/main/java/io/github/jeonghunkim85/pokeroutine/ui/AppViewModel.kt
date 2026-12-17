@@ -305,9 +305,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         eggJob = viewModelScope.launch {
             try {
                 val rate = Game.shinyRateOf(state)
-                val speciesId = PokeApi.pickEggSpeciesId(cur.eggTier)
+                /* 도감에 없는 종을 먼저 뽑고, 분기 진화에서도 아직 없는 진화형을 먼저 고른다 */
+                val ownedIds = Game.ownedSpeciesIds(state)
+                val speciesId = PokeApi.pickEggSpeciesId(cur.eggTier, ownedIds)
                 if (speciesId <= 0) throw IllegalStateException("알 종을 뽑지 못했습니다")
-                val line = PokeApi.resolveLine(speciesId, rate)
+                val line = PokeApi.resolveLine(speciesId, rate, ownedIds)
                 if (line == null) throw IllegalStateException("진화 라인을 불러오지 못했습니다")
                 val target = state.pokemon.current
                 if (target != null && target.speciesId == null) {

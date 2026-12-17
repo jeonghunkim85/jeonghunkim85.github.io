@@ -97,7 +97,8 @@ object PokeApi {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
-    private val speciesCache = HashMap<Int, Species>()
+    /** 종 캐시 — JVM 단위 테스트에서 직접 심을 수 있게 internal 로 둔다. */
+    internal val speciesCache = HashMap<Int, Species>()
     private val chainCache = HashMap<Int, ChainRec>()
     private val infoCache = HashMap<Int, PokemonInfo>()
     private var loaded = false
@@ -294,36 +295,66 @@ object PokeApi {
         else -> 255
     }
 
-    /** 포획률 가중치로 무작위 종 선택(정보를 모르는 종은 120 으로 본다) */
-    fun pickRandomSpeciesId(maxCap: Int = 255, random: Random = Random.Default): Int {
+    /** 포획률 가중치 표(정보를 모르는 종은 120 으로 본다) — 웹앱 api.js 의 speciesWeights 와 같다. */
+    internal fun speciesWeights(maxCap: Int, lookup: (Int) -> Species?): IntArray {
         val weights = IntArray(MAX_DEX + 1)
-        var total = 0L
         for (id in 1..MAX_DEX) {
-            val c = speciesCache[id]
-            val w = if (c != null) {
+            val c = lookup(id)
+            weights[id] = if (c != null) {
                 val cap = if (c.cap > 0) c.cap else 120
                 if (cap > maxCap) 0 else if (c.legendary) 4 else maxOf(4, minOf(255, cap))
             } else {
                 if (maxCap >= 120) 110 else 0
             }
-            weights[id] = w
-            total += w.toLong()
         }
-        if (total <= 0) return 0
-        var r = random.nextDouble() * total
-        for (id in 1..MAX_DEX) {
-            r -= weights[id]
-            if (r <= 0) return id
-        }
-        return 1
+        return weights
     }
 
-    /** 등급별 알에서 나올 종 — 일반 알 = 전체, 고급 알 = 포획률 120 이하, 희귀 알 = 45 이하 */
-    suspend fun pickEggSpeciesId(tier: String?, random: Random = Random.Default): Int {
+    /** 가중치 표에서 하나를 뽑는다. allow(id) 가 false 인 종은 후보에서 뺀다. */
+    internal fun pickWeighted(weights: IntArray, random: Random, allow: (Int) -> Boolean): Int {
+        var total = 0L
+        for (id in 1 until weights.size) if (allow(id) && weights[id] > 0) total += weights[id]
+        if (total <= 0L) return 0
+        var r = random.nextDouble() * total
+        var last = 0
+        for (id in 1 until weights.size) {
+            val w = weights[id]
+            if (w <= 0 || !allow(id)) continue
+            last = id
+            r -= w
+            if (r <= 0.0) return id
+        }
+        return last
+    }
+
+    /**
+     * 도감에 없는 종을 먼저 뽑고, 그런 종이 하나도 없으면(도감을 다 모았으면) 전체에서 뽑는다.
+     * 웹앱 api.js 의 pickRandomSpeciesId 와 같은 규칙.
+     */
+    internal fun pickWeightedSpecies(weights: IntArray, ownedIds: Set<Int>?, random: Random = Random.Default): Int {
+        val owned = ownedIds
+        if (owned != null && owned.isNotEmpty()) {
+            val fresh = pickWeighted(weights, random) { it !in owned }
+            if (fresh > 0) return fresh
+        }
+        return pickWeighted(weights, random) { true }
+    }
+
+    /** 포획률 가중치로 무작위 종 선택 — ownedIds 를 주면 도감에 없는 종을 먼저 뽑는다. */
+    fun pickRandomSpeciesId(maxCap: Int = 255, ownedIds: Set<Int>? = null, random: Random = Random.Default): Int {
+        val weights = speciesWeights(maxCap) { speciesCache[it] }
+        return pickWeightedSpecies(weights, ownedIds, random)
+    }
+
+    /**
+     * 등급별 알에서 나올 종 — 일반 알 = 전체, 고급 알 = 포획률 120 이하, 희귀 알 = 45 이하.
+     * ownedIds 를 주면 등급 조건을 만족하는 미보유 종을 먼저 뽑고, 다 모았을 때만 전체에서 뽑는다.
+     */
+    suspend fun pickEggSpeciesId(tier: String?, ownedIds: Set<Int>? = null, random: Random = Random.Default): Int {
         val maxCap = eggTierCap(tier)
-        if (maxCap >= 255) return pickRandomSpeciesId(random = random)
+        if (maxCap >= 255) return pickRandomSpeciesId(255, ownedIds, random)
         repeat(6) {
-            val id = pickRandomSpeciesId(maxCap, random)
+            val id = pickRandomSpeciesId(maxCap, ownedIds, random)
             if (id == 0) return@repeat
             val sp = species(id)
             if (sp != null) {
@@ -332,16 +363,47 @@ object PokeApi {
                 return id
             }
         }
+        /* 캐시에 조건에 맞는 종이 없으면 후보를 직접 조회해 찾는다 — 미보유 종을 먼저, 없으면 보유 종으로 */
+        var ownedFallback = 0
         repeat(12) {
             val id = 1 + random.nextInt(MAX_DEX)
             val sp = species(id)
-            if (sp != null && (if (sp.cap > 0) sp.cap else 120) <= maxCap) return id
+            if (sp != null && (if (sp.cap > 0) sp.cap else 120) <= maxCap) {
+                if (ownedIds == null || ownedIds.isEmpty() || id !in ownedIds) return id
+                if (ownedFallback == 0) ownedFallback = id
+            }
         }
-        return pickRandomSpeciesId(random = random)
+        if (ownedFallback > 0) return ownedFallback
+        return pickRandomSpeciesId(random = random, ownedIds = ownedIds)
     }
 
-    /** 한 진화 라인 확정 — 부화·진화에 쓸 종 id와 한글 이름 목록 */
-    suspend fun resolveLine(id: Int, shinyRate: Double = 1.0 / 32.0, random: Random = Random.Default): Line? {
+    /** 이 분기(자기 자신 + 하위 진화형)에 도감에 없는 종이 하나라도 있는가 */
+    internal fun hasUnownedInBranch(node: ChainNode, owned: Set<Int>): Boolean =
+        node.id !in owned || node.to.any { hasUnownedInBranch(it, owned) }
+
+    /**
+     * 분기 진화에서 다음 단계를 고른다. 웹앱 api.js 의 pickEvolutionBranch 와 같은 규칙.
+     * ① 직접 미보유 진화형, ② 그 단계는 이미 있어도 더 아래에 미보유 진화형이 있는 분기를
+     * 우선 후보로 묶고, 분기 전체(하위 포함)를 다 모았을 때만 모든 선택지에서 무작위로 고른다.
+     */
+    internal fun pickEvolutionBranch(options: List<ChainNode>, ownedIds: Set<Int>?, random: Random = Random.Default): ChainNode? {
+        if (options.isEmpty()) return null
+        val owned = ownedIds
+        val fresh = if (owned == null || owned.isEmpty()) emptyList() else options.filter { hasUnownedInBranch(it, owned) }
+        val pool = if (fresh.isNotEmpty()) fresh else options
+        return pool[random.nextInt(pool.size)]
+    }
+
+    /**
+     * 한 진화 라인 확정 — 부화·진화에 쓸 종 id와 한글 이름 목록.
+     * ownedIds(도감 보유 종) 를 주면 분기에서 아직 없는 진화형을 먼저 고른다.
+     */
+    suspend fun resolveLine(
+        id: Int,
+        shinyRate: Double = 1.0 / 32.0,
+        ownedIds: Set<Int>? = null,
+        random: Random = Random.Default,
+    ): Line? {
         var sp = species(id) ?: return null
         var guard = 0
         while (sp.from != null && sp.from!! > 0 && guard < 6) {
@@ -353,7 +415,7 @@ object PokeApi {
         val path = mutableListOf(node)
         var g2 = 0
         while (node.to.isNotEmpty() && path.size < 3 && g2 < 5) {
-            node = node.to[random.nextInt(node.to.size)]
+            node = pickEvolutionBranch(node.to, ownedIds, random) ?: node.to[0]
             path.add(node)
             g2 += 1
         }
