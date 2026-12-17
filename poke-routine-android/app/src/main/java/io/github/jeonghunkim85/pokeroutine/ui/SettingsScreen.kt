@@ -167,7 +167,7 @@ private fun ScreenModeCard(mode: ScreenMode, onMode: (ScreenMode) -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "웹뷰 모드에서는 화면 오른쪽 위의 작은 `⇄ 네이티브로` 칩을 누르면 돌아옵니다. " +
+            "웹뷰 모드에서는 웹 화면의 **⚙️ 설정 → 「📱 네이티브 모드로 전환」** 버튼이나 휴대폰 뒤로 가기로 돌아옵니다. " +
                 "화면을 바꿀 때 세이브를 서로 주고받아 기록이 끊기지 않아요.",
             style = MaterialTheme.typography.labelSmall,
         )

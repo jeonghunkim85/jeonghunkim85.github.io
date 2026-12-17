@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.8 — 태블릿 UI · 웹뷰 모드)
+# 포켓루틴 안드로이드 앱 (v2.0.9 — 웹뷰 모드 화면·팝업 수정 · 설정으로 복귀)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 15 / versionName 2.0.8** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 16 / versionName 2.0.9** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -23,7 +23,8 @@
 | `ui/TabletLayout.kt` | 태블릿 분기 규칙(폰 < 600dp 그대로, ≥ 600dp 레일, ≥ 900dp 2·3단) — 순수 함수 |
 | `ui/TabletRail.kt` | 태블릿 좌측 `NavigationRail` + 몬스터볼 표식(코인·사탕·부모님 잠금·저장 시각) |
 | `ui/WeekStats.kt` | '이번 주 달성률' 카드 값(월~일 7칸·평균·⭐) — 순수 함수 |
-| `ui/WebModeScreen.kt` | 웹뷰 모드 — 웹앱 전체 화면 + `⇄ 네이티브로` 칩 + 세이브 주입/회수 |
+| `ui/WebModeScreen.kt` | 웹뷰 모드 — 웹앱 전체 화면 + 뷰포트·글자 배율 고정 + `AndroidScreenBridge` + 세이브 주입/회수 |
+| `web/ScreenBridge.kt` | 웹앱 설정의 `📱 네이티브 모드로 전환` 버튼이 부르는 다리(`@JavascriptInterface`) — 단위 테스트 가능 |
 | `web/WebSaveBridge.kt` | 웹뷰 ↔ 네이티브 세이브 다리(주입 스크립트·결과 해석·덮어쓰기 판단) — 순수 함수 |
 | `ui/PokeTab.kt` / `ui/ScreenMode.kt` | 탭 정의(폰 라벨·레일 짧은 이름) / 화면 모드 저장(SharedPreferences) |
 | `ui/Dialogs.kt` | PIN 패드, 루틴 편집, 오늘만 할 일, 항목 메뉴, 부화·진화·졸업 연출, 불러오기 미리보기 |
@@ -85,9 +86,30 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 130개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 134개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도).
+
+## 웹뷰 모드 화면·팝업 수정 — v2.0.9
+
+### 1. `⇄ 네이티브로` 플로팅 칩 제거 → 설정 안의 버튼으로
+웹뷰 우측 상단에 떠 있던 칩이 웹앱 상단바의 `⚙️ 설정` 버튼을 가려서 없앴습니다.
+대신 `WebView.addJavascriptInterface(ScreenBridge, "AndroidScreenBridge")` 를 붙였고, 웹앱(v1.5.7) 설정 화면 맨 위에
+`window.AndroidScreenBridge` 가 있을 때만 보이는 **`📱 네이티브 모드로 전환`** 버튼이 생깁니다(일반 브라우저에서는 안 보입니다).
+누르면 `localStorage` 의 세이브를 읽어 검증한 뒤 네이티브 화면으로 돌아갑니다. 휴대폰 **뒤로 가기**도 그대로 네이티브 복귀입니다.
+
+### 2. 태블릿 웹뷰가 깨지던 원인과 수정
+- **WebView 설정**: `useWideViewPort = true`, `loadWithOverviewMode = true`, `textZoom = 100`, 확대·축소 끔.
+  이 셋이 빠져 있으면 웹뷰가 뷰포트 메타를 무시하고 글자를 자동 확대(text autosizing)해 레이아웃이 흐트러집니다.
+- **웹앱 CSS(v1.5.7)**: 등장 애니메이션이 `opacity:0` 에서 시작하는데 `animation-fill-mode:both` 라서, 애니메이션 시계가
+  멈춘 환경에서는 **오늘의 체크리스트가 통째로 투명**(행은 자리를 차지)해지고 **부모님 잠금·설정·도감 팝업이 반투명하게 깨져**
+  보였습니다. 등장 연출을 `transform` 만 쓰도록 바꾸고, `dvh` 앞에 `vh` 폴백을 넣었습니다.
+- 시스템 바: 액티비티가 edge-to-edge 가 아니라(시스템 바를 비켜 쓰는 창) 웹뷰가 상태바·내비게이션 바를 가리지 않습니다.
+  웹뷰 상단이 잘리지 않도록 인셋 패딩을 덧대지 않았습니다(덧대면 오히려 여백이 생깁니다).
+
+### 3. 검증
+- 단위 테스트 134개 전부 통과(`ScreenBridgeTest` 3개 신규).
+- 웹앱은 태블릿 가로 1280×800 · 세로 800×1280 두 크기로 오늘 화면·부모님 잠금·설정·도감을 브라우저에서 실제로 열어 스크린샷으로 확인했습니다.
 
 ## 태블릿 UI · 웹뷰 모드 — v2.0.8
 

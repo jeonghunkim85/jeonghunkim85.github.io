@@ -75,12 +75,16 @@ import io.github.jeonghunkim85.pokeroutine.ui.WebModeScreen
 import io.github.jeonghunkim85.pokeroutine.ui.WeekAchievementCard
 
 /**
- * 포켓루틴 v2.0.8 — 순수 네이티브 안드로이드 앱(Compose).
+ * 포켓루틴 v2.0.9 — 순수 네이티브 안드로이드 앱(Compose).
  * 웹앱(poke-routine/)은 그대로 두고, 같은 세이브 JSON·같은 게임 규칙을 쓰는 네이티브 앱을 따로 둔다.
  *
- * v2.0.8:
- * · 태블릿(≥ 600dp) 전용 레이아웃 — 좌측 NavigationRail + 넓은 본문(오늘 2단·도감 3단). 폰 화면은 그대로.
- * · 설정 → 화면 모드에서 네이티브 ↔ 웹뷰(웹앱 화면)를 고를 수 있고, 세이브를 양방향으로 맞춘다.
+ * v2.0.9:
+ * · 웹뷰 모드에서 상단 버튼을 가리던 `⇄ 네이티브로` 플로팅 칩을 없애고, 웹앱 설정 안의
+ *   「📱 네이티브 모드로 전환」 버튼(`AndroidScreenBridge`)으로 돌아온다.
+ * · 태블릿 웹뷰의 뷰포트·글자 배율(useWideViewPort·loadWithOverviewMode·textZoom)을 명시해
+ *   화면이 흐트러지지 않게 했다. 웹앱 쪽 등장 애니메이션도 투명도로 시작하지 않게 고쳐(v1.5.7)
+ *   체크리스트·팝업이 비어 보이던 문제를 없앴다.
+ * · v2.0.8: 태블릿(≥ 600dp) 레일 + 2·3단 레이아웃, 네이티브 ↔ 웹뷰 화면 모드와 양방향 세이브 동기화.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
