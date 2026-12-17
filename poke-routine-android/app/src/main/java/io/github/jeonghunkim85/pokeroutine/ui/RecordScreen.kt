@@ -40,9 +40,21 @@ import java.time.LocalDate
  * 부모님 잠금이 풀려 있으면 지난 날짜의 완료/지각/미완료를 소급 수정할 수 있다.
  */
 @Composable
-fun RecordScreen(vm: AppViewModel, onUnlock: () -> Unit) {
+fun RecordScreen(vm: AppViewModel, onUnlock: () -> Unit, wide: Boolean = false) {
     @Suppress("UNUSED_VARIABLE")
     val rev = vm.revision
+    if (wide) {
+        /* 넓은 태블릿 — 달력과 선택 날짜 상세를 나란히 */
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(modifier = Modifier.weight(1.05f)) { CalendarCard(vm) }
+            Column(modifier = Modifier.weight(0.95f)) { DetailCard(vm, onUnlock) }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         CalendarCard(vm)
         DetailCard(vm, onUnlock)

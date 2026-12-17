@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.7 — 고정 루틴 편집 크래시 수정)
+# 포켓루틴 안드로이드 앱 (v2.0.8 — 태블릿 UI · 웹뷰 모드)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 14 / versionName 2.0.7** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 15 / versionName 2.0.8** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -12,14 +12,20 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `MainActivity.kt` | Compose 호스트 — 하단 탭(오늘·월별 기록·기록·도감·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
+| `MainActivity.kt` | Compose 호스트 — 폰은 하단 탭, 태블릿은 좌측 레일(오늘·월별·기록·도감·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
 | `PokeApp.kt` | 앱 시작 — PokéAPI 캐시 로드, Coil 이 GIF 를 재생하도록 설정 |
 | `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다 |
 | `ui/TodayScreen.kt` | 포켓몬 스테이지 카드(움직이는 스프라이트·XP 바·말풍선) + 오늘의 체크리스트 |
 | `ui/RecordScreen.kt` | 월별 달력(날짜별 달성률·⭐) + 선택 날짜 상세, 부모님 잠금 시 과거 소급 수정 |
 | `ui/HistoryScreen.kt` | 📜 활동 기록 — 아이템 획득·사용·되팔기와 포켓몬 획득을 오늘·어제·그제 날짜별로(부모님 잠금 없이) |
 | `ui/DexScreen.kt` | 도감 — 세대·이로치·이름/번호 필터, 상세(타입·진화 라인) |
-| `ui/SettingsScreen.kt` | 성장 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
+| `ui/SettingsScreen.kt` | 화면 모드(네이티브/웹뷰)·성장 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
+| `ui/TabletLayout.kt` | 태블릿 분기 규칙(폰 < 600dp 그대로, ≥ 600dp 레일, ≥ 900dp 2·3단) — 순수 함수 |
+| `ui/TabletRail.kt` | 태블릿 좌측 `NavigationRail` + 몬스터볼 표식(코인·사탕·부모님 잠금·저장 시각) |
+| `ui/WeekStats.kt` | '이번 주 달성률' 카드 값(월~일 7칸·평균·⭐) — 순수 함수 |
+| `ui/WebModeScreen.kt` | 웹뷰 모드 — 웹앱 전체 화면 + `⇄ 네이티브로` 칩 + 세이브 주입/회수 |
+| `web/WebSaveBridge.kt` | 웹뷰 ↔ 네이티브 세이브 다리(주입 스크립트·결과 해석·덮어쓰기 판단) — 순수 함수 |
+| `ui/PokeTab.kt` / `ui/ScreenMode.kt` | 탭 정의(폰 라벨·레일 짧은 이름) / 화면 모드 저장(SharedPreferences) |
 | `ui/Dialogs.kt` | PIN 패드, 루틴 편집, 오늘만 할 일, 항목 메뉴, 부화·진화·졸업 연출, 불러오기 미리보기 |
 | `ui/ShopDialog.kt` | 상점·가방 — 사고, 쓰고, 구매가 100% 되팔기 |
 | `data/Models.kt` | 세이브 모델(웹 `store.js` 와 1:1 필드) |
@@ -70,9 +76,49 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 `app/src/test/java/…/RarityTest.kt` (7개) — **등급 판별이 웹앱 `getSpeciesRarity` 와 같은지**(환상>전설 우선순위, 포획률 경계
 45·46·120·121, 종 정보 없음→일반, `legendary` 호환 속성)와 **등급 필드가 없는 예전 디스크 캐시를 캐시 미스로 보는지**(`isRarityComplete`).
 `app/src/test/java/…/OwnedPriorityTest.kt` (10개) — **도감 미보유 우선**이 웹앱과 같은지(아래 참고).
-**모두 합쳐 105개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+`app/src/test/java/…/TabletLayoutTest.kt` (9개) — 태블릿 분기 경계(599/600·899/900), 폰 폭에서 절대 켜지지 않음,
+레일 폭 96/88, 스테이지 열 452dp 상한, 도감 5~6열, 폰을 가로로 돌려도 폰 화면 유지(가장 좁은 폭 분기).
+
+`app/src/test/java/…/WeekStatsTest.kt` (5개) — 주는 월~일 7칸, 오늘·앞날 구분, 기록 있는 날만 평균, ⭐ 수, 빈 주 표시.
+
+`app/src/test/java/…/WebSaveBridgeTest.kt` (12개) — 주입 스크립트가 세이브를 글자 그대로 옮기는지, `evaluateJavascript`
+결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
+기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
+
+**모두 합쳐 130개입니다** (`HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도).
+
+## 태블릿 UI · 웹뷰 모드 — v2.0.8
+
+### 1. 태블릿 전용 UI (시안 A) — 폰 화면은 그대로
+
+분기는 `ui/TabletLayout.kt` 한 곳에서 한다. **폰(`screenWidthDp < 600`)은 v2.0.7 의 하단 `NavigationBar`·레이아웃을
+한 줄도 바꾸지 않았고**, 폰을 가로로 돌려 폭이 900dp 를 넘겨도 가장 좁은 폭으로 판단해 폰 화면을 유지한다.
+
+- **레일**: 태블릿(가장 좁은 폭 ≥ 600dp)은 가로·세로 모두 좌측 `NavigationRail`(오늘·월별·기록·도감·설정 +
+  아래 코인·사탕 지갑·부모님 잠금·마지막 저장 시각). 폭 96dp(가로) / 88dp(세로).
+- **오늘**: 가로(≥ 900dp)는 2단 — 왼쪽 스테이지 카드(상점·사탕 바로가기) + '이번 주 달성률' 미니 카드(월~일 막대·⭐·오늘 표시),
+  오른쪽 '오늘의 체크리스트'(＋할 일 추가, 목록만 안에서 스크롤, 맨 아래 목표 보상 배너). 세로 태블릿은 레일 + 1단 흐름.
+- **도감**: 넓은 화면은 3단 — 왼쪽 필터(세대·등급·단계 + 오늘의 도감 목표), 가운데 5~6열 그리드,
+  오른쪽 상세 패널(상세 카드·진화 라인·진행도·사탕 안내). 세로 태블릿은 필터를 위에 펼치고 상세는 다이얼로그.
+- **월별 기록·설정**은 넓은 화면에서 두 열, **기록**은 최대 폭 980dp 가운데 정렬로 정리.
+
+### 2. 웹뷰 모드 ↔ 네이티브 모드 (서은이용)
+
+설정 → **화면 모드**에서 `📱 네이티브 모드` / `🌐 웹뷰 모드`를 고른다(SharedPreferences `poke_screen_mode`, 앱을 다시 켜도 유지).
+
+- **웹뷰 모드**: `https://jeonghunkim85.github.io/poke-routine/` 을 전체 화면 WebView 로 띄우고,
+  오른쪽 위 작은 **`⇄ 네이티브로`** 칩(또는 뒤로 가기)으로 돌아온다. 인터넷이 없어 페이지를 못 열면
+  '다시 시도 / 네이티브로' 안내가 뜬다.
+- **네이티브 → 웹뷰**: 화면에 들어갈 때 `SaveCodec.storageText(state)` 를
+  `WebView.evaluateJavascript("localStorage.setItem('pokeroutine.save.v1', …); location.reload()")` 로 넣고 새로고침한다.
+  그래서 웹앱이 처음 뜨는 순간부터 코인·도감·오늘 루틴이 네이티브와 같다.
+- **웹뷰 → 네이티브**: 20초마다·앱이 화면에서 내려갈 때(ON_STOP)·`⇄ 네이티브로` 를 누를 때
+  `localStorage.getItem('pokeroutine.save.v1')` 을 읽어 `WebSaveBridge.decide` 로 검증한 뒤 적용하고,
+  `SaveStore` 에 저장 + `WidgetSync.push`(홈 위젯) + 진행/코인 정산까지 한 번에 맞춘다.
+- **덮어쓰기 방지**: 빈 값·`null`·JSON 아님·포켓루틴 형식 아님·**기록/도감/코인이 모두 빈 새 세이브**는 적용하지 않는다.
+  저장 시각만 다른 같은 내용도 다시 저장하지 않는다. PIN(`security`)·Drive 설정(`sync`)은 웹뷰가 아니라 **이 기기 것**을 지킨다.
 
 ## 고정 루틴 편집 크래시 수정 · 업데이트 링크 · 탭 점프 — v2.0.7
 

@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,8 +44,10 @@ import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
 import io.github.jeonghunkim85.pokeroutine.game.Game
 
 /**
- * 설정 — 성장 속도·목표, 고정 루틴, 부모님 잠금, 세이브, Drive 동기화 상태.
+ * 설정 — 화면 모드(네이티브/웹뷰)·성장 속도·목표, 고정 루틴, 부모님 잠금, 세이브, Drive 동기화 상태.
  * 부모님 영역은 잠금이 풀려 있을 때만 바꿀 수 있다.
+ *
+ * 태블릿 넓은 화면(`wide = true`)에서는 카드를 두 열로 나눠 폭을 살린다.
  */
 @Composable
 fun SettingsScreen(
@@ -64,6 +64,9 @@ fun SettingsScreen(
     onDriveBackup: () -> Unit,
     onDriveRestore: () -> Unit,
     onDriveAutoSync: (Boolean) -> Unit,
+    screenMode: ScreenMode = ScreenMode.NATIVE,
+    onScreenMode: (ScreenMode) -> Unit = {},
+    wide: Boolean = false,
 ) {
     @Suppress("UNUSED_VARIABLE")
     val rev = vm.revision
@@ -73,220 +76,61 @@ fun SettingsScreen(
     var showPinChange by remember { mutableStateOf(false) }
     var showDriveHelp by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text("설정", style = MaterialTheme.typography.titleLarge)
-        Text("성장 속도 · 루틴 · 세이브 관리", style = MaterialTheme.typography.bodySmall)
+        Text("화면 모드 · 성장 속도 · 루틴 · 세이브 관리", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(12.dp))
 
-        /* ── 부모님 잠금 ── */
-        PokeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (unlocked) "🔓 부모님 모드" + (vm.remainingMinutes().let { if (it > 0) " · ${it}분 남음" else "" }) else "🔒 부모님 잠금",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (unlocked) PokeColors.green else PokeColors.ink,
-                )
-                Spacer(Modifier.weight(1f))
-                if (vm.isDefaultPin()) Pill("초기 비밀번호 0000", bg = PokeColors.orangeSoft, fg = PokeColors.orange)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "루틴·성장 설정·세이브는 부모님만 바꿀 수 있어요. 아이는 오늘 체크리스트를 잠금 없이 자유롭게 체크할 수 있습니다.",
-                style = MaterialTheme.typography.labelSmall,
+        val pin: @Composable () -> Unit = {
+            PinCard(
+                vm = vm,
+                unlocked = unlocked,
+                onUnlock = onUnlock,
+                requireParent = requireParent,
+                onChangePin = { showPinChange = true },
             )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton(if (unlocked) "🔒 지금 잠그기" else "🔓 잠금 해제", onClick = {
-                    if (unlocked) vm.lockNow() else onUnlock()
-                }, primary = !unlocked)
-                SmallButton("🔑 비밀번호 변경", onClick = {
-                    if (unlocked) showPinChange = true
-                    else requireParent("비밀번호를 바꾸려면 먼저 잠금을 풀어 주세요.") { showPinChange = true }
-                })
-            }
+        }
+        val mode: @Composable () -> Unit = {
+            ScreenModeCard(mode = screenMode, onMode = onScreenMode)
+        }
+        val growth: @Composable () -> Unit = {
+            GrowthCard(vm, requireParent)
+        }
+        val routines: @Composable () -> Unit = {
+            RoutineCard(vm, unlocked, requireParent, onAddRoutine, onEditRoutine)
+        }
+        val drive: @Composable () -> Unit = {
+            DriveCard(
+                vm = vm,
+                requireParent = requireParent,
+                onDriveConnect = onDriveConnect,
+                onDriveDisconnect = onDriveDisconnect,
+                onDriveBackup = onDriveBackup,
+                onDriveRestore = onDriveRestore,
+                onDriveAutoSync = onDriveAutoSync,
+                showHelp = { showDriveHelp = true },
+            )
+        }
+        val save: @Composable () -> Unit = {
+            SaveCard(requireParent, onExport, onImport, onReset)
+        }
+        val info: @Composable () -> Unit = {
+            InfoCard(vm, ctx)
         }
 
-        /* ── 성장 설정 ── */
-        PokeCard {
-            SectionTitle("성장 설정")
-            GoalField(vm, requireParent)
-            Spacer(Modifier.height(10.dp))
-            Text("성장 속도", style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((mode, label) in listOf("relaxed" to "여유롭게", "evolve" to "하루 1마리", "fast" to "빠르게")) {
-                    SmallButton(label, onClick = {
-                        requireParent("성장 설정은 부모님만 바꿀 수 있어요.") { vm.setGrowth(mode) }
-                    }, primary = st.settings.growthMode == mode)
+        if (wide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pin(); mode(); growth(); save()
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    routines(); drive(); info()
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(AppViewModel.GROWTH_HINT[st.settings.growthMode] ?: "", style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("효과음", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = st.settings.soundEnabled,
-                    onCheckedChange = { vm.setSound(it) },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
-                )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                pin(); mode(); growth(); routines(); drive(); save(); info()
             }
-        }
-
-        /* ── 고정 루틴 ── */
-        PokeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("고정 루틴", modifier = Modifier.weight(1f))
-                SmallButton("기본 5개 적용", onClick = {
-                    requireParent("기본 체크리스트를 적용하려면 부모님 비밀번호가 필요해요.") { vm.applyDefaultRoutines() }
-                })
-                Spacer(Modifier.width(6.dp))
-                SmallButton("＋ 루틴 추가", onClick = {
-                    requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { onAddRoutine() }
-                }, primary = true)
-            }
-            Text("매일 자정에 오늘의 체크리스트로 자동 생성됩니다. 요일을 지정해 평일만·주말만으로도 쓸 수 있어요.", style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.height(8.dp))
-            if (st.routines.isEmpty()) {
-                EmptyBox("고정 루틴이 없어요", "＋ 루틴 추가로 만들어 보세요.")
-            }
-            for (r in st.routines) {
-                RoutineRow(
-                    r = r,
-                    unlocked = unlocked,
-                    onEdit = { requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { onEditRoutine(r) } },
-                    onToggle = { requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { vm.toggleRoutine(r.id) } },
-                )
-            }
-        }
-
-        /* ── Google Drive 동기화 ── */
-        PokeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Google Drive 동기화", modifier = Modifier.weight(1f))
-                Pill(
-                    when {
-                        vm.driveBusy -> "동기화 중…"
-                        vm.driveConnected -> "연결됨"
-                        st.sync.enabled -> "연결 필요"
-                        else -> "꺼짐"
-                    },
-                    bg = if (vm.driveConnected) PokeColors.greenSoft else PokeColors.orangeSoft,
-                    fg = if (vm.driveConnected) PokeColors.green else PokeColors.orange,
-                )
-            }
-            Text(
-                "웹앱과 같은 Drive 앱 전용 숨김 공간(appDataFolder)의 poke-routine-save.json 을 주고받아요. 태블릿·폰·브라우저가 같은 기록을 쓰게 됩니다. PIN·동기화 설정은 기기별로 남습니다.",
-                style = MaterialTheme.typography.labelSmall,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(vm.driveStatusText(), style = MaterialTheme.typography.bodySmall, color = PokeColors.ink)
-            val syncUser = st.sync.user
-            if (syncUser != null && syncUser.email.isNotBlank()) {
-                LabeledRow("계정", syncUser.email)
-            }
-            vm.driveError()?.let { err ->
-                Spacer(Modifier.height(4.dp))
-                Text("최근 오류: $err", style = MaterialTheme.typography.labelSmall, color = PokeColors.red)
-            }
-            Spacer(Modifier.height(10.dp))
-            if (!vm.driveConnected) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallButton("Google 계정 연결", onClick = {
-                        requireParent("Google 계정 연결은 부모님만 할 수 있어요.") { onDriveConnect() }
-                    }, primary = true)
-                    SmallButton("설명 보기", onClick = { showDriveHelp = true })
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallButton("☁️ 지금 백업", onClick = {
-                        requireParent("Drive 백업은 부모님만 할 수 있어요.") { onDriveBackup() }
-                    }, primary = true)
-                    SmallButton("⬇ Drive에서 불러오기", onClick = {
-                        requireParent("Drive 백업을 불러오려면 부모님 비밀번호가 필요해요.") { onDriveRestore() }
-                    })
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("자동 동기화", style = MaterialTheme.typography.bodyMedium)
-                        Text("체크·소급·설정이 바뀌면 2.5초 뒤 조용히 Drive에 올려요.", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Switch(
-                        checked = st.sync.autoSync,
-                        onCheckedChange = { v ->
-                            requireParent("동기화 설정은 부모님만 바꿀 수 있어요.") { onDriveAutoSync(v) }
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                SmallButton("연결 해제", onClick = {
-                    requireParent("Google 연결을 해제하려면 부모님 비밀번호가 필요해요.") { onDriveDisconnect() }
-                })
-            }
-        }
-
-        /* ── 세이브 ── */
-        PokeCard {
-            SectionTitle("세이브")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton("⬇ 파일로 내보내기", onClick = {
-                    requireParent("세이브를 내보내려면 부모님 비밀번호가 필요해요.") { onExport() }
-                })
-                SmallButton("⬆ 파일에서 불러오기", onClick = {
-                    requireParent("세이브를 불러오려면 부모님 비밀번호가 필요해요.") { onImport() }
-                })
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "내보낸 poke-routine-save-YYYY-MM-DD.json 은 웹앱의 ‘파일에서 불러오기’와 Drive 백업 파일에 그대로 쓸 수 있어요.",
-                style = MaterialTheme.typography.labelSmall,
-            )
-            Spacer(Modifier.height(10.dp))
-            SmallButton("모든 데이터 초기화", onClick = {
-                requireParent("모든 데이터를 초기화하려면 부모님 비밀번호가 필요해요.") { onReset() }
-            })
-        }
-
-        /* ── 정보 ── */
-        PokeCard {
-            SectionTitle("정보")
-            val days = Game.totalRecordedDays(st)
-            val dex = st.pokemon.pokedex.size
-            val shiny = st.pokemon.pokedex.count { it.isShiny }
-            Text(
-                "포켓루틴(PokéRoutine) v${BuildConfig.VERSION_NAME} · 네이티브 안드로이드 · MIT License",
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            /* 업데이트는 GitHub Releases 에서 APK 를 받아 덮어 설치한다 — 링크를 앱 안에 둔다 */
-            Spacer(Modifier.height(8.dp))
-            SmallButton("⬆️ 업데이트 확인 (GitHub Releases)", onClick = {
-                openInBrowser(ctx, RELEASES_URL) { vm.say("브라우저를 열지 못했어요. 주소를 직접 열어 주세요: $RELEASES_URL") }
-            }, primary = true)
-            Spacer(Modifier.height(4.dp))
-            Text(RELEASES_URL, style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "포켓몬 데이터와 스프라이트는 PokéAPI · PokeAPI/sprites 에서 실행 중에 불러옵니다. 저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.",
-                style = MaterialTheme.typography.labelSmall,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "비공식 팬 프로젝트이며 Pokémon © Nintendo / Creatures Inc. / GAME FREAK inc.와 무관합니다.",
-                style = MaterialTheme.typography.labelSmall,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "기록 ${days}일 · 도감 ${dex}종(✨${shiny}) · 연속 ${vm.streak()}일 · 현재 ${Math.round(vm.currentXp())} XP",
-                style = MaterialTheme.typography.bodySmall,
-                color = PokeColors.ink,
-            )
-            Text("세이브 파일: ${vm.exportFileName()} 형식 · 마지막 저장 ${fmtSaved(st.meta.savedAt)}", style = MaterialTheme.typography.labelSmall)
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -296,6 +140,288 @@ fun SettingsScreen(
     }
     if (showDriveHelp) {
         DriveHelpDialog { showDriveHelp = false }
+    }
+}
+
+/** 화면 모드 — 네이티브 화면과 웹앱 화면(웹뷰) 중에서 고른다. 부모님 잠금 없이 바꿀 수 있는 표시 설정. */
+@Composable
+private fun ScreenModeCard(mode: ScreenMode, onMode: (ScreenMode) -> Unit) {
+    PokeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("화면 모드", modifier = Modifier.weight(1f))
+            Pill(
+                mode.label,
+                bg = if (mode == ScreenMode.WEB) PokeColors.blueSoft else PokeColors.yellowSoft,
+                fg = if (mode == ScreenMode.WEB) PokeColors.blue else PokeColors.yellowDeep,
+            )
+        }
+        Text(
+            "네이티브 화면과 웹앱 화면(웹뷰) 중에서 고를 수 있어요. 어느 쪽을 골라도 코인·도감·오늘 루틴은 " +
+                "같은 세이브로 그대로 이어집니다.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallButton("📱 네이티브 모드", onClick = { onMode(ScreenMode.NATIVE) }, primary = mode == ScreenMode.NATIVE)
+            SmallButton("🌐 웹뷰 모드", onClick = { onMode(ScreenMode.WEB) }, primary = mode == ScreenMode.WEB)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "웹뷰 모드에서는 화면 오른쪽 위의 작은 `⇄ 네이티브로` 칩을 누르면 돌아옵니다. " +
+                "화면을 바꿀 때 세이브를 서로 주고받아 기록이 끊기지 않아요.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+@Composable
+private fun PinCard(
+    vm: AppViewModel,
+    unlocked: Boolean,
+    onUnlock: () -> Unit,
+    requireParent: (String, () -> Unit) -> Unit,
+    onChangePin: () -> Unit,
+) {
+    PokeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (unlocked) "🔓 부모님 모드" + (vm.remainingMinutes().let { if (it > 0) " · ${it}분 남음" else "" }) else "🔒 부모님 잠금",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (unlocked) PokeColors.green else PokeColors.ink,
+            )
+            Spacer(Modifier.weight(1f))
+            if (vm.isDefaultPin()) Pill("초기 비밀번호 0000", bg = PokeColors.orangeSoft, fg = PokeColors.orange)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "루틴·성장 설정·세이브는 부모님만 바꿀 수 있어요. 아이는 오늘 체크리스트를 잠금 없이 자유롭게 체크할 수 있습니다.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallButton(if (unlocked) "🔒 지금 잠그기" else "🔓 잠금 해제", onClick = {
+                if (unlocked) vm.lockNow() else onUnlock()
+            }, primary = !unlocked)
+            SmallButton("🔑 비밀번호 변경", onClick = {
+                if (unlocked) onChangePin()
+                else requireParent("비밀번호를 바꾸려면 먼저 잠금을 풀어 주세요.") { onChangePin() }
+            })
+        }
+    }
+}
+
+@Composable
+private fun GrowthCard(vm: AppViewModel, requireParent: (String, () -> Unit) -> Unit) {
+    val st = vm.state
+    PokeCard {
+        SectionTitle("성장 설정")
+        GoalField(vm, requireParent)
+        Spacer(Modifier.height(10.dp))
+        Text("성장 속도", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((mode, label) in listOf("relaxed" to "여유롭게", "evolve" to "하루 1마리", "fast" to "빠르게")) {
+                SmallButton(label, onClick = {
+                    requireParent("성장 설정은 부모님만 바꿀 수 있어요.") { vm.setGrowth(mode) }
+                }, primary = st.settings.growthMode == mode)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(AppViewModel.GROWTH_HINT[st.settings.growthMode] ?: "", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("효과음", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(
+                checked = st.settings.soundEnabled,
+                onCheckedChange = { vm.setSound(it) },
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoutineCard(
+    vm: AppViewModel,
+    unlocked: Boolean,
+    requireParent: (String, () -> Unit) -> Unit,
+    onAddRoutine: () -> Unit,
+    onEditRoutine: (Routine) -> Unit,
+) {
+    val st = vm.state
+    PokeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("고정 루틴", modifier = Modifier.weight(1f))
+            SmallButton("기본 5개 적용", onClick = {
+                requireParent("기본 체크리스트를 적용하려면 부모님 비밀번호가 필요해요.") { vm.applyDefaultRoutines() }
+            })
+            Spacer(Modifier.width(6.dp))
+            SmallButton("＋ 루틴 추가", onClick = {
+                requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { onAddRoutine() }
+            }, primary = true)
+        }
+        Text("매일 자정에 오늘의 체크리스트로 자동 생성됩니다. 요일을 지정해 평일만·주말만으로도 쓸 수 있어요.", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(8.dp))
+        if (st.routines.isEmpty()) {
+            EmptyBox("고정 루틴이 없어요", "＋ 루틴 추가로 만들어 보세요.")
+        }
+        for (r in st.routines) {
+            RoutineRow(
+                r = r,
+                unlocked = unlocked,
+                onEdit = { requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { onEditRoutine(r) } },
+                onToggle = { requireParent("고정 루틴을 바꾸려면 부모님 비밀번호가 필요해요.") { vm.toggleRoutine(r.id) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DriveCard(
+    vm: AppViewModel,
+    requireParent: (String, () -> Unit) -> Unit,
+    onDriveConnect: () -> Unit,
+    onDriveDisconnect: () -> Unit,
+    onDriveBackup: () -> Unit,
+    onDriveRestore: () -> Unit,
+    onDriveAutoSync: (Boolean) -> Unit,
+    showHelp: () -> Unit,
+) {
+    val st = vm.state
+    PokeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Google Drive 동기화", modifier = Modifier.weight(1f))
+            Pill(
+                when {
+                    vm.driveBusy -> "동기화 중…"
+                    vm.driveConnected -> "연결됨"
+                    st.sync.enabled -> "연결 필요"
+                    else -> "꺼짐"
+                },
+                bg = if (vm.driveConnected) PokeColors.greenSoft else PokeColors.orangeSoft,
+                fg = if (vm.driveConnected) PokeColors.green else PokeColors.orange,
+            )
+        }
+        Text(
+            "웹앱과 같은 Drive 앱 전용 숨김 공간(appDataFolder)의 poke-routine-save.json 을 주고받아요. 태블릿·폰·브라우저가 같은 기록을 쓰게 됩니다. PIN·동기화 설정은 기기별로 남습니다.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(vm.driveStatusText(), style = MaterialTheme.typography.bodySmall, color = PokeColors.ink)
+        val syncUser = st.sync.user
+        if (syncUser != null && syncUser.email.isNotBlank()) {
+            LabeledRow("계정", syncUser.email)
+        }
+        vm.driveError()?.let { err ->
+            Spacer(Modifier.height(4.dp))
+            Text("최근 오류: $err", style = MaterialTheme.typography.labelSmall, color = PokeColors.red)
+        }
+        Spacer(Modifier.height(10.dp))
+        if (!vm.driveConnected) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("Google 계정 연결", onClick = {
+                    requireParent("Google 계정 연결은 부모님만 할 수 있어요.") { onDriveConnect() }
+                }, primary = true)
+                SmallButton("설명 보기", onClick = showHelp)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("☁️ 지금 백업", onClick = {
+                    requireParent("Drive 백업은 부모님만 할 수 있어요.") { onDriveBackup() }
+                }, primary = true)
+                SmallButton("⬇ Drive에서 불러오기", onClick = {
+                    requireParent("Drive 백업을 불러오려면 부모님 비밀번호가 필요해요.") { onDriveRestore() }
+                })
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("자동 동기화", style = MaterialTheme.typography.bodyMedium)
+                    Text("체크·소급·설정이 바뀌면 2.5초 뒤 조용히 Drive에 올려요.", style = MaterialTheme.typography.labelSmall)
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = st.sync.autoSync,
+                    onCheckedChange = { v ->
+                        requireParent("동기화 설정은 부모님만 바꿀 수 있어요.") { onDriveAutoSync(v) }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            SmallButton("연결 해제", onClick = {
+                requireParent("Google 연결을 해제하려면 부모님 비밀번호가 필요해요.") { onDriveDisconnect() }
+            })
+        }
+    }
+}
+
+@Composable
+private fun SaveCard(
+    requireParent: (String, () -> Unit) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onReset: () -> Unit,
+) {
+    PokeCard {
+        SectionTitle("세이브")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallButton("⬇ 파일로 내보내기", onClick = {
+                requireParent("세이브를 내보내려면 부모님 비밀번호가 필요해요.") { onExport() }
+            })
+            SmallButton("⬆ 파일에서 불러오기", onClick = {
+                requireParent("세이브를 불러오려면 부모님 비밀번호가 필요해요.") { onImport() }
+            })
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "내보낸 poke-routine-save-YYYY-MM-DD.json 은 웹앱의 ‘파일에서 불러오기’와 Drive 백업 파일에 그대로 쓸 수 있어요.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        SmallButton("모든 데이터 초기화", onClick = {
+            requireParent("모든 데이터를 초기화하려면 부모님 비밀번호가 필요해요.") { onReset() }
+        })
+    }
+}
+
+@Composable
+private fun InfoCard(vm: AppViewModel, ctx: android.content.Context) {
+    val st = vm.state
+    PokeCard {
+        SectionTitle("정보")
+        val days = Game.totalRecordedDays(st)
+        val dex = st.pokemon.pokedex.size
+        val shiny = st.pokemon.pokedex.count { it.isShiny }
+        Text(
+            "포켓루틴(PokéRoutine) v${BuildConfig.VERSION_NAME} · 네이티브 안드로이드 · MIT License",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        /* 업데이트는 GitHub Releases 에서 APK 를 받아 덮어 설치한다 — 링크를 앱 안에 둔다 */
+        Spacer(Modifier.height(8.dp))
+        SmallButton("⬆️ 업데이트 확인 (GitHub Releases)", onClick = {
+            openInBrowser(ctx, RELEASES_URL) { vm.say("브라우저를 열지 못했어요. 주소를 직접 열어 주세요: $RELEASES_URL") }
+        }, primary = true)
+        Spacer(Modifier.height(4.dp))
+        Text(RELEASES_URL, style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "포켓몬 데이터와 스프라이트는 PokéAPI · PokeAPI/sprites 에서 실행 중에 불러옵니다. 저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "비공식 팬 프로젝트이며 Pokémon © Nintendo / Creatures Inc. / GAME FREAK inc.와 무관합니다.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "기록 ${days}일 · 도감 ${dex}종(✨${shiny}) · 연속 ${vm.streak()}일 · 현재 ${Math.round(vm.currentXp())} XP",
+            style = MaterialTheme.typography.bodySmall,
+            color = PokeColors.ink,
+        )
+        Text("세이브 파일: ${vm.exportFileName()} 형식 · 마지막 저장 ${fmtSaved(st.meta.savedAt)}", style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -418,7 +544,7 @@ private fun DriveHelpDialog(onDismiss: () -> Unit) {
         text = {
             Column {
                 Text("1. 설정 → Google 계정 연결을 누르면 Google 계정 승인 화면이 한 번 뜹니다.", style = MaterialTheme.typography.bodySmall)
-                Text("2. 승인하면 Drive 앱 전용 숨김 공간(appDataFolder)의 poke-routine-save.json 을 읽고 쓸니다. 웹앱이 쓰는 것과 같은 파일입니다.", style = MaterialTheme.typography.bodySmall)
+                Text("2. 승인하면 Drive 앱 전용 숨김 공간(appDataFolder)의 poke-routine-save.json 을 읽고 씁니다. 웹앱이 쓰는 것과 같은 파일입니다.", style = MaterialTheme.typography.bodySmall)
                 Text("3. 그 다음부터는 앱을 켜면 조용히 최신 상태를 맞추고, 체크할 때마다 자동으로 올립니다.", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 Text("필요한 것", style = MaterialTheme.typography.labelSmall)

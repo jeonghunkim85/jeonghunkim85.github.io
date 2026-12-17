@@ -1,7 +1,5 @@
 package io.github.jeonghunkim85.pokeroutine
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,11 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,17 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.jeonghunkim85.pokeroutine.data.Routine
 import io.github.jeonghunkim85.pokeroutine.data.SaveCodec
-import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.ui.AddItemDialog
 import io.github.jeonghunkim85.pokeroutine.ui.AppViewModel
+import io.github.jeonghunkim85.pokeroutine.ui.ChecklistCard
 import io.github.jeonghunkim85.pokeroutine.ui.ConfirmDialog
 import io.github.jeonghunkim85.pokeroutine.ui.DexScreen
 import io.github.jeonghunkim85.pokeroutine.ui.DriveConflictDialog
@@ -63,16 +58,29 @@ import io.github.jeonghunkim85.pokeroutine.ui.ImportPreviewDialog
 import io.github.jeonghunkim85.pokeroutine.ui.ItemMenuDialog
 import io.github.jeonghunkim85.pokeroutine.ui.PinPadDialog
 import io.github.jeonghunkim85.pokeroutine.ui.PokeColors
+import io.github.jeonghunkim85.pokeroutine.ui.PokeNavigationRail
+import io.github.jeonghunkim85.pokeroutine.ui.PokeTab
 import io.github.jeonghunkim85.pokeroutine.ui.PokeTheme
 import io.github.jeonghunkim85.pokeroutine.ui.RecordScreen
 import io.github.jeonghunkim85.pokeroutine.ui.RoutineEditorDialog
+import io.github.jeonghunkim85.pokeroutine.ui.ScreenMode
+import io.github.jeonghunkim85.pokeroutine.ui.ScreenModeStore
 import io.github.jeonghunkim85.pokeroutine.ui.SettingsScreen
 import io.github.jeonghunkim85.pokeroutine.ui.ShopDialog
+import io.github.jeonghunkim85.pokeroutine.ui.StageCard
+import io.github.jeonghunkim85.pokeroutine.ui.TabletLayout
+import io.github.jeonghunkim85.pokeroutine.ui.TabletTodayHeader
 import io.github.jeonghunkim85.pokeroutine.ui.TodayScreen
+import io.github.jeonghunkim85.pokeroutine.ui.WebModeScreen
+import io.github.jeonghunkim85.pokeroutine.ui.WeekAchievementCard
 
 /**
- * 포켓루틴 v2.0.1 — 순수 네이티브 안드로이드 앱(Compose).
+ * 포켓루틴 v2.0.8 — 순수 네이티브 안드로이드 앱(Compose).
  * 웹앱(poke-routine/)은 그대로 두고, 같은 세이브 JSON·같은 게임 규칙을 쓰는 네이티브 앱을 따로 둔다.
+ *
+ * v2.0.8:
+ * · 태블릿(≥ 600dp) 전용 레이아웃 — 좌측 NavigationRail + 넓은 본문(오늘 2단·도감 3단). 폰 화면은 그대로.
+ * · 설정 → 화면 모드에서 네이티브 ↔ 웹뷰(웹앱 화면)를 고를 수 있고, 세이브를 양방향으로 맞춘다.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,18 +94,36 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String, val icon: String) {
-    TODAY("오늘 할 일", "✅"),
-    RECORD("월별 기록", "📅"),
-    HISTORY("기록", "📜"),
-    DEX("도감", "📖"),
-    SETTINGS("설정", "⚙️"),
-}
+/** 화면에서 쓰는 동작 묶음 — 폰·태블릿 셸이 같은 내용을 그리도록 한 곳에 모은다. */
+private class ScreenActions(
+    val onRecord: () -> Unit,
+    val onHistory: () -> Unit,
+    val onShop: () -> Unit,
+    val onBag: () -> Unit,
+    val onAddItem: () -> Unit,
+    val onItemMenu: (String) -> Unit,
+    val onUnlock: () -> Unit,
+    val onLock: () -> Unit,
+    val requireParent: (String, () -> Unit) -> Unit,
+    val onAddRoutine: () -> Unit,
+    val onEditRoutine: (Routine) -> Unit,
+    val onExport: () -> Unit,
+    val onImport: () -> Unit,
+    val onReset: () -> Unit,
+    val onDriveConnect: () -> Unit,
+    val onDriveDisconnect: () -> Unit,
+    val onDriveBackup: () -> Unit,
+    val onDriveRestore: () -> Unit,
+    val onDriveAutoSync: (Boolean) -> Unit,
+    val screenMode: ScreenMode,
+    val onScreenMode: (ScreenMode) -> Unit,
+)
 
 @Composable
 private fun AppRoot(vm: AppViewModel) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(Tab.TODAY) }
+    var tab by remember { mutableStateOf(PokeTab.TODAY) }
+    var screenMode by remember { mutableStateOf(ScreenModeStore.read(ctx)) }
     val snackbar = remember { SnackbarHostState() }
 
     var pinReason by remember { mutableStateOf<String?>(null) }
@@ -159,89 +185,97 @@ private fun AppRoot(vm: AppViewModel) {
         }
     }
 
-    Scaffold(
-        containerColor = PokeColors.cream,
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            NavigationBar(containerColor = PokeColors.card, tonalElevation = 0.dp) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Text(t.icon, fontSize = 17.sp) },
-                        label = { Text(t.label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = PokeColors.yellowDeep,
-                            selectedTextColor = PokeColors.yellowDeep,
-                            indicatorColor = PokeColors.yellowSoft,
-                            unselectedIconColor = PokeColors.muted,
-                            unselectedTextColor = PokeColors.muted,
-                        ),
-                    )
-                }
-            }
+    val actions = ScreenActions(
+        onRecord = { tab = PokeTab.RECORD },
+        onHistory = { tab = PokeTab.HISTORY },
+        onShop = { shopTab = "shop" },
+        onBag = { shopTab = "bag" },
+        onAddItem = { askParent("오늘 할 일을 추가하려면 부모님 비밀번호가 필요해요.") { addItemOpen = true } },
+        onItemMenu = { id -> askParent("항목을 수정하거나 삭제하려면 부모님 비밀번호가 필요해요.") { itemMenuId = id } },
+        onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." },
+        onLock = { pinReason = "부모님 잠금을 풀려면 비밀번호가 필요해요." },
+        requireParent = { reason, action -> askParent(reason, action) },
+        onAddRoutine = {
+            routineEditor = null
+            routineEditorOpen = true
         },
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding).background(PokeColors.cream)) {
-            if (vm.loading) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator(color = PokeColors.yellow)
-                    Spacer(Modifier.height(10.dp))
-                    Text("포켓루틴을 준비하는 중…", style = MaterialTheme.typography.bodySmall)
-                }
-                return@Box
-            }
-            when (tab) {
-                Tab.TODAY -> TodayTab(
+        onEditRoutine = { r ->
+            routineEditor = r
+            routineEditorOpen = true
+        },
+        onExport = { exportLauncher.launch(vm.exportFileName()) },
+        onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+        onReset = { confirmReset = true },
+        onDriveConnect = { vm.driveConnect() },
+        onDriveDisconnect = { vm.driveDisconnect() },
+        onDriveBackup = { vm.driveBackup() },
+        onDriveRestore = { vm.driveRestore() },
+        onDriveAutoSync = { vm.setDriveAutoSync(it) },
+        screenMode = screenMode,
+        onScreenMode = { mode ->
+            ScreenModeStore.write(ctx, mode)
+            screenMode = mode
+        },
+    )
+
+    /* ── 웹뷰 모드 — 웹앱 화면을 전체로 띄우고, 세이브는 양방향으로 맞춘다 ── */
+    if (screenMode == ScreenMode.WEB && !vm.loading) {
+        WebModeScreen(
+            vm = vm,
+            onBackToNative = {
+                ScreenModeStore.write(ctx, ScreenMode.NATIVE)
+                screenMode = ScreenMode.NATIVE
+            },
+        )
+    } else {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().background(PokeColors.cream)) {
+            val widthDp = maxWidth.value.toInt()
+            /* 폰을 가로로 돌려 폭이 900dp 를 넘겨도 폰 화면(하단바)을 유지한다 — 가장 좁은 폭으로 분기 */
+            val deviceWidthDp = TabletLayout.deviceWidthForBranch(widthDp, LocalConfiguration.current.smallestScreenWidthDp)
+            val tablet = TabletLayout.isTablet(deviceWidthDp)
+            val wide = TabletLayout.isWide(widthDp)
+            if (tablet) {
+                TabletShell(
                     vm = vm,
-                    onShop = { shopTab = "shop" },
-                    onAddItem = { askParent("오늘 할 일을 추가하려면 부모님 비밀번호가 필요해요.") { addItemOpen = true } },
-                    onItemMenu = { id -> askParent("항목을 수정하거나 삭제하려면 부모님 비밀번호가 필요해요.") { itemMenuId = id } },
-                    onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." },
-                    onHistory = { tab = Tab.HISTORY },
+                    tab = tab,
+                    onTab = { tab = it },
+                    actions = actions,
+                    widthDp = widthDp,
+                    wide = wide,
+                    snackbar = snackbar,
                 )
-                Tab.RECORD -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-                    Spacer(Modifier.height(8.dp))
-                    RecordScreen(vm, onUnlock = { pinReason = "과거 기록을 고치려면 부모님 비밀번호가 필요해요." })
-                    Spacer(Modifier.height(20.dp))
-                }
-                Tab.HISTORY -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-                    Spacer(Modifier.height(8.dp))
-                    HistoryScreen(vm)
-                    Spacer(Modifier.height(20.dp))
-                }
-                Tab.DEX -> Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                    Spacer(Modifier.height(8.dp))
-                    DexScreen(vm)
-                }
-                Tab.SETTINGS -> Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    SettingsScreen(
+            } else {
+                Scaffold(
+                    containerColor = PokeColors.cream,
+                    snackbarHost = { SnackbarHost(snackbar) },
+                    bottomBar = {
+                        /* 폰(< 600dp) 하단바 — v2.0.7 그대로 */
+                        NavigationBar(containerColor = PokeColors.card, tonalElevation = 0.dp) {
+                            PokeTab.entries.forEach { t ->
+                                NavigationBarItem(
+                                    selected = tab == t,
+                                    onClick = { tab = t },
+                                    icon = { Text(t.icon, fontSize = 17.sp) },
+                                    label = { Text(t.label, fontSize = 11.sp) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = PokeColors.yellowDeep,
+                                        selectedTextColor = PokeColors.yellowDeep,
+                                        indicatorColor = PokeColors.yellowSoft,
+                                        unselectedIconColor = PokeColors.muted,
+                                        unselectedTextColor = PokeColors.muted,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                ) { padding ->
+                    TabContent(
                         vm = vm,
-                        requireParent = { reason, action -> askParent(reason, action) },
-                        onUnlock = { pinReason = "루틴 설정·과거 기록 소급·세이브는 부모님만 바꿀 수 있어요." },
-                        onAddRoutine = {
-                            routineEditor = null
-                            routineEditorOpen = true
-                        },
-                        onEditRoutine = { r ->
-                            routineEditor = r
-                            routineEditorOpen = true
-                        },
-                        onExport = { exportLauncher.launch(vm.exportFileName()) },
-                        onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                        onReset = { confirmReset = true },
-                        onDriveConnect = { vm.driveConnect() },
-                        onDriveDisconnect = { vm.driveDisconnect() },
-                        onDriveBackup = { vm.driveBackup() },
-                        onDriveRestore = { vm.driveRestore() },
-                        onDriveAutoSync = { vm.setDriveAutoSync(it) },
+                        tab = tab,
+                        a = actions,
+                        tablet = false,
+                        wide = false,
+                        modifier = Modifier.fillMaxSize().padding(padding).background(PokeColors.cream),
                     )
                 }
             }
@@ -327,61 +361,221 @@ private fun AppRoot(vm: AppViewModel) {
     }
 }
 
+/**
+ * 태블릿 셸 — 목업(시안 A)처럼 좌측 레일 + 넓은 본문. 가로·세로 모두 레일을 유지한다.
+ */
 @Composable
-private fun TodayTab(
+private fun TabletShell(
     vm: AppViewModel,
-    onShop: () -> Unit,
-    onAddItem: () -> Unit,
-    onItemMenu: (String) -> Unit,
-    onUnlock: () -> Unit,
-    onHistory: () -> Unit,
+    tab: PokeTab,
+    onTab: (PokeTab) -> Unit,
+    actions: ScreenActions,
+    widthDp: Int,
+    wide: Boolean,
+    snackbar: SnackbarHostState,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 900.dp
-        if (wide) {
-            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                Box(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
-                    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Spacer(Modifier.height(8.dp))
-                        TodayScreenContent(vm, onShop, onAddItem, onItemMenu, onHistory)
-                        Spacer(Modifier.height(20.dp))
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    Spacer(Modifier.height(8.dp))
-                    RecordScreen(vm, onUnlock)
-                    Spacer(Modifier.height(20.dp))
-                }
-            }
-        } else {
+    Box(modifier = Modifier.fillMaxSize().background(PokeColors.cream)) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            PokeNavigationRail(
+                vm = vm,
+                current = tab,
+                onSelect = onTab,
+                railWidthDp = TabletLayout.railWidthDp(widthDp),
+                onLock = actions.onLock,
+            )
+            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(PokeColors.line))
+            TabContent(
+                vm = vm,
+                tab = tab,
+                a = actions,
+                tablet = true,
+                wide = wide,
+                modifier = Modifier.weight(1f).fillMaxHeight().background(PokeColors.cream),
+            )
+        }
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun TabContent(
+    vm: AppViewModel,
+    tab: PokeTab,
+    a: ScreenActions,
+    tablet: Boolean,
+    wide: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        if (vm.loading) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(8.dp))
-                TodayScreenContent(vm, onShop, onAddItem, onItemMenu, onHistory)
-                Spacer(Modifier.height(20.dp))
+                CircularProgressIndicator(color = PokeColors.yellow)
+                Spacer(Modifier.height(10.dp))
+                Text("포켓루틴을 준비하는 중…", style = MaterialTheme.typography.bodySmall)
+            }
+            return@Box
+        }
+        when (tab) {
+            PokeTab.TODAY -> TodayTab(vm, a, tablet, wide)
+            PokeTab.RECORD -> ScrollPage(tablet, TabletLayout.CONTENT_MAX_DP) {
+                RecordScreen(vm, a.onUnlock, wide = wide)
+            }
+            PokeTab.HISTORY -> ScrollPage(tablet, TabletLayout.HISTORY_MAX_DP) {
+                HistoryScreen(vm)
+            }
+            PokeTab.DEX -> DexTab(vm, tablet, wide)
+            PokeTab.SETTINGS -> ScrollPage(tablet, TabletLayout.SETTINGS_MAX_DP) {
+                SettingsScreen(
+                    vm = vm,
+                    requireParent = a.requireParent,
+                    onUnlock = a.onUnlock,
+                    onAddRoutine = a.onAddRoutine,
+                    onEditRoutine = a.onEditRoutine,
+                    onExport = a.onExport,
+                    onImport = a.onImport,
+                    onReset = a.onReset,
+                    onDriveConnect = a.onDriveConnect,
+                    onDriveDisconnect = a.onDriveDisconnect,
+                    onDriveBackup = a.onDriveBackup,
+                    onDriveRestore = a.onDriveRestore,
+                    onDriveAutoSync = a.onDriveAutoSync,
+                    screenMode = a.screenMode,
+                    onScreenMode = a.onScreenMode,
+                    wide = wide,
+                )
             }
         }
     }
 }
 
+/** 스크롤 한 장 — 폰은 좌우 14dp, 태블릿은 20dp + 가운데 정렬(최대 폭) */
+@Composable
+private fun ScrollPage(tablet: Boolean, maxWidthDp: Int, content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = maxWidthDp.dp)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (tablet) 20.dp else 14.dp),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            content()
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun DexTab(vm: AppViewModel, tablet: Boolean, wide: Boolean) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = if (tablet) 20.dp else 14.dp)) {
+        Spacer(Modifier.height(8.dp))
+        DexScreen(vm, tablet = tablet, wide = wide)
+    }
+}
+
 /**
- * TodayScreen 은 자체 LazyColumn 이라, 넓은 화면에서 다른 카드와 함께 스크롤할 때는
- * 이 래퍼가 항목을 그대로 펼쳐 준다(중첩 스크롤 방지).
+ * 오늘 화면.
+ * · 폰: v2.0.7 그대로(한 줄 스크롤).
+ * · 세로 태블릿: 레일 + 1단 흐름 — 스테이지 → 이번 주 달성률 → 체크리스트.
+ * · 가로 태블릿(≥ 900dp): 2단 — 왼쪽 스테이지 + 이번 주, 오른쪽 체크리스트(높이 채우고 목록만 스크롤).
  */
 @Composable
-private fun TodayScreenContent(
-    vm: AppViewModel,
-    onShop: () -> Unit,
-    onAddItem: () -> Unit,
-    onItemMenu: (String) -> Unit,
-    onHistory: () -> Unit,
-) {
-    Column {
-        TodayScreen(vm, onShop, onAddItem, onItemMenu, onHistory)
+private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: Boolean) {
+    if (!tablet) {
+        /* 폰 — v2.0.7 그대로 */
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val bigPhone = maxWidth >= 900.dp
+            if (bigPhone) {
+                Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                    Box(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
+                        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Spacer(Modifier.height(8.dp))
+                            TodayScreen(vm, a.onShop, a.onAddItem, a.onItemMenu, a.onHistory)
+                            Spacer(Modifier.height(20.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Spacer(Modifier.height(8.dp))
+                        RecordScreen(vm, a.onUnlock)
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp),
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    TodayScreen(vm, a.onShop, a.onAddItem, a.onItemMenu, a.onHistory)
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+        }
+        return
+    }
+
+    if (wide) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+            val contentWidth = maxWidth.value.toInt()
+            Column(modifier = Modifier.fillMaxSize()) {
+                TabletTodayHeader(vm, a.onHistory, onLock = a.onLock)
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .width(TabletLayout.stagePaneWidthDp(contentWidth - 16).dp)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        StageCard(vm, a.onShop, onBag = a.onBag)
+                        Spacer(Modifier.height(14.dp))
+                        WeekAchievementCard(vm, onOpenMonthly = a.onRecord)
+                        Spacer(Modifier.height(20.dp))
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    ChecklistCard(
+                        vm = vm,
+                        onAddItem = a.onAddItem,
+                        onItemMenu = a.onItemMenu,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        fill = true,
+                        goalBanner = true,
+                    )
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
+            Spacer(Modifier.height(4.dp))
+            TabletTodayHeader(vm, a.onHistory, onLock = a.onLock)
+            Spacer(Modifier.height(12.dp))
+            StageCard(vm, a.onShop, onBag = a.onBag)
+            Spacer(Modifier.height(12.dp))
+            WeekAchievementCard(vm, onOpenMonthly = a.onRecord)
+            Spacer(Modifier.height(12.dp))
+            ChecklistCard(
+                vm = vm,
+                onAddItem = a.onAddItem,
+                onItemMenu = a.onItemMenu,
+                goalBanner = true,
+            )
+            Spacer(Modifier.height(20.dp))
+        }
     }
 }

@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -41,10 +46,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.game.Game
+import io.github.jeonghunkim85.pokeroutine.game.Shop
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,6 +59,10 @@ import kotlin.math.roundToInt
 /**
  * 오늘 화면 — 포켓몬 스테이지 카드 + 오늘의 체크리스트.
  * 웹앱 대시보드의 stage-card · today-card 를 네이티브로 옮긴 것.
+ *
+ * 폰(< 600dp)은 예전 그대로 이 화면 하나를 그대로 쓴다.
+ * 태블릿은 [TabletTodayHeader] + [StageCard] + [WeekAchievementCard] + [ChecklistCard] 를
+ * 목업(시안 A) 배치로 조립한다(MainActivity 의 TodayTab).
  */
 @Composable
 fun TodayScreen(
@@ -63,129 +72,17 @@ fun TodayScreen(
     onItemMenu: (String) -> Unit,
     onHistory: () -> Unit = {},
 ) {
-    /* 세이브가 바뀔 때마다 이 화면이 다시 그려지도록 revision 을 읽어 둔다 — 아래 key 에도 넣는다 */
-    val rev = vm.revision
-    val st = vm.state
-    val day = st.meta.activeDate
-    val stats = vm.dayStats()
-    val p = st.pokemon.current
-    val events = vm.eventQueue.isEmpty()
-
-    var bubble by remember { mutableStateOf<String?>(null) }
-    var uncheckTarget by remember { mutableStateOf<LogItem?>(null) }
-    var showEggRetry by remember { mutableStateOf(false) }
-
-    LaunchedEffect(bubble) {
-        if (bubble != null) {
-            delay(2800)
-            bubble = null
-        }
-    }
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TodayHeader(vm, onHistory)
-        PokeCard {
-                StageTopRow(vm, onShop)
-                Spacer(Modifier.height(12.dp))
-                BoxWithConstraints {
-                    val wide = maxWidth >= 520.dp
-                    if (wide) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            StageSprite(vm, size = 168) { bubble = vm.bubbleText() }
-                            Spacer(Modifier.width(18.dp))
-                            Column(modifier = Modifier.weight(1f)) { StageInfo(vm) }
-                        }
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            StageSprite(vm, size = 132) { bubble = vm.bubbleText() }
-                            Spacer(Modifier.height(8.dp))
-                            StageInfo(vm)
-                        }
-                    }
-                }
-                if (p != null && p.speciesId == null && vm.eggPending) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("알 종을 정하는 중…", style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.width(8.dp))
-                        SmallButton("다시 시도", onClick = { vm.retryEgg() })
-                    }
-                }
-                val b = bubble
-                if (b != null) {
-                    Spacer(Modifier.height(10.dp))
-                    SurfaceBubble(b)
-                }
-        }
-        PokeCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("오늘의 체크리스트", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (stats.total > 0) {
-                                "${stats.done + stats.late} / ${stats.total} 완료 · ${Math.round(stats.ratio * 100)}%" +
-                                    (if (stats.xpEarned > 0) " · +${Math.round(stats.xpEarned)} XP" else "")
-                            } else "오늘 할 일이 없어요",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    SmallButton("＋ 할 일 추가", onClick = onAddItem, primary = true)
-                }
-                Spacer(Modifier.height(10.dp))
-                XpBar((stats.ratio).toFloat(), height = 8)
-                Spacer(Modifier.height(10.dp))
-                val log = st.dailyLogs[day]
-                if (log == null || log.items.isEmpty()) {
-                    EmptyBox("오늘 할 일이 없어요", "루틴을 추가하거나 ＋ 할 일 추가로 오늘만의 일을 넣어 보세요.")
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (it in log.items) {
-                            /* 상태·완료시각이 바뀔 때마다 행을 다시 그리도록 키를 잡아 둔다(체크 표시가 남아 있던 문제) */
-                            key(it.id, it.status, it.completedAt, it.xpEarned, rev) {
-                                ChecklistRow(
-                                    item = it,
-                                    onCheck = {
-                                        if (it.isChecked) uncheckTarget = it else vm.check(it.id)
-                                    },
-                                    onMore = { onItemMenu(it.id) },
-                                )
-                            }
-                        }
-                    }
-                }
-        }
-    }
-
-    val target = uncheckTarget
-    if (target != null) {
-        ConfirmDialog(
-            title = "완료 취소",
-            message = "‘${target.title}’ 완료를 취소할까요?\n해제하면 오늘 얻은 XP도 함께 줄어들어요.",
-            confirmText = "해제",
-            danger = true,
-            onConfirm = { vm.check(target.id) },
-            onDismiss = { uncheckTarget = null },
-        )
-    }
-    if (showEggRetry) {
-        showEggRetry = false
+        StageCard(vm, onShop)
+        ChecklistCard(vm, onAddItem, onItemMenu)
     }
 }
 
-@Composable
-private fun SurfaceBubble(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(PokeColors.yellowSoft)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = PokeColors.yellowDeep)
-    }
-}
+/* ── 머리말 ───────────────────────────────────────── */
 
 @Composable
 private fun TodayHeader(vm: AppViewModel, onHistory: () -> Unit) {
@@ -208,6 +105,128 @@ private fun TodayHeader(vm: AppViewModel, onHistory: () -> Unit) {
             onClick = { vm.lockNow() },
             primary = unlocked,
         )
+    }
+}
+
+/** 태블릿 머리말 — 목업의 pagehead(제목 + 날짜·연속 + 기록·잠금 버튼) */
+@Composable
+fun TabletTodayHeader(
+    vm: AppViewModel,
+    onHistory: () -> Unit,
+    onLock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val st = vm.state
+    val unlocked = vm.isUnlocked()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("오늘 할 일", style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Util.formatDateLong(st.meta.activeDate), style = MaterialTheme.typography.bodySmall)
+                val streak = vm.streak()
+                if (streak > 0) {
+                    Text(" · ", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "🔥 ${streak}일 연속",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PokeColors.orange,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        SmallButton(text = "📜 기록", onClick = onHistory)
+        Spacer(Modifier.width(6.dp))
+        SmallButton(
+            text = if (unlocked) "🔓 부모님 모드${vm.remainingMinutes().let { if (it > 0) " · ${it}분" else "" }}" else "🔒 부모님 잠금",
+            onClick = { if (unlocked) vm.lockNow() else onLock() },
+            primary = unlocked,
+        )
+    }
+}
+
+/* ── 포켓몬 스테이지 카드 ─────────────────────────── */
+
+/**
+ * 스테이지 카드. 태블릿에서는 `onBag` 을 넘겨 아래에 상점·사탕 바로가기를 붙인다(목업 stage-actions).
+ * 폰은 `onBag = null` 이라 예전과 똑같이 그려진다.
+ */
+@Composable
+fun StageCard(
+    vm: AppViewModel,
+    onShop: () -> Unit,
+    onBag: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    @Suppress("UNUSED_VARIABLE")
+    val rev = vm.revision
+    val st = vm.state
+    val p = st.pokemon.current
+    var bubble by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(bubble) {
+        if (bubble != null) {
+            delay(2800)
+            bubble = null
+        }
+    }
+
+    PokeCard(modifier = modifier) {
+        StageTopRow(vm, onShop)
+        Spacer(Modifier.height(12.dp))
+        BoxWithConstraints {
+            val wide = maxWidth >= 520.dp
+            if (wide) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StageSprite(vm, size = 168) { bubble = vm.bubbleText() }
+                    Spacer(Modifier.width(18.dp))
+                    Column(modifier = Modifier.weight(1f)) { StageInfo(vm) }
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    StageSprite(vm, size = 132) { bubble = vm.bubbleText() }
+                    Spacer(Modifier.height(8.dp))
+                    StageInfo(vm)
+                }
+            }
+        }
+        if (p != null && p.speciesId == null && vm.eggPending) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("알 종을 정하는 중…", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(8.dp))
+                SmallButton("다시 시도", onClick = { vm.retryEgg() })
+            }
+        }
+        val b = bubble
+        if (b != null) {
+            Spacer(Modifier.height(10.dp))
+            SurfaceBubble(b)
+        }
+        if (onBag != null) {
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("🛒 상점 · 🪙 ${st.coins}", onClick = onShop, modifier = Modifier.weight(1f))
+                SmallButton(
+                    "🍬 사탕 ${st.bag.candy}개",
+                    onClick = onBag,
+                    modifier = Modifier.weight(1f),
+                    primary = st.bag.candy > 0,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurfaceBubble(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(PokeColors.yellowSoft)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = PokeColors.yellowDeep)
     }
 }
 
@@ -354,6 +373,255 @@ private fun StageInfo(vm: AppViewModel) {
             } else "오늘 체크리스트가 비어 있어요",
             style = MaterialTheme.typography.labelSmall,
         )
+    }
+}
+
+/* ── 이번 주 달성률 (태블릿) ──────────────────────── */
+
+/**
+ * 목업의 '이번 주 달성률' 미니 카드 — 월~일 막대 + ⭐ + 오늘 표시.
+ * 오른쪽 '📅 월별 보기'를 누르면 월별 기록 화면으로 넘어간다.
+ */
+@Composable
+fun WeekAchievementCard(
+    vm: AppViewModel,
+    onOpenMonthly: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    @Suppress("UNUSED_VARIABLE")
+    val rev = vm.revision
+    val st = vm.state
+    val week = WeekStats.week(st, st.meta.activeDate)
+    val maxBar = 56
+
+    PokeCard(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("이번 주 달성률", style = MaterialTheme.typography.titleMedium)
+                Text(week.caption, style = MaterialTheme.typography.labelSmall)
+            }
+            SmallButton("📅 월별 보기", onClick = onOpenMonthly)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(108.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            for (d in week.days) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Text(
+                        if (d.achieved) "⭐" else "",
+                        fontSize = 9.5.sp,
+                        color = PokeColors.yellowDeep,
+                        modifier = Modifier.height(12.dp),
+                    )
+                    Text(
+                        d.percentText,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PokeColors.muted,
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(maxOf(5, Math.round(maxBar * d.barFraction).toInt()).dp)
+                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                            .background(
+                                when {
+                                    d.isFuture || !d.hasData -> Color(0xFFF1EDE4)
+                                    d.isToday -> PokeColors.yellowSoft
+                                    else -> PokeColors.greenSoft
+                                },
+                            )
+                            .then(
+                                if (d.isToday) {
+                                    Modifier.border(1.5.dp, PokeColors.yellow, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                                } else Modifier,
+                            ),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${d.weekdayLabel} ${d.dayOfMonth}",
+                        fontSize = 10.sp,
+                        fontWeight = if (d.isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (d.isToday) PokeColors.yellowDeep else PokeColors.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/* ── 오늘의 체크리스트 ───────────────────────────── */
+
+/**
+ * 체크리스트 카드.
+ * · 폰·세로 태블릿: `fill = false` — 지금까지처럼 카드가 내용만큼 늘어난다(바깥 스크롤).
+ * · 가로 태블릿: `fill = true` — 화면 높이를 채우고 목록만 안에서 스크롤한다(목업 오른쪽 열).
+ * `goalBanner = true` 면 맨 아래에 목표 보상 배너를 붙인다.
+ */
+@Composable
+fun ChecklistCard(
+    vm: AppViewModel,
+    onAddItem: () -> Unit,
+    onItemMenu: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
+    goalBanner: Boolean = false,
+) {
+    val rev = vm.revision
+    val st = vm.state
+    val day = st.meta.activeDate
+    val stats = vm.dayStats()
+    val log = st.dailyLogs[day]
+    val items = log?.items ?: emptyList()
+    var uncheckTarget by remember { mutableStateOf<LogItem?>(null) }
+
+    if (fill) {
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            shape = RoundedCornerShape(20.dp),
+            color = PokeColors.card,
+            border = androidx.compose.foundation.BorderStroke(1.dp, PokeColors.line),
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                ChecklistHead(stats = stats, onAddItem = onAddItem)
+                Spacer(Modifier.height(10.dp))
+                if (items.isEmpty()) {
+                    EmptyBox("오늘 할 일이 없어요", "루틴을 추가하거나 ＋ 할 일 추가로 오늘만의 일을 넣어 보세요.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(bottom = 6.dp),
+                    ) {
+                        items(items, key = { it.id }) { row ->
+                            key(row.id, row.status, row.completedAt, row.xpEarned, rev) {
+                                ChecklistRow(
+                                    item = row,
+                                    onCheck = { if (row.isChecked) uncheckTarget = row else vm.check(row.id) },
+                                    onMore = { onItemMenu(row.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (goalBanner) {
+                    Spacer(Modifier.height(8.dp))
+                    GoalRewardBanner(stats)
+                }
+            }
+        }
+    } else {
+        PokeCard(modifier = modifier) {
+            ChecklistHead(stats = stats, onAddItem = onAddItem)
+            Spacer(Modifier.height(10.dp))
+            if (items.isEmpty()) {
+                EmptyBox("오늘 할 일이 없어요", "루틴을 추가하거나 ＋ 할 일 추가로 오늘만의 일을 넣어 보세요.")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (row in items) {
+                        key(row.id, row.status, row.completedAt, row.xpEarned, rev) {
+                            ChecklistRow(
+                                item = row,
+                                onCheck = { if (row.isChecked) uncheckTarget = row else vm.check(row.id) },
+                                onMore = { onItemMenu(row.id) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (goalBanner) {
+                Spacer(Modifier.height(10.dp))
+                GoalRewardBanner(stats)
+            }
+        }
+    }
+
+    val target = uncheckTarget
+    if (target != null) {
+        ConfirmDialog(
+            title = "완료 취소",
+            message = "‘${target.title}’ 완료를 취소할까요?\n해제하면 오늘 얻은 XP도 함께 줄어들어요.",
+            confirmText = "해제",
+            danger = true,
+            onConfirm = { vm.check(target.id) },
+            onDismiss = { uncheckTarget = null },
+        )
+    }
+}
+
+/** 체크리스트 머리말 — 제목·완료 요약·＋ 할 일 추가·XP 바 */
+@Composable
+private fun ChecklistHead(stats: Game.Stats, onAddItem: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("오늘의 체크리스트", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (stats.total > 0) {
+                    "${stats.done + stats.late} / ${stats.total} 완료 · ${Math.round(stats.ratio * 100)}%" +
+                        (if (stats.xpEarned > 0) " · +${Math.round(stats.xpEarned)} XP" else "")
+                } else "오늘 할 일이 없어요",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        SmallButton("＋ 할 일 추가", onClick = onAddItem, primary = true)
+    }
+    Spacer(Modifier.height(10.dp))
+    XpBar((stats.ratio).toFloat(), height = 8)
+}
+
+/** 목표 보상 배너 — 목업의 reward(다 채우면 +30 🪙 · 🍬 사탕 1개) */
+@Composable
+fun GoalRewardBanner(stats: Game.Stats) {
+    val done = stats.done + stats.late
+    val goal = maxOf(1, stats.goal)
+    val fraction = (done.toFloat() / goal).coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFF8E6), Color(0xFFFFF3D6))))
+            .border(1.dp, Color(0xFFF6DFAE), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "오늘 목표 ${stats.goal}개 중 ${done}개 완료 — 다 채우면 " +
+                    "+${Shop.DAILY_GOAL_BONUS_COINS} 🪙 와 🍬 이상한 사탕 ${Shop.DAILY_GOAL_BONUS_CANDY}개",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF8A5A08),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Box(
+                    modifier = Modifier
+                        .width(88.dp)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFF2E2BC)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(PokeColors.yellow),
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text("$done / ${stats.goal}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PokeColors.yellowDeep)
+            }
+        }
     }
 }
 

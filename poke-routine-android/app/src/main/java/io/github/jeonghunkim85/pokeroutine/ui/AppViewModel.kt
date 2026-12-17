@@ -26,6 +26,7 @@ import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.History
 import io.github.jeonghunkim85.pokeroutine.game.Shop
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
+import io.github.jeonghunkim85.pokeroutine.web.WebSaveBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -603,6 +604,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         persist()
         refresh(announce = false)
         say("세이브를 불러왔어요")
+    }
+
+    /* ── 웹뷰 모드 ↔ 네이티브 모드 세이브 ───────────── */
+
+    /** 웹뷰 모드로 들어갈 때 웹앱 localStorage 에 넣을 세이브 JSON */
+    fun saveStorageText(): String = SaveCodec.storageText(state)
+
+    data class WebApplyResult(val applied: Boolean, val reason: String)
+
+    /**
+     * 웹뷰에서 읽은 세이브(localStorage 값)를 네이티브에 반영한다.
+     * 빈 값·깨진 JSON·빈 새 세이브면 아무것도 덮어쓰지 않고 이유만 돌려준다(WebSaveBridge.decide).
+     * 부모님 비밀번호·Drive 설정은 이 기기 것을 지키고, 홈 위젯도 바로 최신으로 맞춘다.
+     */
+    fun applyWebSave(webText: String?, announce: Boolean = false): WebApplyResult {
+        val decision = WebSaveBridge.decide(webText, state)
+        val incoming = decision.state
+        if (!decision.apply || incoming == null) return WebApplyResult(false, decision.reason)
+        state = WebSaveBridge.mergeForNative(incoming, state)
+        Game.ensureTodayLog(state, state.meta.activeDate)
+        selectedDate = state.meta.activeDate
+        persist()
+        WidgetSync.push(ctx, state)
+        refresh(announce = false)
+        revision++
+        if (announce) say("웹 화면의 기록을 가져왔어요")
+        return WebApplyResult(true, "웹뷰 세이브 적용")
     }
 
     fun resetAll() {
