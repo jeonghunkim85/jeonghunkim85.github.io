@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>포켓루틴 태블릿 크기 확인용 (임시)</title>
+<style>
+  body{margin:0;padding:8px;background:#26262b;color:#fff;font:12px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:4px}
+  .frame{transform-origin:top left;border:2px solid #8a8a95;background:#fff}
+  iframe{display:block;border:0;background:#fff}
+</style>
+</head>
+<body>
+  <div class="col">
+    <b>가로 1280×800</b>
+    <div class="frame" style="transform:scale(.93)"><iframe id="land" src="./index.html" width="1280" height="800"></iframe></div>
+  </div>
+  <div class="col">
+    <b>세로 800×1280</b>
+    <div class="frame" style="transform:scale(.62)"><iframe id="port" src="./index.html" width="800" height="1280"></iframe></div>
+  </div>
+</body>
+</html>
