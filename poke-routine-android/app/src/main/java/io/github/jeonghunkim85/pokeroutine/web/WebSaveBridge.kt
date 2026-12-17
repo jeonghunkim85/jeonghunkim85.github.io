@@ -27,6 +27,16 @@ object WebSaveBridge {
     const val APP_URL = "https://jeonghunkim85.github.io/poke-routine/"
 
     /**
+     * 첫 로드 주소 — 매번 시각(`t=`)을 붙인다(v2.0.12).
+     * 웹뷰가 HTTP 캐시·서비스 워커와 별개로 들고 있는 예전 응답과 아예 다른 주소가 되어,
+     * 첫 화면부터 지금 올라가 있는 웹앱을 받아 온다.
+     */
+    fun cacheBustedUrl(now: Long = System.currentTimeMillis()): String {
+        val sep = if (APP_URL.contains('?')) '&' else '?'
+        return APP_URL + sep + "t=" + now
+    }
+
+    /**
      * localStorage 에 세이브를 넣고 페이지를 새로고침하는 스크립트.
      * 주입이 끝나면 항상 reload 하므로, 웹앱이 먼저 뜬 상태(기본 세이브)여도 곧 우리 세이브로 다시 그려진다.
      */

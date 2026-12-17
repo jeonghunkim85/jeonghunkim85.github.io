@@ -178,7 +178,7 @@ class WebSaveBridgeTest {
         /* 웹 세이브에는 다른 PIN·동기화 설정이 들어 있을 수 있다 */
         web.security.pin = "0000"
         web.sync.enabled = false
-        val merged = WebSaveBridge.mergeForNative(web, st)
+        val merged = WebSaveBridge.mergeForNative(web, st, todayKey = today)
         assertEquals("2468", merged.security.pin)
         assertTrue(merged.sync.enabled)
         assertFalse(merged.sync.autoSync)
@@ -216,7 +216,7 @@ class WebSaveBridgeTest {
         /* 2) 웹뷰 → 네이티브 */
         val d2 = WebSaveBridge.decide(fromWeb, st)
         assertTrue(d2.reason, d2.apply)
-        val merged = WebSaveBridge.mergeForNative(d2.state!!, st)
+        val merged = WebSaveBridge.mergeForNative(d2.state!!, st, todayKey = today)
 
         assertEquals(1300, merged.coins)
         assertEquals(1, merged.pokemon.pokedex.size)
@@ -238,7 +238,7 @@ class WebSaveBridgeTest {
         val st = native()
         val text = SaveCodec.storageText(st)
         val parsed = SaveCodec.validateSave(SaveCodec.parse(text)).normalized!!
-        val merged = WebSaveBridge.mergeForNative(parsed, st)
+        val merged = WebSaveBridge.mergeForNative(parsed, st, todayKey = today)
         assertEquals(WebSaveBridge.signature(st), WebSaveBridge.signature(merged))
         assertNotNull(SaveCodec.storageText(merged))
     }

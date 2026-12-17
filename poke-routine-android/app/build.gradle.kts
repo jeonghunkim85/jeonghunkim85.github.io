@@ -12,8 +12,27 @@ android {
         applicationId = "io.github.jeonghunkim85.pokeroutine"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "2.0.11"
+        versionCode = 19
+        versionName = "2.0.12"
+    }
+
+    /* 디버그 서명 — 태블릿에 덮어쓰기 설치하려면 지금까지의 모든 빌드와 **같은 인증서**(SHA-1 A6:2C:EB…)여야 한다.
+       Gradle 이 자동으로 만드는 `~/.android/debug.keystore` 는 기다라 인증서가 달라 설치가 거부되므로,
+       저장소에 둔 키스토어(`POKE_DEBUG_KEYSTORE` 환경변수 또는 `/workspace/.tools/debug.keystore`)를 쓴다.
+       그 파일이 없는 환경에서는 예전처럼 Gradle 기본 디버그 키를 쓴다(빌드는 그대로 동작). */
+    val debugKeystore = (System.getenv("POKE_DEBUG_KEYSTORE") ?: "/workspace/.tools/debug.keystore")
+        .let { file(it) }
+        .takeIf { it.isFile }
+
+    signingConfigs {
+        if (debugKeystore != null) {
+            getByName("debug") {
+                storeFile = debugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

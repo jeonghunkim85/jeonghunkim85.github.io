@@ -56,10 +56,42 @@ class WebViewCacheTest {
     fun `캐시를 비우는 일이 loadUrl 보다 먼저 일어난다`() {
         val src = screen()
         val clear = src.indexOf("clearCache(true)")
-        val load = src.indexOf("loadUrl(WebSaveBridge.APP_URL)")
+        val load = src.indexOf("loadUrl(WebSaveBridge.cacheBustedUrl())")
         assertTrue("clearCache(true) 를 찾지 못함", clear > -1)
-        assertTrue("loadUrl 을 찾지 못함", load > -1)
+        assertTrue("loadUrl(cacheBustedUrl) 을 찾지 못함", load > -1)
         assertTrue("캐시를 비운 다음에 페이지를 열어야 한다", clear < load)
+    }
+
+    /* ── v2.0.12: 웹뷰 크기·주소·빈 페이지 ──────────────────── */
+
+    @Test
+    fun `웹뷰 크기를 MATCH_PARENT 로 명시한다`() {
+        val src = screen()
+        assertTrue(
+            "layoutParams 를 MATCH_PARENT 로 두지 않으면 첫 레이아웃 높이가 0 에 가깝게 측정되어 vh·% 높이가 굳는다",
+            Regex("layoutParams\\s*=\\s*ViewGroup\\.LayoutParams\\(\\s*\\s*ViewGroup\\.LayoutParams\\.MATCH_PARENT,\\s*ViewGroup\\.LayoutParams\\.MATCH_PARENT,?\\s*\\)")
+                .containsMatchIn(src),
+        )
+    }
+
+    @Test
+    fun `첫 로드부터 시각을 붙인 주소로 연다`() {
+        val src = screen()
+        assertTrue("첫 로드에 cacheBustedUrl() 을 써야 한다", src.contains("loadUrl(WebSaveBridge.cacheBustedUrl())"))
+        assertTrue("맨 주소로 열면 웹뷰 캐시의 예전 응답이 다시 나올 수 있다", !src.contains("loadUrl(WebSaveBridge.APP_URL)"))
+        val a = WebSaveBridge.cacheBustedUrl(1700000000000)
+        assertTrue("앱 주소로 시작해야 한다", a.startsWith(WebSaveBridge.APP_URL))
+        assertTrue("t= 시각이 붙어야 한다", a.endsWith("?t=1700000000000"))
+        assertTrue("매번 다른 주소", WebSaveBridge.cacheBustedUrl(1700000000001) != a)
+    }
+
+    @Test
+    fun `about - blank 는 페이지가 그려진 것으로 세지 않는다`() {
+        val src = screen()
+        val fn = src.substringAfter("override fun onPageFinished")
+        assertTrue("about:blank 를 걸러야 한다", fn.contains("\"about:blank\""))
+        assertTrue("빈 주소도 걸러야 한다", fn.contains("if (pageUrl.isBlank()"))
+        assertTrue("걸러낼 때는 화면 만든 표시(ready)를 켜지 않고 빠져나와야 한다", fn.indexOf("return") < fn.indexOf("ready = true"))
     }
 
     /* ── 서비스 워커·CacheStorage (v2.0.11) ─────────────── */

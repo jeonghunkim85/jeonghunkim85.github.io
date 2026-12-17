@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.github.jeonghunkim85.pokeroutine.web.ScreenBridge
@@ -69,9 +70,18 @@ import java.util.concurrent.atomic.AtomicReference
  * · v2.0.10 으로도 화면이 그대로였던 진짜 원인은 **PWA Service Worker** 였다. `clearCache`·`LOAD_NO_CACHE` 는
  *   HTTP 캐시만 비우고, 이미 등록된 `sw.js` 가 `CacheStorage` 에 물고 있는 예전 `index.html`·`css/app.css` 는
  *   지우지 못한다. 그래서 웹뷰가 열 때마다 구버전 워커가 예전 CSS 를 계속 내줬다.
- * · 첫 화면이 뜬 뒤(=`onPageFinished`) `WebSaveBridge.resetCacheScript` 를 주입해 워커 등록과 캐시 저장소를
+ * · 첫 화면이 뜨 뒤(=`onPageFinished`) `WebSaveBridge.resetCacheScript` 를 주입해 워커 등록과 캐시 저장소를
  *   **await 로 실제로 지운 다음** 세이브를 넣고 주소를 바꿔 다시 연다. 다시 뜬 화면이 진짜 새 웹앱이다.
  * · 서비스 워커 쪽 캐시 모드도 `LOAD_NO_CACHE` 로 둔다(`ServiceWorkerController`).
+ *
+ * v2.0.12 — 웹뷰 렌더링·레이아웃 근본 수정(원인을 하나씩 지우는 대신 한 번에 다 없앤다):
+ * · **WebView 크기를 명시**한다: `layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)`.
+ *   Compose `AndroidView` 안에서 WebView 의 기본 layoutParams 가 WRAP_CONTENT 이면, 첫 레이아웃 때
+ *   WebView 높이가 0 에 가깡게 측정되고, 그 상태로 계산된 `vh`·`%` 높이가 그대로 굳어 버린다
+ *   (내용은 그려지는데 높이만 0 → 오늘 체크리스트가 비고 팝업이 45px 띠가 되던 증상).
+ * · **첫 로드부터 URL 캐시를 벗어난다**: `loadUrl(APP_URL + "?t=" + System.currentTimeMillis())`.
+ *   `sw.js` 의 `ignoreSearch` 와는 별개로, 웹뷰가 들고 있는 예전 응답 항목과 아예 다른 주소가 된다.
+ * · `onPageFinished` 는 `about:blank` 를 세지 않는다(빈 화면으로 `ready` 가 켜져 흰 화면에 갇히던 위험 제거).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -89,6 +99,13 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
 
     val webView = remember {
         WebView(ctx).apply {
+            /* v2.0.12 — WebView 크기를 명시한다. Compose AndroidView 안에서 기본 layoutParams 가
+               WRAP_CONTENT 로 남으면 첫 레이아웃 높이가 0 에 가깝게 측정되고, 그때 계산된 vh·% 높이가
+               그대로 굳어 체크리스트가 비고 팝업이 납작한 띠가 된다. */
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
             setBackgroundColor(AndroidColor.WHITE)
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = true
@@ -122,6 +139,9 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
             }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    /* v2.0.12 — about:blank 같은 빈 화면은 세지 않는다(빈 화면으로 ready 가 켜지면 흰 화면에 갇힌다) */
+                    val pageUrl = url.orEmpty()
+                    if (pageUrl.isBlank() || pageUrl == "about:blank") return
                     if (!cacheReset) {
                         /* v2.0.11 — 예전 서비스 워커·캐시 저장소를 지우고(비동기 삭제가 끝난 뒤) 세이브를 넣어
                            새 주소로 다시 연다. 다시 뜬 화면이 곧 새 웹앱이다. */
@@ -156,7 +176,7 @@ fun WebModeScreen(vm: AppViewModel, onBackToNative: () -> Unit) {
                 ServiceWorkerController.getInstance().serviceWorkerWebSettings.cacheMode =
                     WebSettings.LOAD_NO_CACHE
             }.onFailure { Log.w("포켓루틴웹뷰", "서비스 워커 캐시 모드 설정 실패: ${it.message}") }
-            loadUrl(WebSaveBridge.APP_URL)
+            loadUrl(WebSaveBridge.cacheBustedUrl())
         }
     }
 

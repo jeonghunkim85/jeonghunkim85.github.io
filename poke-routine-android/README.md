@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.11 — 웹뷰 서비스 워커 캐시 초기화)
+# 포켓루틴 안드로이드 앱 (v2.0.12 — 웹뷰 렌더링·레이아웃 근본 수정)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 18 / versionName 2.0.11** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 19 / versionName 2.0.12** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -86,9 +86,39 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 143개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 146개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
-`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 9개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침).
+`JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 12개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침·웹뷰 MATCH_PARENT·`?t=` 주소·about:blank 제외).
+
+## 웹뷰 렌더링·레이아웃 근본 수정 — v2.0.12
+
+### 1. 웹앱(v1.5.9)에서 한 일 — 원인 후보를 한 번에 다 없앰
+| 증상 | 원인 후보 | 조치 |
+| --- | --- | --- |
+| ① 오늘의 체크리스트가 비어 보임 | 높이 계산에 쓴 `vh` 가 WebView 에서 0px → `.today-card{max-height:calc(100vh - 96px)}` 가 0 이 되어 `.checklist{flex:1;min-height:0}` 이 0px 으로 접힘(행은 그려지지만 높이 0) | 오늘 카드의 `max-height` 를 **없앴습니다** — 내용만큼 펼쳐집니다 |
+| ①·② 팝업이 납작함 | 같은 이유로 `max-height:0` | 설정·도감 패널 `max-height:86%`, 시트 `min(86%,900px)`(모바일 `88%`) — 부모가 `position:fixed;inset:0` 이라 `%` 가 뷰포트로 정확히 풀립니다 |
+| ② 팝업/패널 깨짐 | `backdrop-filter` + `position:fixed` + `overflow:auto` 레이어 클리핑 | 상단바·탭바·배경 오버레이·이벤트 레이어의 `backdrop-filter` 제거(단색 반투명 배경) |
+| ①·② 첫 프레임 미적용 | `animation:rowIn/sheetIn/sheetUp ... both` | 체크리스트 행·도감 카드·패널의 등장 애니메이션 제거 |
+| 어느 버전이 떠 있나 확인 불가 | — | 상단에 버전 배지(`v1.5.9`, 웹뷰에서는 `v1.5.9 · 웹뷰`) |
+
+`poke-routine/test/shell.test.mjs` 가 다시 위반하지 않게 지킵니다(높이에 `vh` 금지·`backdrop-filter` 금지·패널 애니메이션 금지·오늘 카드 `max-height` 금지·버전/캐시 키 일치).
+
+### 2. 앱에서 한 일
+- **웹뷰 크기를 명시**: `layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)`.
+  Compose `AndroidView` 안 WebView 의 기본 layoutParams 가 WRAP_CONTENT 이면 첫 레이아웃 높이가 0 에 가깝게 측정되고,
+  그때 계산된 `vh`·`%` 높이가 굳어 버립니다(내용은 그려지는데 높이만 0).
+- **첫 로드부터 캐시를 벗어남**: `WebSaveBridge.cacheBustedUrl()` = `APP_URL + "?t=" + System.currentTimeMillis()`.
+  서비스 워커·HTTP 캐시 초기화(v2.0.10·v2.0.11)는 그대로 두고, 첫 화면부터 웹뷰가 들고 있던 예전 응답과 다른 주소로 엽니다.
+- **`about:blank` 는 페이지가 그려진 것으로 세지 않습니다**(빈 화면으로 `ready` 가 켜져 흰 화면에 갇히는 것 방지).
+- 디버그 서명: `app/build.gradle.kts` 가 `/workspace/.tools/debug.keystore`(또는 `POKE_DEBUG_KEYSTORE` 환경변수)를 쓰도록 했습니다.
+  Gradle 이 자동 생성한 `~/.android/debug.keystore` 는 인증서가 달라(2A:E8:…) 태블릿 덮어쓰기 설치가 거부되던 위험을 없앴습니다.
+
+### 3. 검증
+- 단위 테스트 **146개 전부 통과**(`WebViewCacheTest` 에 3개 추가 — MATCH_PARENT·cacheBustedUrl·about:blank).
+  *`WebSaveBridgeTest` 의 두 테스트는 오늘 날짜(`2026-12-17`)를 고정해 두어 날이 바뀌면 실패하던 기존 결함이라 `mergeForNative(..., todayKey = today)` 로 고쳤습니다.*
+- 웹앱(v1.5.9)을 브라우저(1920×945)에서 실제로 열어 확인: 오늘 체크리스트 5줄 모두 보임(행 높이 62px·불투명도 1, 오늘 카드 `max-height:none`), 설정 패널 813px(스크롤됨, `max-height:86%`), 부모님 잠금 시트 550px, 기록 보기 시트 252px — 모두 `animation:none`, 배경은 단색 반투명.
+  *이 세션의 브라우저 뷰포트는 1920×945 로 고정되어 있어 태블릿 폭(768~1023·1280×800) 자체를 재현하지는 못했습니다. 같은 `%` 규칙이 걸리는 1024px 이상 레이아웃으로 확인했습니다.*
+- APK: `versionCode 19` / `versionName 2.0.12`, 서명 인증서 SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`(기존과 동일).
 
 ## 웹뷰 서비스 워커 캐시 초기화 — v2.0.11
 
