@@ -801,3 +801,8 @@ body[data-view="settings"] .view-settings{display:block}
   .hist-detail{font-size:.7rem}
   .hist-kind{font-size:.6rem;padding:2px 6px}
 }
+
+/* 폰 폭(82px 카드)에서 번호·단계 배지가 한 줄에 들어가도록 — 위쪽 미디어 블록보다 뒤에 와서 확실히 적용된다 */
+@media (max-width:767px){
+  .dex-cell .stg{font-size:.54rem;padding:0 2px}
+}
