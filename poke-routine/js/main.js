@@ -13,6 +13,7 @@ import * as lock from './lock.js';
 import * as sync from './sync.js';
 import * as shop from './shop.js';
 import * as history from './history.js';
+import * as battle from './battle.js';
 
 /* 진단용 오류 수집(콘솔을 볼 수 없는 환경에서도 상태 확인 가능) */
 window.__pkErrors = [];
@@ -57,6 +58,8 @@ function rollover() {
   }
   game.normalizePokemonForNewDay(st, prev, today);
   st.meta.activeDate = today;
+  /* 배틀 일일 값(도전권 사용·코인·전적) 초기화 — 배지·트로피·최근 전적·파티는 유지 */
+  battle.dailyReset(st);
   game.ensureTodayLog(st, today, carried);
   history.pruneHistory(st);
   store.saveState(st);
@@ -159,6 +162,7 @@ function refreshAll(opts = {}) {
   const events = game.reconcileProgression(st);
   const coins = shop.reconcileCoins(st);
   const dexBonus = shop.reconcileDexMilestone(st);
+  battle.dailyReset(st);
   store.saveState(st);
   render();
   lock.renderLockUI();
@@ -210,7 +214,7 @@ export function bindNativeBridge() {
    상단 오른쪽에 지금 화면이 실제로 불러온 웹앱 버전을 아주 작게 보여 준다.
    안드로이드 앱의 웹뷰 모드(`AndroidScreenBridge` 가 있는 경우)에서는 `v1.5.9 · 웹뷰` 로,
    일반 브라우저에서는 `v1.5.10` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
-export const APP_VERSION = '1.5.10';
+export const APP_VERSION = '1.6.0';
 
 export function showVersionBadge() {
   const el = $sel('#appVer');
@@ -232,6 +236,7 @@ function start() {
 
   const rolled = rollover();
   ensureTodayLog();
+  battle.dailyReset(st);
   if (game.migrateDexStages(st) > 0) shop.rebaseDexMilestone(st);
   game.reconcileProgression(st);
   const coins = shop.reconcileCoins(st);
@@ -250,6 +255,7 @@ function start() {
   notifyDexMilestone(dexBonus, 2400);
   if (location.hash === '#dex') setView('dex');
   if (location.hash === '#settings') setView('settings');
+  if (location.hash === '#battle') setView('battle');
   ensureEgg(true);
   sync.preload();
   sync.initSync();
@@ -300,7 +306,7 @@ function start() {
   // 진단용(개발자 도구 없이 확인할 때 사용)
   window.__pk = {
     get state() { return getState(); },
-    api, game, store, render, setView, lock, sync,
+    api, game, store, render, setView, lock, sync, battle,
     errors: window.__pkErrors,
   };
 }

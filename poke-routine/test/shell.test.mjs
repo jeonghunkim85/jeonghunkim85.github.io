@@ -159,20 +159,20 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.5.10');
-  assert.match(html, /css\/app\.css\?v=20261218b/);
-  assert.match(html, /js\/main\.js\?v=20261218b/);
-  assert.match(html, /v1\.5\.10/);
+  assert.equal(pkg.version, '1.6.0');
+  assert.match(html, /css\/app\.css\?v=20261218c/);
+  assert.match(html, /js\/main\.js\?v=20261218c/);
+  assert.match(html, /v1\.6\.0/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v33';/);
+  assert.match(swJs, /const VERSION = 'v34';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.5\.10</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.5\.10'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.6\.0</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.6\.0'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
@@ -198,6 +198,55 @@ t('인스턴트 할일 추가 시트에 ⭐ 2배 XP 토글이 있다', () => {
   assert.match(addSheet, /id="addDouble"/, '2배 XP 체크박스가 인스턴트 추가 시트에 있어야 한다');
   assert.match(addSheet, /⭐ 2배 XP/);
   assert.match(addSheet, /doubleXp/);
+});
+
+/* ── v1.6.0: 배틀 — 진입점 · 화면 · 설정 · 금지 규칙 ── */
+t('오늘 화면에 ⚔️ 배틀! 버튼과 헤더 🎟 도전권 칩이 있다', () => {
+  assert.match(html, /id="btnBattlePill"/);
+  assert.match(html, /id="battlePillTickets"/);
+  assert.match(html, /id="headerTickets"/);
+  assert.match(html, /data-tab="battle"/);
+  assert.match(html, /id="battleView"/);
+  const uiJs = read('js/ui.js');
+  assert.match(uiJs, /bt\.remaining|ti\.remaining/);
+});
+
+t('부모님용 ⚔️ 배틀 설정 블록이 .parent-only 안에 있고 연습 모드 기본 OFF·목표 달성 시 지급이다', () => {
+  const block = html.slice(html.indexOf('id="battleSettingsBlock"'), html.indexOf('id="driveBlock"'));
+  assert.match(block, /class="setting-block parent-only"/);
+  assert.match(block, /id="setBattleEnabled"/);
+  assert.match(block, /id="setBattleMode"/);
+  assert.match(block, /data-mode="goal"/);
+  assert.match(block, /data-mode="check"/);
+  assert.match(block, /id="setBattleTickets"/);
+  assert.match(block, /id="setBattleCap"/);
+  assert.match(block, /id="setBattlePractice"/);
+  assert.match(block, /기본 OFF/);
+  const storeJs = read('js/store.js');
+  assert.match(storeJs, /BATTLE_DEFAULTS = \{ enabled: true, ticketMode: 'goal', maxTickets: 2, dailyCoinCap: 40, practice: false \}/);
+});
+
+t('서비스 워커 셸에 배틀 파일 3개가 들어 있다', () => {
+  assert.match(swJs, /\.\/js\/battle-data\.js/);
+  assert.match(swJs, /\.\/js\/battle\.js/);
+  assert.match(swJs, /\.\/js\/battle-ui\.js/);
+});
+
+t('배틀 CSS 에 vh·backdrop-filter·opacity:0 등장 애니메이션이 없다', () => {
+  const markIdx = css.indexOf('v1.6.0 — ⚔️ 배틀');
+  assert.ok(markIdx > 0, '배틀 CSS 블록이 있어야 한다');
+  const blockStart = css.lastIndexOf('/*', markIdx);
+  const tail = css.slice(blockStart).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(tail.length > 500, '배틀 CSS 블록이 있어야 한다');
+  assert.ok(!/backdrop-filter/.test(tail));
+  assert.ok(!/\d\s*dv(?:h|w|i|b|min|max)\b/.test(tail));
+  assert.ok(!/(?:^|[;{\s])(?:max-height|height|min-height)\s*:[^;]*\d(?:vh|vw)\b/.test(tail));
+  assert.ok(!/opacity\s*:\s*0[;}]/.test(tail), 'opacity:0 으로 시작하는 등장 애니메이션 금지');
+  for (const name of ['btShake', 'btFloat']) {
+    const m = tail.match(new RegExp(`@keyframes\\s+${name}\\s*\\{([^\\n]*)`));
+    assert.ok(m, `${name} 키프레임`);
+    assert.ok(!/opacity/.test(m[1]), `${name} 은 transform 만 쓴다`);
+  }
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

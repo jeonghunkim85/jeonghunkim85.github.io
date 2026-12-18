@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="포켓루틴">
-<link rel="stylesheet" href="css/app.css?v=20261218b">
+<link rel="stylesheet" href="css/app.css?v=20261218c">
 </head>
 <body data-view="today">
 <a class="skip-link" href="#checklist">본문으로 건너뛰기</a>
@@ -27,11 +27,13 @@
     <div class="topbar-mid">
       <span class="today-date" id="headerDate">—</span>
       <span class="streak" id="headerStreak" title="연속 달성">🔥 0일 연속</span>
-      <!-- 지금 화면이 실제로 불러온 웹앱 버전 — 웹뷰 모드에서는 main.js 가 `v1.5.10 · 웹뷰` 로 바꾼다 -->
-      <span class="app-ver" id="appVer" title="웹앱 버전">v1.5.10</span>
+      <span class="pill ticket-pill" id="headerTickets" title="오늘 남은 배틀 도전권" hidden>🎟 <b id="headerTicketsN">0</b></span>
+      <!-- 지금 화면이 실제로 불러온 웹앱 버전 — 웹뷰 모드에서는 main.js 가 `v1.6.0 · 웹뷰` 로 바꾼다 -->
+      <span class="app-ver" id="appVer" title="웹앱 버전">v1.6.0</span>
     </div>
     <div class="topbar-actions">
       <button type="button" class="btn ghost lock-btn" id="btnParentLock" aria-pressed="false" aria-label="부모님 잠금 — 눌러서 잠금 해제"><span class="lock-ico" aria-hidden="true">🔒</span> <span class="btn-label lock-label">부모님 잠금</span><span class="lock-short" aria-hidden="true">잠금</span></button>
+      <button type="button" class="btn ghost" id="btnBattle" aria-label="배틀 열기">⚔️ <span class="btn-label">배틀</span></button>
       <button type="button" class="btn ghost" id="btnHistory" aria-label="활동 기록 보기">📜 <span class="btn-label">기록</span></button>
       <button type="button" class="btn ghost" id="btnDex" aria-label="도감 열기">📖 <span class="btn-label">도감</span></button>
       <button type="button" class="btn ghost" id="btnSettings" aria-label="설정 열기">⚙️ <span class="btn-label">설정</span></button>
@@ -50,6 +52,7 @@
       <span class="pill rarity-pill" id="stageRarity" hidden>—</span>
       <button type="button" class="pill shop-pill" id="btnShop" aria-label="상점과 가방 열기 — 보유 코인 0"><span aria-hidden="true">🛒</span> 상점 <b id="coinAmount">🪙 0</b></button>
       <button type="button" class="pill hist-pill" id="btnHistoryPill" aria-label="활동 기록 보기 — 최근 아이템·포켓몬 기록"><span aria-hidden="true">📜</span> 기록</button>
+      <button type="button" class="pill battle-pill" id="btnBattlePill" aria-label="배틀 열기"><span aria-hidden="true">⚔️</span> 배틀! <b id="battlePillTickets">🎟 0</b></button>
       <span class="grow"></span>
       <span class="pill lv-pill" id="stageLv">Lv.5</span>
     </div>
@@ -145,6 +148,11 @@
       <span class="sub" id="detailSub"></span>
     </div>
     <div class="detail-body" id="detailBody"></div>
+  </section>
+
+  <!-- ── 배틀 (v1.6.0) ───────────────────────────── -->
+  <section class="card view view-battle" id="battleView" aria-labelledby="battleTitle">
+    <div id="battleRoot"></div>
   </section>
 
   <!-- ── 도감 ─────────────────────────────────────── -->
@@ -272,6 +280,54 @@
       <ul class="routine-list" id="routineList"></ul>
     </div>
 
+    <div class="setting-block parent-only" id="battleSettingsBlock">
+      <h3>⚔️ 배틀 설정</h3>
+      <label class="switch-row">
+        <span class="field-label">배틀 기능</span>
+        <input id="setBattleEnabled" class="switch" type="checkbox">
+        <span class="switch-ui" aria-hidden="true"></span>
+      </label>
+      <p class="hint">끄면 탭·버튼·기록 표시가 모두 사라지고 진행 중인 배틀은 종료돼요. 이미 얻은 배지·전적은 그대로 보존됩니다.</p>
+
+      <div class="field">
+        <span class="field-label">도전권 지급 방식</span>
+        <div class="segmented" id="setBattleMode" role="radiogroup" aria-label="도전권 지급 방식">
+          <button type="button" data-mode="goal" role="radio" aria-checked="true">목표 달성 시</button>
+          <button type="button" data-mode="check" role="radio" aria-checked="false">체크 1개당</button>
+        </div>
+        <small class="hint" id="battleModeHint">오늘 목표를 달성하면 도전권 2장이 열리고, 체크를 해제해 미달성이 되면 회수해요.</small>
+      </div>
+
+      <div class="field">
+        <span class="field-label">하루 최대 도전권</span>
+        <div class="stepper" role="group" aria-label="하루 최대 도전권">
+          <button type="button" data-bstep="ticket" data-delta="-1" aria-label="도전권 줄이기">−</button>
+          <b id="setBattleTickets">2</b><span class="stepper-unit">장</span>
+          <button type="button" data-bstep="ticket" data-delta="1" aria-label="도전권 늘리기">+</button>
+        </div>
+        <small class="hint">1 ~ 5장 · 기본 2장(한 판 2~4분)</small>
+      </div>
+
+      <div class="field">
+        <span class="field-label">하루 배틀 코인 상한</span>
+        <div class="stepper" role="group" aria-label="하루 배틀 코인 상한">
+          <button type="button" data-bstep="cap" data-delta="-10" aria-label="코인 상한 줄이기">−</button>
+          <b id="setBattleCap">40</b><span class="stepper-unit">🪙</span>
+          <button type="button" data-bstep="cap" data-delta="10" aria-label="코인 상한 늘리기">+</button>
+        </div>
+        <small class="hint">0 ~ 100🪙 (10 단위) · 0이면 보상 없는 재미 모드</small>
+      </div>
+
+      <label class="switch-row practice-row">
+        <span class="field-label">연습 모드 허용 <span class="badge off-badge">기본 OFF</span></span>
+        <input id="setBattlePractice" class="switch" type="checkbox">
+        <span class="switch-ui" aria-hidden="true"></span>
+      </label>
+      <p class="hint">켜면 로비에 “🎈 연습 3:3 · 도전권 0 · 보상 0 · 기술 예고”가 나타나요. 필요할 때만 부모님이 켜요.</p>
+
+      <p class="sub battle-status-line" id="battleStatusLine"></p>
+    </div>
+
     <div class="setting-block parent-only" id="driveBlock">
       <h3>Google Drive 동기화 <span class="badge ad">선택</span></h3>
       <p class="hint">기본은 이 기기(localStorage)에만 저장됩니다. 켜면 Google 계정으로 연결해 세이브를 <b>Drive의 앱 전용 숨김 공간(drive.appdata)</b>에 백업합니다. 서버 없이 태블릿과 폰에서 같은 세이브를 이어 쓸 수 있어요.</p>
@@ -335,7 +391,7 @@
     <div class="setting-block about">
       <h3>정보</h3>
       <p class="sub">
-        포켓루틴(PokéRoutine) v1.5.10 · MIT License<br>
+        포켓루틴(PokéRoutine) v1.6.0 · MIT License<br>
         포켓몬 데이터와 스프라이트는 <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a> ·
         <a href="https://github.com/PokeAPI/sprites" target="_blank" rel="noopener">PokeAPI/sprites</a>에서 실행 중에 불러옵니다.
         저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.<br>
@@ -352,6 +408,7 @@
   <button type="button" class="tab active" data-tab="today"><span aria-hidden="true">✅</span><em>오늘 할 일</em></button>
   <button type="button" class="tab" data-tab="record"><span aria-hidden="true">📅</span><em>월별 기록</em></button>
   <button type="button" class="tab" data-tab="dex"><span aria-hidden="true">📖</span><em>도감</em></button>
+  <button type="button" class="tab" data-tab="battle" id="tabBattle"><span aria-hidden="true">⚔️</span><em>배틀</em></button>
   <button type="button" class="tab" data-tab="settings"><span aria-hidden="true">⚙️</span><em>설정</em></button>
 </nav>
 
@@ -371,6 +428,6 @@
   <p style="padding:24px;text-align:center">포켓루틴을 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</p>
 </noscript>
 
-<script type="module" src="js/main.js?v=20261218b"></script>
+<script type="module" src="js/main.js?v=20261218c"></script>
 </body>
 </html>

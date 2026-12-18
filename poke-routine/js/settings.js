@@ -7,6 +7,8 @@ import * as sync from './sync.js';
 import * as shop from './shop.js';
 import { $sel, $all, esc, daysLabel, WEEKDAYS, dateKey, formatDateLong } from './util.js';
 import { toast, openSheet, closeSheet, confirmSheet } from './ui-kit.js';
+import * as battle from './battle.js';
+import { leaveBattleView } from './battle-ui.js';
 
 const EMOJI_SET = ['💧', '🧘', '🚿', '📖', '🧹', '💊', '🏃', '🦷', '🛏️', '🍎', '🧴', '📝', '🎧', '🌱', '☀️', '🧺', '✅'];
 
@@ -37,6 +39,7 @@ export function renderSettings() {
   if (sound) sound.checked = st.settings.soundEnabled !== false;
 
   renderDexMilestoneBlock();
+  renderBattleBlock();
   renderLockBlock();
   renderDriveBlock();
   renderRoutineList();
@@ -62,6 +65,54 @@ export function renderSettings() {
 }
 
 function St(v) { return String(v); }
+
+/* ⚔️ 배틀 설정 — 부모님 전용(.parent-only). 기본: 켜짐 · 목표 달성 시 · 2장 · 40🪙 · 연습 OFF */
+function renderBattleBlock() {
+  const st = state();
+  if (!st) return;
+  const sb = st.settings.battle || {};
+  const enabled = $sel('#setBattleEnabled');
+  if (enabled) enabled.checked = sb.enabled !== false;
+  const modeBox = $sel('#setBattleMode');
+  if (modeBox) {
+    $all('button', modeBox).forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === (sb.ticketMode === 'check' ? 'check' : 'goal') ? 'true' : 'false'));
+  }
+  const cap = Math.max(1, Math.min(5, Math.round(Number(sb.maxTickets) || 2)));
+  const coinsCap = Math.max(0, Math.min(100, Math.round(Number(sb.dailyCoinCap) || 0)));
+  const tEl = $sel('#setBattleTickets');
+  if (tEl) tEl.textContent = String(cap);
+  const cEl = $sel('#setBattleCap');
+  if (cEl) cEl.textContent = String(coinsCap);
+  const practice = $sel('#setBattlePractice');
+  if (practice) practice.checked = !!sb.practice;
+  const modeHint = $sel('#battleModeHint');
+  if (modeHint) {
+    modeHint.textContent = sb.ticketMode === 'check'
+      ? `오늘 체크한 항목 1개마다 도전권 1장 (하루 최대 ${cap}장) · 지금 체크 ${battle.ticketInfo(st).checked}개`
+      : `오늘 목표를 달성하면 도전권 ${cap}장이 열리고, 체크를 해제해 미달성이 되면 회수해요(이미 쓴 장은 제외).`;
+  }
+  const statusEl = $sel('#battleStatusLine');
+  if (statusEl) {
+    const ti = battle.ticketInfo(st);
+    const b = st.battle || {};
+    const badges = (b.badges || []).map((id) => ({ fire: '🔥', grass: '🌿', water: '💧', psychic: '🌙' }[id] || '')).join('') || '없음';
+    const partyN = (b.party || []).length;
+    statusEl.textContent = sb.enabled === false
+      ? '배틀 기능이 꺼져 있어요 · 배지·전적은 보존됩니다'
+      : `오늘 상태: 🎟 ${ti.remaining} / ${cap} 남음 · 배틀 코인 ${b.coinsToday || 0} / ${coinsCap}🪙 · 승리 ${b.winsToday || 0} · 패배 ${b.lossesToday || 0} · 배지 ${badges}${b.trophy ? ' + 👑 트로피' : ''} · 파티 ${partyN} / 6`;
+  }
+}
+
+/** 배틀 설정 저장 — 부모님 잠금을 거친다 */
+async function applyBattleSettings(patch, msg) {
+  if (!(await lock.requireParent('배틀 설정은 부모님만 바꿀 수 있어요.'))) { renderSettings(); return false; }
+  const st = state();
+  st.settings.battle = store.makeBattleSettings({ ...(st.settings.battle || {}), ...patch });
+  if (st.settings.battle.enabled === false) leaveBattleView();
+  refresh();
+  if (msg) toast(msg, { kind: 'ok', ms: 3000 });
+  return true;
+}
 
 /* 도감 마일스톤 보너스 — 부모님이 단위(마리)와 보너스 코인을 정한다 */
 function renderDexMilestoneBlock() {
@@ -464,6 +515,50 @@ export function bindSettings() {
     sound.addEventListener('change', () => {
       state().settings.soundEnabled = sound.checked;
       refresh();
+    });
+  }
+
+  /* ── ⚔️ 배틀 설정 (부모님 전용) ── */
+  const bEnabled = $sel('#setBattleEnabled');
+  if (bEnabled) {
+    bEnabled.addEventListener('change', async () => {
+      const on = bEnabled.checked;
+      if (!(await applyBattleSettings({ enabled: on }, on ? '배틀 기능을 켰어요' : '배틀 기능을 껐어요. 배지·전적은 보존됩니다'))) renderBattleBlock();
+    });
+  }
+  const bMode = $sel('#setBattleMode');
+  if (bMode) {
+    bMode.addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-mode]');
+      if (!b) return;
+      const mode = b.dataset.mode === 'check' ? 'check' : 'goal';
+      if (!(await applyBattleSettings({ ticketMode: mode }, mode === 'check' ? '도전권을 체크 1개당 1장으로 바꿨어요' : '도전권을 목표 달성 시 지급으로 바꿨어요'))) renderBattleBlock();
+    });
+  }
+  const bSteps = $sel('#battleSettingsBlock');
+  if (bSteps) {
+    bSteps.addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-bstep]');
+      if (!b) return;
+      const st = state();
+      const cur = st.settings.battle || {};
+      const delta = Number(b.dataset.delta) || 0;
+      if (b.dataset.bstep === 'ticket') {
+        const next = Math.max(1, Math.min(5, Math.round(Number(cur.maxTickets) || 2) + Math.sign(delta)));
+        if (next === Math.round(Number(cur.maxTickets) || 2)) return;
+        await applyBattleSettings({ maxTickets: next }, `하루 최대 도전권을 ${next}장으로 설정했어요`);
+      } else if (b.dataset.bstep === 'cap') {
+        const next = Math.max(0, Math.min(100, Math.round((Number(cur.dailyCoinCap) || 0) / 10) * 10 + delta));
+        if (next === (Number(cur.dailyCoinCap) || 0)) return;
+        await applyBattleSettings({ dailyCoinCap: next }, next === 0 ? '하루 배틀 코인 상한을 0으로 — 보상 없는 재미 모드예요' : `하루 배틀 코인 상한을 ${next}🪙로 설정했어요`);
+      }
+    });
+  }
+  const bPractice = $sel('#setBattlePractice');
+  if (bPractice) {
+    bPractice.addEventListener('change', async () => {
+      const on = bPractice.checked;
+      if (!(await applyBattleSettings({ practice: on }, on ? '연습 모드를 허용했어요 — 로비에 연습 카드가 나타납니다' : '연습 모드를 껐어요'))) renderBattleBlock();
     });
   }
 

@@ -1,5 +1,6 @@
 // api.js — PokéAPI / PokeAPI Sprites 런타임 로딩 + localStorage 캐시
 import { SHINY_RATE } from './game.js';
+import * as battle from './battle.js';
 
 export const API = 'https://pokeapi.co/api/v2';
 const SPRITE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
@@ -12,7 +13,7 @@ export const TYPE_KO = {
   rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리',
 };
 
-const LIMITS = { species: 260, chains: 140, pokemon: 140 };
+const LIMITS = { species: 260, chains: 140, pokemon: 200 };
 
 /* ── 등급(레어리티) ─────────────────────────────
    PokéAPI pokemon-species 의 is_legendary · is_mythical · capture_rate 로 정한다.
@@ -361,25 +362,67 @@ export async function resolveLine(id, opts = {}) {
   };
 }
 
-/* ── 종 상세(타입) ──────────────────────────────── */
+/* ── 종 상세(타입 · 종족값 · 대표 기술 4개) ───────
+   v2: /pokemon/{id} 에서 기준 버전 그룹의 레벨업·머신 기술 이름을 추려 두고,
+   번들(js/battle-data.js)의 기술 메타로 대표 기술 4개를 선별해 moves4 로 캐시한다.
+   예전 레코드(moves4 없음)는 캐시 미스로 보고 다음 온라인 기회에 한 번 보강한다. */
+function battleRecordFromRaw(raw) {
+  const types = (raw.types || []).sort((a, b) => a.slot - b.slot).map((t) => t.type.name);
+  const stats = (raw.stats || []).map((s) => ({ name: s.stat.name, v: s.base_stat }));
+  const { vg, pool } = battle.extractMovePool(raw.moves || []);
+  let moves4 = battle.selectMoves4(pool, { types, stats });
+  if (!moves4 || moves4.length < 4) moves4 = battle.fallbackMoves(types);
+  return {
+    id: raw.id,
+    types,
+    stats,
+    height: raw.height,
+    weight: raw.weight,
+    moves4,
+    vg,
+    pool,
+    v: 2,
+  };
+}
+
 export function pokemonInfo(id) {
   const n = Number(id);
   if (!n) return Promise.reject(new Error('잘못된 번호'));
   const hit = cache.pokemon[n];
-  if (hit) return Promise.resolve(hit);
+  if (hit && hit.v >= 2 && Array.isArray(hit.moves4) && hit.moves4.length === 4) return Promise.resolve(hit);
   return once(`p:${n}`, async () => {
-    const raw = await getJson(`${API}/pokemon/${n}`);
-    const rec = {
-      id: raw.id,
-      types: (raw.types || []).sort((a, b) => a.slot - b.slot).map((t) => t.type.name),
-      stats: (raw.stats || []).map((s) => ({ name: s.stat.name, v: s.base_stat })),
-      height: raw.height,
-      weight: raw.weight,
-    };
+    let raw;
+    try {
+      raw = await getJson(`${API}/pokemon/${n}`);
+    } catch (e) {
+      /* 온라인 조회 실패 — v2 레코드가 있으면 그대로, 없으면 있던 v1 레코드라도 쓴다 */
+      if (hit && hit.v >= 2 && hit.moves4) return hit;
+      throw e;
+    }
+    const rec = battleRecordFromRaw(raw);
     cache.pokemon[n] = rec;
     persistSoon();
     return rec;
   });
+}
+
+/** 캐시에 이미 있는 종 정보(네트워크 없음). v2 레코드가 아니면 null. */
+export function cachedPokemon(id) {
+  const hit = cache.pokemon[Number(id)];
+  if (!hit || hit.v < 2 || !Array.isArray(hit.moves4) || hit.moves4.length !== 4) return null;
+  return hit;
+}
+
+/** 배틀용 종 정보 — 캐시 우선, 없으면 /pokemon/{id} 1회 조회(실패하면 throw). */
+export async function battleInfo(id) {
+  const hit = cachedPokemon(id);
+  if (hit) return hit;
+  return pokemonInfo(id);
+}
+
+/** 배틀에서 쓰는 종 정보를 미리 받아 둔다(실패해도 조용히). */
+export function warmBattleInfo(id) {
+  return battleInfo(id).catch(() => null);
 }
 
 /* ── 스프라이트 URL ─────────────────────────────── */

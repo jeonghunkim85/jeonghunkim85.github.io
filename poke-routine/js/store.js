@@ -3,9 +3,129 @@ import { dateKey, isDateKey, isTimeString, uid, clamp, WEEKDAYS } from './util.j
 import { normalizeHistory } from './history.js';
 
 export const SAVE_KEY = 'pokeroutine.save.v1';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const GROWTH_MODES = ['relaxed', 'evolve', 'fast'];
 export const STATUSES = ['pending', 'done', 'late', 'missed'];
+
+/* ── 배틀 설정·세이브 기본값 (v2 · 안드로이드와 같은 이름·범위) ──
+   ticketMode: 'goal'(기본 — 오늘 목표 달성 시 maxTickets 장이 열림) | 'check'(체크 1개당 1장) */
+export const BATTLE_TICKET_MODES = ['goal', 'check'];
+export const BATTLE_DEFAULTS = { enabled: true, ticketMode: 'goal', maxTickets: 2, dailyCoinCap: 40, practice: false };
+export const BATTLE_TICKET_MIN = 1;
+export const BATTLE_TICKET_MAX = 5;
+export const BATTLE_COIN_CAP_MIN = 0;
+export const BATTLE_COIN_CAP_MAX = 100;
+export const BATTLE_BADGES = ['fire', 'grass', 'water', 'psychic'];
+export const BATTLE_TIERS = ['practice', 'gym', 'champion'];
+export const BATTLE_RESULTS = ['win', 'lose', 'draw'];
+export const BATTLE_MOVE_CACHE_MAX = 120;
+export const BATTLE_RECENT_MAX = 20;
+
+export function clampBattleTickets(v, fallback = BATTLE_DEFAULTS.maxTickets) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return clamp(Math.round(n), BATTLE_TICKET_MIN, BATTLE_TICKET_MAX);
+}
+
+/** 하루 배틀 코인 상한 — 0~100, 10 단위로 맞춘다 */
+export function clampBattleCoinCap(v, fallback = BATTLE_DEFAULTS.dailyCoinCap) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return clamp(Math.round(n / 10) * 10, BATTLE_COIN_CAP_MIN, BATTLE_COIN_CAP_MAX);
+}
+
+export function makeBattleSettings(src = {}) {
+  const s = src && typeof src === 'object' ? src : {};
+  return {
+    enabled: s.enabled !== false,
+    ticketMode: BATTLE_TICKET_MODES.includes(s.ticketMode) ? s.ticketMode : 'goal',
+    maxTickets: clampBattleTickets(s.maxTickets),
+    dailyCoinCap: clampBattleCoinCap(s.dailyCoinCap),
+    practice: !!s.practice,
+  };
+}
+
+function normRecentBattle(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const tier = BATTLE_TIERS.includes(raw.tier) ? raw.tier : null;
+  const result = BATTLE_RESULTS.includes(raw.result) ? raw.result : null;
+  if (!tier || !result) return null;
+  return {
+    at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(),
+    date: isDateKey(raw.date) ? raw.date : null,
+    time: isTimeString(raw.time) ? raw.time : '00:00',
+    tier,
+    result,
+    turns: Math.max(0, Math.round(Number(raw.turns) || 0)),
+    coins: Math.max(0, Math.round(Number(raw.coins) || 0)),
+    party: Array.isArray(raw.party) ? raw.party.slice(0, 6).map(String) : [],
+    survivors: Math.max(0, Math.round(Number(raw.survivors) || 0)),
+    opponent: String(raw.opponent || '').slice(0, 40),
+    opponentParty: Array.isArray(raw.opponentParty) ? raw.opponentParty.slice(0, 6).map(Number).filter((n) => Number.isFinite(n)) : [],
+    badge: typeof raw.badge === 'string' ? raw.badge.slice(0, 20) : null,
+  };
+}
+
+/**
+ * 최상위 battle 블록 정규화.
+ * pokedexKeys(Set)를 주면 party 에서 도감에 없는 key·중복·7번째 칸을 버린다.
+ * date 가 activeDate 와 다르면 일일 값(usedToday·coinsToday·wins·losses)만 0으로 초기화한다.
+ */
+export function makeBattleState(src, activeDate, pokedexKeys = null) {
+  const raw = src && typeof src === 'object' ? src : {};
+  const today = isDateKey(activeDate) ? activeDate : dateKey();
+  const sameDay = raw.date === today;
+  const validKeys = pokedexKeys instanceof Set ? pokedexKeys : null;
+  const party = [];
+  if (Array.isArray(raw.party)) {
+    for (const k of raw.party) {
+      const key = String(k);
+      if (party.includes(key)) continue;
+      if (validKeys && !validKeys.has(key)) continue;
+      party.push(key);
+      if (party.length >= 6) break;
+    }
+  }
+  const moveCache = {};
+  if (raw.moveCache && typeof raw.moveCache === 'object' && !Array.isArray(raw.moveCache)) {
+    let n = 0;
+    for (const [sid, list] of Object.entries(raw.moveCache)) {
+      if (n >= BATTLE_MOVE_CACHE_MAX) break;
+      if (!/^\d+$/.test(sid)) continue;
+      if (!Array.isArray(list) || list.length !== 4) continue;
+      const moves = list.map((x) => String(x).slice(0, 40));
+      if (new Set(moves).size !== 4) continue;
+      moveCache[sid] = moves;
+      n += 1;
+    }
+  }
+  const badges = [];
+  if (Array.isArray(raw.badges)) {
+    for (const b of raw.badges) if (BATTLE_BADGES.includes(b) && !badges.includes(b)) badges.push(b);
+  }
+  const recent = [];
+  if (Array.isArray(raw.recent)) {
+    for (const r of raw.recent) {
+      const n = normRecentBattle(r);
+      if (n) recent.push(n);
+      if (recent.length >= BATTLE_RECENT_MAX) break;
+    }
+  }
+  return {
+    date: today,
+    usedToday: sameDay ? Math.max(0, Math.round(Number(raw.usedToday) || 0)) : 0,
+    coinsToday: sameDay ? Math.max(0, Math.min(BATTLE_COIN_CAP_MAX, Math.round(Number(raw.coinsToday) || 0))) : 0,
+    winsToday: sameDay ? Math.max(0, Math.round(Number(raw.winsToday) || 0)) : 0,
+    lossesToday: sameDay ? Math.max(0, Math.round(Number(raw.lossesToday) || 0)) : 0,
+    badges,
+    trophy: !!raw.trophy,
+    party,
+    moveCache,
+    recent,
+  };
+}
 
 export const DEFAULT_PIN = '0000';
 export const PIN_PATTERN = /^\d{4}$/;
@@ -78,6 +198,8 @@ export function createDefaultState() {
     settings: {
       dailyGoalCount: 0, growthMode: 'evolve', soundEnabled: true,
       dexMilestoneUnit: DEX_MILESTONE_UNIT_DEFAULT, dexMilestoneCoins: DEX_MILESTONE_COINS_DEFAULT,
+      /* 배틀 설정 — 기본: 켜짐 · 목표 달성 시 지급 · 하루 2장 · 코인 상한 40 · 연습 OFF */
+      battle: makeBattleSettings({}),
     },
     routines: DEFAULT_ROUTINES.map((r) => makeRoutine(r)),
     dailyLogs: {},
@@ -88,8 +210,10 @@ export function createDefaultState() {
     shinyCharm: false,
     /* 도감 마일스톤 보너스 — 마지막으로 정산한 단위(도감 수 배수). 새 세이브는 0에서 시작한다 */
     dexMilestone: { reached: 0 },
-    /* 활동 기록 — 아이템 획득·사용·판매, 포켓몬 획득(history.js). 없던 세이브는 빈 목록으로 열린다 */
+    /* 활동 기록 — 아이템 획득·사용·판매, 포켓몬 획득, 배틀(history.js). 없던 세이브는 빈 목록으로 열린다 */
     history: [],
+    /* 배틀 세이브(v2) — 일일 값·배지·트로피·파티·기술 캐시·최근 전적 */
+    battle: makeBattleState(null, today, new Set()),
     /* 부모님 잠금(PIN)과 서버 동기화 설정은 이 기기에만 남는다(세이브 내보내기·서버 업로드 제외) */
     security: { pin: DEFAULT_PIN, pinChanged: false, updatedAt: now },
     sync: {
@@ -224,6 +348,7 @@ export function normalizeState(raw) {
   base.settings.soundEnabled = s.soundEnabled !== false;
   base.settings.dexMilestoneUnit = clampDexUnit(s.dexMilestoneUnit);
   base.settings.dexMilestoneCoins = clampDexCoins(s.dexMilestoneCoins);
+  base.settings.battle = makeBattleSettings(s.battle);
 
   if (Array.isArray(raw.routines)) {
     base.routines = raw.routines
@@ -288,6 +413,8 @@ export function normalizeState(raw) {
   base.createdAt = raw.createdAt || base.createdAt;
   base.meta.activeDate = isDateKey(raw.meta?.activeDate) ? raw.meta.activeDate : dateKey();
   base.meta.lastOpenedAt = raw.meta?.lastOpenedAt || base.meta.lastOpenedAt;
+  /* 배틀(v2) — 없던 v1 세이브에는 기본 블록을 채우고, 도감 key 기준으로 파티를 정리한다 */
+  base.battle = makeBattleState(raw.battle, base.meta.activeDate, new Set(base.pokemon.pokedex.map((e) => e.key)));
   return base;
 }
 
@@ -341,6 +468,7 @@ export function buildExport(state) {
     shinyCharm: !!state.shinyCharm,
     dexMilestone: { reached: Math.max(0, Math.round(Number(state.dexMilestone && state.dexMilestone.reached) || 0)) },
     history: normalizeHistory(state.history).map((e) => ({ ...e })),
+    battle: makeBattleState(state.battle, state.meta.activeDate, new Set(state.pokemon.pokedex.map((e) => e.key))),
     meta: { activeDate: state.meta.activeDate },
   };
   return payload;
@@ -384,6 +512,8 @@ export function validateSave(raw) {
     coins: normalized.coins,
     bagItems: Object.values(normalized.bag).reduce((a, n) => a + n, 0),
     shinyCharm: normalized.shinyCharm,
+    battleParty: normalized.battle.party.length,
+    battleBadges: normalized.battle.badges.length,
     activeDate: normalized.meta.activeDate,
     dateRange: days
       ? `${Object.keys(normalized.dailyLogs).sort()[0]} ~ ${Object.keys(normalized.dailyLogs).sort().slice(-1)[0]}`

@@ -13,6 +13,8 @@ import { renderSettings, openRoutineEditor } from './settings.js';
 import { openShop } from './shop.js';
 import * as history from './history.js';
 import * as lock from './lock.js';
+import * as battle from './battle.js';
+import { renderBattle, bindBattle } from './battle-ui.js';
 
 const uiState = {
   view: 'today',
@@ -43,8 +45,11 @@ function ensureCalMonth() {
 export function currentView() { return uiState.view; }
 
 export function setView(name) {
-  const valid = ['today', 'record', 'dex', 'settings'];
-  const v = valid.includes(name) ? name : 'today';
+  const valid = ['today', 'record', 'dex', 'settings', 'battle'];
+  let v = valid.includes(name) ? name : 'today';
+  const st0 = state();
+  /* 배틀 기능이 꺼져 있으면 배틀 화면으로 가지 않는다 */
+  if (v === 'battle' && st0 && st0.settings && st0.settings.battle && st0.settings.battle.enabled === false) v = 'today';
   uiState.view = v;
   document.body.dataset.view = v;
   $all('.tabbar .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === v));
@@ -52,7 +57,8 @@ export function setView(name) {
   if (backdrop) backdrop.hidden = (v === 'today' || v === 'record');
   if (v === 'dex') renderDex();
   if (v === 'settings') renderSettings();
-  if (v === 'today' || v === 'record') {
+  if (v === 'battle') renderBattle();
+  if (v === 'today' || v === 'record' || v === 'battle') {
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { /* noop */ }
   }
 }
@@ -71,6 +77,7 @@ export function render() {
   lock.renderLockUI();
   if (uiState.view === 'dex') renderDex();
   if (uiState.view === 'settings') renderSettings();
+  if (uiState.view === 'battle') renderBattle();
 }
 
 /* ── 코인 표시 ─────────────────────────────────── */
@@ -103,6 +110,26 @@ export function renderHeader() {
     streakEl.textContent = `🔥 ${n}일 연속`;
     streakEl.style.opacity = n > 0 ? '1' : '.6';
   }
+  /* 헤더 🎟 도전권 칩 · 배틀 진입 버튼/탭 (배틀 기능이 꺼져 있으면 숨김) */
+  const battleOn = !(st.settings && st.settings.battle && st.settings.battle.enabled === false);
+  const ticketEl = $sel('#headerTickets');
+  if (ticketEl) {
+    ticketEl.hidden = !battleOn;
+    if (battleOn) {
+      const ti = battle.ticketInfo(st);
+      const nEl = $sel('#headerTicketsN');
+      if (nEl) nEl.textContent = String(ti.remaining);
+      ticketEl.classList.toggle('has-ticket', ti.remaining > 0);
+      ticketEl.setAttribute('aria-label', `오늘 남은 배틀 도전권 ${ti.remaining}장 (최대 ${ti.cap}장)`);
+      ticketEl.title = ti.mode === 'check'
+        ? `오늘 체크 ${ti.checked}개 · 최대 ${ti.cap}장 · 남은 ${ti.remaining}장`
+        : `오늘 목표 ${ti.goalAchieved ? '달성' : '미달성'} · 최대 ${ti.cap}장 · 남은 ${ti.remaining}장`;
+    }
+  }
+  const bBtn = $sel('#btnBattle');
+  if (bBtn) bBtn.hidden = !battleOn;
+  const bTab = $sel('#tabBattle');
+  if (bTab) bTab.hidden = !battleOn;
 }
 
 /* ── 스테이지 ───────────────────────────────────── */
@@ -193,6 +220,28 @@ export function renderStage() {
     hint.textContent = stats.total
       ? `오늘 목표 ${stats.goal}개 · 체크 1개 ≈ ${per} XP (지각 70%)${stats.xpOver > 0 ? ` · 예산보다 +${Math.round(stats.xpOver)} XP 더 벌었어요` : ''}`
       : '오늘 체크리스트가 비어 있어요';
+  }
+
+  /* ⚔️ 배틀! 버튼 — 도감이 비면 안내로 바꾸고, 기능이 꺼지면 숨긴다 */
+  const bp = $sel('#btnBattlePill');
+  if (bp) {
+    const battleOn = !(st.settings && st.settings.battle && st.settings.battle.enabled === false);
+    bp.hidden = !battleOn;
+    if (battleOn) {
+      if (!st.pokemon.pokedex.length) {
+        bp.disabled = true;
+        bp.innerHTML = '🥚 알이 부화하면 배틀할 수 있어요';
+        bp.classList.remove('is-ready');
+        bp.setAttribute('aria-label', '알이 부화하면 배틀할 수 있어요');
+      } else {
+        bp.disabled = false;
+        const ti = battle.ticketInfo(st);
+        const tEl = $sel('#battlePillTickets');
+        if (tEl) tEl.textContent = `🎟${ti.remaining}`;
+        bp.classList.toggle('is-ready', ti.remaining > 0);
+        bp.setAttribute('aria-label', `배틀 열기 — 오늘 남은 도전권 ${ti.remaining}장`);
+      }
+    }
   }
 }
 
@@ -802,7 +851,14 @@ export function bindUI() {
   $all('[data-close-view]').forEach((b) => b.addEventListener('click', () => setView('today')));
   const backdrop = $sel('#viewBackdrop');
   if (backdrop) backdrop.addEventListener('click', () => setView('today'));
-  $all('.tabbar .tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.tab)));
+  $all('.tabbar .tab').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.tab === 'battle') {
+      const st = state();
+      if (st && st.settings && st.settings.battle && st.settings.battle.enabled === false) return;
+      if (st && !(st.pokemon.pokedex && st.pokemon.pokedex.length)) { toast('알이 부화하면 배틀할 수 있어요', { kind: 'info', ms: 2600 }); return; }
+    }
+    setView(b.dataset.tab);
+  }));
 
   const addBtn = $sel('#btnAddToday');
   if (addBtn) addBtn.addEventListener('click', openAddItem);
@@ -815,6 +871,12 @@ export function bindUI() {
 
   const shopBtn = $sel('#btnShop');
   if (shopBtn) shopBtn.addEventListener('click', () => openShop('shop'));
+
+  const battleBtn = $sel('#btnBattle');
+  if (battleBtn) battleBtn.addEventListener('click', () => setView('battle'));
+  const battlePill = $sel('#btnBattlePill');
+  if (battlePill) battlePill.addEventListener('click', () => { if (!battlePill.disabled) setView('battle'); });
+  bindBattle({ setView });
 
   const histBtn = $sel('#btnHistory');
   if (histBtn) histBtn.addEventListener('click', openHistory);

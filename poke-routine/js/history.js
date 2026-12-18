@@ -9,8 +9,8 @@ import {
   dateKey, addDays, nowHHMM, isDateKey, isTimeString, uid, clamp, round1, formatDateShort,
 } from './util.js';
 
-/** 기록 종류 — 아이템 획득/사용/판매, 포켓몬 획득 */
-export const HISTORY_KINDS = ['item_get', 'item_use', 'item_sell', 'pokemon'];
+/** 기록 종류 — 아이템 획득/사용/판매, 포켓몬 획득, 배틀 */
+export const HISTORY_KINDS = ['item_get', 'item_use', 'item_sell', 'pokemon', 'battle'];
 
 /** 화면에 보여 주는 기간(일) — 저장소 정리 기준 */
 export const HISTORY_KEEP_DAYS = 7;
@@ -24,6 +24,7 @@ export const KIND_TEXT = {
   item_use: '아이템 사용',
   item_sell: '아이템 판매',
   pokemon: '포켓몬 획득',
+  battle: '배틀',
 };
 
 export const EGG_TIER_TEXT = { normal: '일반 알', great: '고급 알', rare: '희귀 알' };
@@ -221,6 +222,9 @@ export function entrySummary(e) {
     if (e.isNew) parts.push('도감 새 등록');
     if (e.isShiny) parts.push('이로치');
     if (e.note) parts.push(e.note);
+  } else if (e.kind === 'battle') {
+    if (e.note) parts.push(e.note);
+    if (e.coins) parts.push(`${e.coins > 0 ? '+' : '−'}${Math.abs(e.coins)} 🪙`);
   } else {
     if (e.qty > 1) parts.push(`×${e.qty}`);
     if (e.note) parts.push(e.note);

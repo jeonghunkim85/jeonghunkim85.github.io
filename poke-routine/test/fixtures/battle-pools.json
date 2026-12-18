@@ -1,0 +1,130 @@
+{
+  "25": {
+    "vg": "scarlet-violet",
+    "pool": [
+      "tail-whip",
+      "growl",
+      "thunder-shock",
+      "thunderbolt",
+      "thunder-wave",
+      "thunder",
+      "agility",
+      "quick-attack",
+      "double-team",
+      "light-screen",
+      "sweet-kiss",
+      "charm",
+      "spark",
+      "iron-tail",
+      "feint",
+      "nasty-plot",
+      "discharge",
+      "electro-ball",
+      "play-nice",
+      "nuzzle"
+    ],
+    "types": [
+      "electric"
+    ],
+    "stats": {
+      "hp": 35,
+      "atk": 55,
+      "def": 40,
+      "spa": 50,
+      "spd": 50,
+      "spe": 90
+    }
+  },
+  "94": {
+    "vg": "scarlet-violet",
+    "pool": [
+      "hypnosis",
+      "night-shade",
+      "confuse-ray",
+      "lick",
+      "curse",
+      "spite",
+      "perish-song",
+      "mean-look",
+      "shadow-ball",
+      "shadow-punch",
+      "payback",
+      "sucker-punch",
+      "dark-pulse",
+      "hex",
+      "reflect-type"
+    ],
+    "types": [
+      "ghost",
+      "poison"
+    ],
+    "stats": {
+      "hp": 60,
+      "atk": 65,
+      "def": 60,
+      "spa": 130,
+      "spd": 75,
+      "spe": 110
+    }
+  },
+  "130": {
+    "vg": "scarlet-violet",
+    "pool": [
+      "tackle",
+      "thrash",
+      "leer",
+      "hydro-pump",
+      "waterfall",
+      "splash",
+      "flail",
+      "scary-face",
+      "twister",
+      "rain-dance",
+      "crunch",
+      "whirlpool",
+      "dragon-dance",
+      "brine",
+      "aqua-tail",
+      "ice-fang",
+      "hurricane"
+    ],
+    "types": [
+      "water",
+      "flying"
+    ],
+    "stats": {
+      "hp": 95,
+      "atk": 125,
+      "def": 79,
+      "spa": 60,
+      "spd": 100,
+      "spe": 81
+    }
+  },
+  "148": {
+    "vg": "scarlet-violet",
+    "pool": [
+      "slam",
+      "wrap",
+      "leer",
+      "thunder-wave",
+      "agility",
+      "safeguard",
+      "twister",
+      "aqua-tail",
+      "dragon-rush",
+      "dragon-tail"
+    ],
+    "types": [
+      "dragon"
+    ],
+    "stats": {
+      "hp": 61,
+      "atk": 84,
+      "def": 65,
+      "spa": 70,
+      "spd": 70,
+      "spe": 70
+    }
+  }
+}
