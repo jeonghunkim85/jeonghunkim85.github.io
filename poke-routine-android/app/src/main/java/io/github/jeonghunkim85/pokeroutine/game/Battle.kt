@@ -19,7 +19,8 @@ import kotlin.random.Random
  *  · 18타입 상성(복합 타입 곱연산) · 자속 ×1.5 · 물리/특수 · 명중 · PP · 선공도 · 랭크 · 상태이상
  *  · 대표 기술 4개 자동 선별(selectMoves4) · 후보 풀 추출(extractMovePool)
  *  · 도전권(목표 달성 시 기본 2장 / 체크 1개당) · 보상 · 일일 초기화 · settle()
- *  · AI(연습·관장전·챔피언전) · 파워 맞춤(핸디캡 0.80~1.00) · 추천 자동 편성
+ *  · SP(기력) — 팀 단위 풀(시작 3 · 최대 10 · 매 턴 끝 +2) · 기술별 SP 비용 · 0 SP 기본 공격 폴백
+ *  · AI(연습·관장전·챔피언전) · 파워 맞춤(핸디캡 1.00~1.15) · 추천 자동 편성
  *
  * 난수는 모두 인자(rng: () -> Double, 0 이상 1 미만)로 주입한다 — 단위 테스트에서 고정할 수 있다.
  * 순수 코틀린이라 JVM 단위 테스트로 웹과 같은 계산을 확인한다.
@@ -55,6 +56,16 @@ object Battle {
         "common" to "일반", "uncommon" to "고급", "rare" to "희귀", "legendary" to "전설", "mythical" to "환상",
     )
     fun rarityLabel(key: String): String = RARITY_LABEL[key] ?: "일반"
+
+    /* SP(기력) — 플레이어·AI 각각 팀 단위 풀: 시작 3 · 최대 10 · 매 턴 끝 +2(교체한 턴에도) */
+    const val SP_START = 3
+    const val SP_MAX = 10
+    const val SP_REGEN = 2
+    /* AI 최선 수 선택 확률 — 관장전 0.88 · 챔피언전 0.95 */
+    val AI_BEST_RATE = mapOf("gym" to 0.88, "champion" to 0.95)
+    /* 불리한 판단 기준 — 기대 데미지가 상대 HP의 30% 미만이면 교체를 살핀다 */
+    const val AI_SWITCH_RATIO = 0.3
+    val AI_SWITCH_RATE = mapOf("gym" to 0.45, "champion" to 0.8)
 
     /** 앱 성격 25종 ↔ 실제 포켓몬 ±10% (5×5 격자 + 무보정 5종) */
     class NatureDef(val up: String?, val down: String?)
@@ -244,12 +255,13 @@ object Battle {
 
     fun sumStats(stats: BaseStats): Int = ALL_STATS.sumOf { statValue(stats, it) }
 
-    /** 상대 팀 파워 맞춤 — 내 합 ÷ 상대 합을 0.80~1.00으로 자른다(내 파티가 더 강하면 1.00) */
+    /** 상대 팀 파워 맞춤 — 내 합 ÷ 상대 합을 1.00~1.15로 자른다.
+     *  내 파티가 약해도 상대를 깎지 않고 제 실력(1.00) 그대로, 내 파티가 더 강하면 상대도 최대 1.15배까지 올라간다. */
     fun handicapScale(mySum: Int, oppSum: Int): Double {
         if (!(oppSum > 0)) return 1.0
         val ratio = mySum.toDouble() / oppSum.toDouble()
         val rounded = Math.round(ratio * 1000.0) / 1000.0
-        return Util.clamp(if (rounded.isFinite()) rounded else 1.0, 0.80, 1.00)
+        return Util.clamp(if (rounded.isFinite()) rounded else 1.0, 1.00, 1.15)
     }
 
     fun applyHandicap(stats: BaseStats, scale: Double): BaseStats {
@@ -310,6 +322,55 @@ object Battle {
 
     /* ── 기술 메타 도우미 ───────────────────────────── */
     fun moveMeta(name: String): MoveRec? = BattleData.get().moves[name]
+
+    /**
+     * 기술 SP 비용 —
+     *  · 회복기(heal > 0, drain 이 아닌 회복 변화기): 3 SP
+     *  · 그 외 변화·버프기(status): 2 SP
+     *  · 공격기: 위력 ≤ 50 → 0 / 51~80 → 2 / 81~105 → 3 / ≥ 106 → 4
+     */
+    fun moveSpCost(move: MoveRec?): Int {
+        val rec = move ?: return 0
+        if (rec.c == "status") {
+            val e = rec.e
+            if (e != null && (e.heal ?: 0) > 0 && !e.drain) return 3
+            return 2
+        }
+        val p = rec.p
+        return when {
+            p <= 50 -> 0
+            p <= 80 -> 2
+            p <= 105 -> 3
+            else -> 4
+        }
+    }
+
+    fun moveSpCost(moveName: String?): Int = moveSpCost(moveOf(moveName))
+
+    /* ── SP(기력) 상태 ──────────────────────────────── */
+    class SpPool(var my: Int = SP_START, var opp: Int = SP_START)
+
+    private fun ensureSp(battle: Session) {
+        battle.sp.my = Util.clamp(battle.sp.my, 0, SP_MAX)
+        battle.sp.opp = Util.clamp(battle.sp.opp, 0, SP_MAX)
+    }
+
+    /** 지금 그 진영의 SP(0~10) — 값이 없으면 시작값 3 */
+    fun spOf(battle: Session?, side: String): Int {
+        if (battle == null) return SP_START
+        val v = if (side == "my") battle.sp.my else battle.sp.opp
+        return Util.clamp(v, 0, SP_MAX)
+    }
+
+    /** 그 진영의 지금 활성 몬스터가 이 칸의 기술을 쓸 수 있는지(PP 남음 + SP 충분). index -1 은 기본 공격(0 SP)이라 항상 가능 */
+    fun canUseMove(battle: Session?, side: String, index: Int): Boolean {
+        if (index == -1) return true
+        val b = battle ?: return false
+        val mon = activeMon(b, side) ?: return false
+        val slot = mon.moves.getOrNull(index) ?: return false
+        if (slot.pp <= 0) return false
+        return moveSpCost(slot.n) <= spOf(b, side)
+    }
 
     /** 타입별 폴백 공격기 + 몸통박치기 기본기로 항상 4개를 채운다 */
     fun fallbackMoves(types: List<String>): List<String> {
@@ -637,6 +698,7 @@ object Battle {
         var myActive: Int,
         var oppActive: Int,
         var scale: Double,
+        var sp: SpPool = SpPool(),
         var log: MutableList<String>,
         var oppPlan: BattleAction?,
         var previewOppMove: String?,
@@ -651,6 +713,8 @@ object Battle {
         var move: String? = null,
         var moveName: String? = null,
         var amount: Int = 0,
+        var sp: Int = 0,
+        var spMax: Int = 0,
         var eff: Double = 1.0,
         var badge: EffBadge? = null,
         var crit: Boolean = false,
@@ -698,6 +762,7 @@ object Battle {
             myActive = 0,
             oppActive = 0,
             scale = scale,
+            sp = SpPool(SP_START, SP_START),
             log = mutableListOf(),
             oppPlan = null,
             previewOppMove = null,
@@ -762,12 +827,13 @@ object Battle {
 
     private data class AttackScore(val index: Int, val ratio: Double)
 
-    private fun bestAttackScore(me: BattleMon, foe: BattleMon): AttackScore {
+    private fun bestAttackScore(me: BattleMon, foe: BattleMon, sp: Int = SP_MAX): AttackScore {
         var best = AttackScore(-1, 0.0)
         me.moves.forEachIndexed { i, slot ->
             if (slot.pp <= 0) return@forEachIndexed
             val rec = BattleData.get().moves[slot.n]
             if (rec == null || rec.c == "status") return@forEachIndexed
+            if (moveSpCost(rec) > sp) return@forEachIndexed /* 지금 SP로 쓸 수 없는 기술은 후보에서 뺀다 */
             val dmg = estimateDamage(me, foe, rec)
             val ratio = dmg.toDouble() / maxOf(1, foe.maxHp)
             if (ratio > best.ratio) best = AttackScore(i, ratio)
@@ -780,10 +846,11 @@ object Battle {
     private fun bestReserveFor(battle: Session, side: String, foe: BattleMon): Reserve {
         val party = if (side == "my") battle.myParty else battle.oppParty
         val act = activeIndex(battle, side)
+        val sp = spOf(battle, side)
         var best = Reserve(-1, 0.0)
         party.forEachIndexed { i, m ->
             if (i == act || m.fainted) return@forEachIndexed
-            val r = bestAttackScore(m, foe).ratio
+            val r = bestAttackScore(m, foe, sp).ratio
             if (r > best.ratio) best = Reserve(i, r)
         }
         return best
@@ -791,20 +858,25 @@ object Battle {
 
     private data class ScoredAction(val index: Int, val score: Double, val ratio: Double?, val rec: MoveRec?)
 
-    /** 상대 AI의 이번 턴 행동 선택 → BattleAction(type move/switch) */
+    /** 상대 AI의 이번 턴 행동 선택 → BattleAction(type move/switch)
+     *  AI도 플레이어와 같은 팀 SP 풀을 쓰므로, 지금 SP로 쓸 수 있는 기술(PP 남음 + 비용 ≤ SP)만 고른다.
+     *  쓸 수 있는 기술이 없으면 0 SP 기본 공격(index -1)으로 넘어간다. */
     fun aiChoose(battle: Session, rng: () -> Double = { Random.nextDouble() }): BattleAction {
         val me = activeMon(battle, "opp")
         val foe = activeMon(battle, "my")
         if (me == null || foe == null) return BattleAction(type = "move", index = 0)
-        val usable = me.moves.indices.filter { me.moves[it].pp > 0 }
-        if (usable.isEmpty()) return BattleAction(type = "move", index = -1) /* PP 소진 → 기본기 */
+        val sp = spOf(battle, "opp")
+        val usable = me.moves.indices.filter { me.moves[it].pp > 0 && moveSpCost(me.moves[it].n) <= sp }
+        if (usable.isEmpty()) return BattleAction(type = "move", index = -1) /* PP 소진·SP 부족 → 기본 공격(0 SP) */
 
         if (battle.tier == "practice") {
+            /* 연습 — 지금 SP로 쓸 수 있는 수 중 무작위(다음 수 예고도 이 안에서 고른다) */
             val idx = usable[minOf(usable.size - 1, floor(rng() * usable.size).toInt())]
             return BattleAction(type = "move", index = idx)
         }
 
         val d = BattleData.get()
+        /* 기술별 점수(데미지 비율 또는 변화기 점수) — SP로 쓸 수 있는 기술만 */
         val scored = usable.map { i ->
             val rec = d.moves[me.moves[i].n]
             if (rec == null) ScoredAction(i, 0.0, null, null)
@@ -819,6 +891,7 @@ object Battle {
 
         val hpRatio = me.hp.toDouble() / me.maxHp
         val reserve = bestReserveFor(battle, "opp", foe)
+        val bestRatio = top.ratio ?: 0.0
 
         if (battle.tier == "champion") {
             /* 체력이 낮으면 회복 → 방어 랭크 버프로 버티기 */
@@ -835,20 +908,19 @@ object Battle {
                 }
                 if (guard != null && hpRatio < 0.28) return BattleAction(type = "move", index = guard.index)
             }
-            val bestRatio = top.ratio ?: 0.0
-            if (bestRatio < 0.25 && reserve.to >= 0 && reserve.ratio > bestRatio + 0.15 && rng() < 0.7) {
+            /* 불리하면(기대 데미지 30% 미만) 더 잘 때리는 예비로 교체 — 80% */
+            if (bestRatio < AI_SWITCH_RATIO && reserve.to >= 0 && reserve.ratio > bestRatio + 0.1 && rng() < (AI_SWITCH_RATE["champion"] ?: 0.8)) {
                 return BattleAction(type = "switch", to = reserve.to)
             }
-            if (rng() < 0.9) return BattleAction(type = "move", index = top.index)
+            if (rng() < (AI_BEST_RATE["champion"] ?: 0.95)) return BattleAction(type = "move", index = top.index)
             return BattleAction(type = "move", index = randomUsable())
         }
 
-        /* 관장전 — 최선 70% · 무작위 30% · 크게 불리하면(기대 데미지 25% 미만) 30% 교체 */
-        val bestRatio = top.ratio ?: 0.0
-        if (bestRatio < 0.25 && reserve.to >= 0 && reserve.ratio > bestRatio + 0.1 && rng() < 0.3) {
+        /* 관장전 — 최선 88% · 무작위 12% · 크게 불리하면(기대 데미지 30% 미만) 45% 교체 */
+        if (bestRatio < AI_SWITCH_RATIO && reserve.to >= 0 && reserve.ratio > bestRatio + 0.1 && rng() < (AI_SWITCH_RATE["gym"] ?: 0.45)) {
             return BattleAction(type = "switch", to = reserve.to)
         }
-        if (rng() < 0.7) return BattleAction(type = "move", index = top.index)
+        if (rng() < (AI_BEST_RATE["gym"] ?: 0.88)) return BattleAction(type = "move", index = top.index)
         return BattleAction(type = "move", index = randomUsable())
     }
 
@@ -1051,11 +1123,15 @@ object Battle {
         return true
     }
 
-    private fun firstUsable(mon: BattleMon?): Int {
+    private fun firstUsable(mon: BattleMon?, sp: Int = SP_MAX): Int {
         if (mon == null) return 0
-        val i = mon.moves.indexOfFirst { it.pp > 0 }
+        val i = mon.moves.indexOfFirst { it.pp > 0 && moveSpCost(it.n) <= sp }
         return if (i >= 0) i else -1
     }
+
+    /** 0 SP 기본 공격 — 모든 기술의 SP가 부족할 때의 안전장치 */
+    private fun basicAttack(d: BattleDataBundle = BattleData.get()): MoveRec =
+        d.moves["tackle"] ?: MoveRec("tackle", "몸통박치기", "normal", "physical", 40, 100, 35, 0)
 
     /**
      * 한 턴을 처리한다. playerAction: BattleAction(type move/switch).
@@ -1070,6 +1146,7 @@ object Battle {
         if (battle == null || battle.ended) {
             return TurnResult(ev, true, battle?.result, battle?.turn ?: 0)
         }
+        ensureSp(battle)
         val turn = battle.turn
         val emit: (BattleEvent) -> Unit = { e ->
             e.turn = turn
@@ -1117,7 +1194,7 @@ object Battle {
             val party = battle.oppParty
             val to = oppAction.to
             if (to == battle.oppActive || to < 0 || to >= party.size || party[to].fainted) {
-                oppAction = BattleAction(side = "opp", type = "move", index = firstUsable(party.getOrNull(battle.oppActive)))
+                oppAction = BattleAction(side = "opp", type = "move", index = firstUsable(party.getOrNull(battle.oppActive), spOf(battle, "opp")))
             }
         }
 
@@ -1157,20 +1234,43 @@ object Battle {
             }
             if (foe == null || foe.fainted) continue
 
-            var rec: MoveRec?
+            var rec: MoveRec
             var moveName: String
+            var spCost = 0
             if (act.index == -1) {
-                rec = d.moves["tackle"] ?: MoveRec("tackle", "몸통박치기", "normal", "physical", 40, 100, 35, 0)
+                /* 기본 공격(0 SP) — 폴백 */
+                rec = basicAttack(d)
                 moveName = rec.k
             } else {
                 val slot = mon.moves.getOrNull(act.index) ?: continue
-                if (slot.pp <= 0) {
-                    emit(BattleEvent(type = "nopp", side = side, text = "${label(mon)}의 ${d.moves[slot.n]?.k ?: slot.n}은(는) PP가 다 떨어졌다!"))
-                    continue
+                val mrec = d.moves[slot.n] ?: continue
+                spCost = moveSpCost(mrec)
+                if (spCost > spOf(battle, side)) {
+                    /* SP 부족 — 선택 자체가 막혀 있지만, 만약 들어오면 0 SP 기본 공격으로 안전하게 전환 */
+                    emit(BattleEvent(type = "nosp", side = side, text = "⚡ ${label(mon)}은(는) SP가 부족해 기본 공격으로 전환!"))
+                    rec = basicAttack(d)
+                    moveName = rec.k
+                    spCost = 0
+                } else {
+                    if (slot.pp <= 0) {
+                        emit(BattleEvent(type = "nopp", side = side, text = "${label(mon)}의 ${d.moves[slot.n]?.k ?: slot.n}은(는) PP가 다 떨어졌다!"))
+                        continue
+                    }
+                    slot.pp -= 1
+                    rec = mrec
+                    moveName = mrec.k
                 }
-                slot.pp -= 1
-                rec = d.moves[slot.n] ?: continue
-                moveName = rec.k
+            }
+            /* SP 소모 — 기술을 실제로 시도했을 때(빗나가도 소모, 기본 공격은 0 SP) */
+            if (spCost > 0) {
+                val left = maxOf(0, spOf(battle, side) - spCost)
+                if (side == "my") battle.sp.my = left else battle.sp.opp = left
+                emit(
+                    BattleEvent(
+                        type = "spend", side = side, amount = spCost, sp = left, spMax = SP_MAX,
+                        text = "⚡ ${label(mon)} $moveName — SP −$spCost ($left/$SP_MAX)",
+                    ),
+                )
             }
 
             /* 명중 판정 — 1~100 난수 ≤ 명중률 (null = 반드시 명중) */
@@ -1250,8 +1350,20 @@ object Battle {
             }
         }
 
-        /* 6. 다음 턴 */
+        /* 6. 턴 끝 — SP +2 회복(상한 10 · 교체한 턴에도) → 다음 턴 */
         if (!battle.ended) {
+            for (side in listOf("my", "opp")) {
+                val before = spOf(battle, side)
+                val after = minOf(SP_MAX, before + SP_REGEN)
+                if (side == "my") battle.sp.my = after else battle.sp.opp = after
+                val gained = after - before
+                emit(
+                    BattleEvent(
+                        type = "sp", side = side, amount = gained, sp = after, spMax = SP_MAX,
+                        text = if (gained > 0) "⚡ ${if (side == "my") "내" else "상대"} SP +$gained ($after/$SP_MAX)" else "",
+                    ),
+                )
+            }
             battle.turn += 1
             startTurn(battle, rng)
         }

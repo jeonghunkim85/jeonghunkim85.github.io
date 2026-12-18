@@ -1591,6 +1591,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "move" to 420, "damage" to 780, "faint" to 700, "guard" to 900, "switch" to 520, "send" to 520,
             "skip" to 500, "wake" to 500, "residual" to 760, "heal" to 640, "boost" to 640, "ailment" to 640,
             "end" to 0, "noeffect" to 500, "miss" to 500, "fail" to 500, "nopp" to 400,
+            "spend" to 300, "sp" to 380, "nosp" to 420,
         )
         private const val KEY_LEGACY_PENDING = "legacy_pending"
         val EMOJI_SET = listOf(

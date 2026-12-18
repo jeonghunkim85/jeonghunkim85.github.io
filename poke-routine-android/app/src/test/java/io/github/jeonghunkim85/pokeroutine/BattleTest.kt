@@ -10,6 +10,8 @@ import io.github.jeonghunkim85.pokeroutine.data.SaveState
 import io.github.jeonghunkim85.pokeroutine.game.Battle
 import io.github.jeonghunkim85.pokeroutine.game.BattleData
 import io.github.jeonghunkim85.pokeroutine.game.BaseStats
+import io.github.jeonghunkim85.pokeroutine.game.MoveEffect
+import io.github.jeonghunkim85.pokeroutine.game.MoveRec
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.History
 import io.github.jeonghunkim85.pokeroutine.game.OpponentMon
@@ -711,23 +713,210 @@ class BattleTest {
 
     /* ── 9. 핸디캡 ──────────────────────────────────── */
     @Test
-    fun `핸디캡 - 4415 나누기 4990은 0점885, 0점80에서 1점00 클램프, 내 파티가 강하면 1점00`() {
-        assertEquals(0.885, Battle.handicapScale(4415, 4990), 0.0)
-        assertEquals(0.8, Battle.handicapScale(100, 4990), 0.0)
-        assertEquals(1.0, Battle.handicapScale(6000, 4990), 0.0)
+    fun `핸디캡 - 1점00에서 1점15 클램프, 내 파티가 약해도 상대는 1점00, 강하면 최대 1점15배`() {
+        assertEquals(1.0, Battle.handicapScale(4415, 4990), 0.0)
+        assertEquals(1.0, Battle.handicapScale(100, 4990), 0.0)
         assertEquals(1.0, Battle.handicapScale(4990, 4990), 0.0)
+        assertEquals(1.15, Battle.handicapScale(6000, 4990), 0.0)
+        assertEquals(1.1, Battle.handicapScale(5500, 5000), 0.0)
+        assertEquals(1.0, Battle.handicapScale(5000, 0), 0.0)
         val weak = myMon(key = "w", speciesId = 1, base = BaseStats(30, 30, 30, 30, 30, 30), moves = listOf("tackle"))
         val strongOpp = oppPreset(id = 2, base = BaseStats(150, 150, 150, 150, 150, 150), moves = listOf("tackle"))
         val b = mkBattle(listOf(weak), listOf(strongOpp), "gym")
-        assertEquals(0.8, b.scale, 0.0)
+        assertEquals(1.0, b.scale, 0.0)
         val raw = Battle.buildStats(BaseStats(150, 150, 150, 150, 150, 150), "성실", "common")
-        val expected = Battle.applyHandicap(raw, 0.8)
-        assertEquals(expected.toString(), b.oppParty[0].stats.toString())
+        assertEquals(raw.toString(), b.oppParty[0].stats.toString())
         assertEquals(b.oppParty[0].stats.hp, b.oppParty[0].hp)
         val strongMe = myMon(key = "s", speciesId = 1, base = BaseStats(150, 150, 150, 150, 150, 150), moves = listOf("tackle"))
-        val b2 = mkBattle(listOf(strongMe), listOf(strongOpp), "gym")
-        assertEquals(1.0, b2.scale, 0.0)
-        assertEquals(raw.hp, b2.oppParty[0].stats.hp)
+        val weakOpp = oppPreset(id = 2, base = BaseStats(30, 30, 30, 30, 30, 30), moves = listOf("tackle"))
+        val b2 = mkBattle(listOf(strongMe), listOf(weakOpp), "gym")
+        assertEquals(1.15, b2.scale, 0.0)
+        val raw2 = Battle.buildStats(BaseStats(30, 30, 30, 30, 30, 30), "성실", "common")
+        assertEquals(Battle.applyHandicap(raw2, 1.15).toString(), b2.oppParty[0].stats.toString())
+        assertEquals(b2.oppParty[0].stats.hp, b2.oppParty[0].hp)
+    }
+
+    /* ── 9-B. SP(기력) ──────────────────────────────── */
+    @Test
+    fun `SP 비용 - 회복기 3, 변화기 2, 공격기 위력 구간 0·2·3·4`() {
+        assertEquals(3, Battle.SP_START)
+        assertEquals(10, Battle.SP_MAX)
+        assertEquals(2, Battle.SP_REGEN)
+        for (n in listOf("recover", "roost", "synthesis", "slack-off")) assertEquals("회복기 $n", 3, Battle.moveSpCost(n))
+        for (n in listOf("dragon-dance", "swords-dance", "will-o-wisp", "hypnosis", "agility", "splash")) {
+            assertEquals("변화기 $n", 2, Battle.moveSpCost(n))
+        }
+        assertEquals(0, Battle.moveSpCost("tackle"))        // 40
+        assertEquals(0, Battle.moveSpCost("quick-attack"))  // 40
+        assertEquals(0, Battle.moveSpCost("water-gun"))     // 40
+        assertEquals(2, Battle.moveSpCost("bite"))          // 60
+        assertEquals(2, Battle.moveSpCost("crunch"))        // 80
+        assertEquals(3, Battle.moveSpCost("aqua-tail"))     // 90
+        assertEquals(3, Battle.moveSpCost("thunderbolt"))   // 90
+        assertEquals(3, Battle.moveSpCost("iron-tail"))     // 100
+        assertEquals(3, Battle.moveSpCost("dragon-rush"))   // 100
+        assertEquals(4, Battle.moveSpCost("fire-blast"))    // 110
+        /* 경계값(레코드 직접) */
+        fun mk(p: Int, c: String = "physical") = MoveRec("x", "x", "normal", c, p, 100, 10, 0)
+        assertEquals(0, Battle.moveSpCost(mk(50)))
+        assertEquals(2, Battle.moveSpCost(mk(51)))
+        assertEquals(2, Battle.moveSpCost(mk(80)))
+        assertEquals(3, Battle.moveSpCost(mk(81)))
+        assertEquals(3, Battle.moveSpCost(mk(105)))
+        assertEquals(4, Battle.moveSpCost(mk(106)))
+        /* 회복 변화기는 drain 이 없을 때만 3 SP */
+        assertEquals(3, Battle.moveSpCost(MoveRec("x", "x", "normal", "status", 0, 100, 10, 0, MoveEffect(heal = 50))))
+        assertEquals(2, Battle.moveSpCost(MoveRec("x", "x", "normal", "status", 0, 100, 10, 0, MoveEffect(heal = 50, drain = true))))
+    }
+
+    @Test
+    fun `SP - 시작 3, 사용만큼 차감, 매 턴 끝 +2(상한 10), 교체한 턴에도 회복`() {
+        val a = myMon(key = "a", speciesId = 1, base = BaseStats(200, 80, 80, 80, 80, 200), moves = listOf("aqua-tail", "tackle", "recover"))
+        val o = oppPreset(id = 2, base = BaseStats(400, 80, 80, 80, 80, 10), moves = listOf("tackle"))
+        val b = mkBattle(listOf(a), listOf(o), "gym")
+        assertEquals(3, b.sp.my)
+        assertEquals(3, b.sp.opp)
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r1 = Battle.takeTurn(b, Battle.BattleAction(type = "move", index = 0), { 0.5 }) // 아쿠아테일 3 SP
+        assertTrue(r1.events.any { it.type == "spend" && it.side == "my" && it.amount == 3 && it.sp == 0 })
+        assertEquals(2, b.sp.my)   // 3 − 3 + 2 = 2
+        assertEquals(5, b.sp.opp)  // 상대는 0 SP 기본기 → 3 + 2 = 5
+        assertTrue(r1.events.any { it.type == "sp" && it.side == "my" && it.amount == 2 && it.sp == 2 })
+        /* 턴 2: SP 2 로는 아쿠아테일(3 SP) 불가 → 0 SP 몸통박치기 */
+        assertFalse(Battle.canUseMove(b, "my", 0))
+        assertTrue(Battle.canUseMove(b, "my", 1))
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r2 = Battle.takeTurn(b, Battle.BattleAction(type = "move", index = 1), { 0.5 })
+        assertFalse(r2.events.any { it.type == "spend" && it.side == "my" })
+        assertEquals(4, b.sp.my)   // 2 + 2 = 4
+        /* 턴 3: SP 4 → 아쿠아테일 다시 가능 → 4 − 3 + 2 = 3 */
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        Battle.takeTurn(b, Battle.BattleAction(type = "move", index = 0), { 0.5 })
+        assertEquals(3, b.sp.my)
+        /* 상한 10 — 9 에서 +2 하면 10, 10 에서는 그대로 */
+        b.sp.my = 9
+        b.sp.opp = 10
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r4 = Battle.takeTurn(b, Battle.BattleAction(type = "move", index = 1), { 0.5 })
+        assertEquals(10, b.sp.my)
+        assertEquals(10, b.sp.opp)
+        assertTrue(r4.events.any { it.type == "sp" && it.side == "my" && it.amount == 1 && it.sp == 10 })
+        assertFalse(r4.events.any { it.type == "sp" && it.side == "opp" && it.text.isNotEmpty() })
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r4b = Battle.takeTurn(b, Battle.BattleAction(type = "move", index = 1), { 0.5 })
+        assertEquals(10, b.sp.my)
+        assertFalse(r4b.events.any { it.type == "sp" && it.side == "my" && it.text.isNotEmpty() })
+        /* 교체한 턴에도 턴 끝 +2 */
+        val c = myMon(key = "c", speciesId = 2, base = BaseStats(200, 80, 80, 80, 80, 10), moves = listOf("tackle"))
+        val b2 = mkBattle(listOf(a, c), listOf(o), "gym")
+        b2.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        assertEquals(3, b2.sp.my)
+        Battle.takeTurn(b2, Battle.BattleAction(type = "switch", to = 1), { 0.5 })
+        assertEquals(5, b2.sp.my)
+        /* AI 상대도 같은 규칙 — 2 SP 기술을 쓰면 3 − 2 + 2 = 3 */
+        val o2 = oppPreset(id = 3, base = BaseStats(400, 80, 80, 80, 80, 10), moves = listOf("bite"))
+        val b3 = mkBattle(listOf(a), listOf(o2), "gym")
+        b3.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r5 = Battle.takeTurn(b3, Battle.BattleAction(type = "move", index = 1), { 0.5 })
+        assertTrue(r5.events.any { it.type == "spend" && it.side == "opp" && it.amount == 2 })
+        assertEquals(3, b3.sp.opp)
+    }
+
+    @Test
+    fun `SP 부족 - 선택 불가, 엔진은 0 SP 기본 공격으로 폴백(PP도 SP도 소모 없음)`() {
+        val a = myMon(key = "a", speciesId = 1, base = BaseStats(300, 80, 80, 80, 80, 200), moves = listOf("aqua-tail", "dragon-dance", "recover", "crunch"))
+        val o = oppPreset(id = 2, base = BaseStats(300, 80, 80, 80, 80, 10), moves = listOf("tackle"))
+        val b = mkBattle(listOf(a), listOf(o), "gym")
+        b.sp.my = 1
+        for (i in 0 until 4) assertFalse("SP 1 이면 $i 번 기술 불가", Battle.canUseMove(b, "my", i))
+        assertTrue(Battle.canUseMove(b, "my", -1))
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r = Battle.takeTurn(b, Battle.BattleAction(type = "move", index = 0), { 0.5 })
+        assertTrue(r.events.any { it.type == "nosp" && it.side == "my" })
+        assertFalse(r.events.any { it.type == "spend" && it.side == "my" })
+        assertTrue(r.events.any { it.type == "move" && it.side == "my" && it.move == "tackle" })
+        assertEquals(b.myParty[0].moves[0].maxPp, b.myParty[0].moves[0].pp)
+        assertEquals(3, b.sp.my)
+        b.sp.my = 0
+        b.oppPlan = Battle.BattleAction(type = "move", index = 0)
+        val r2 = Battle.takeTurn(b, Battle.BattleAction(type = "move", index = -1), { 0.5 })
+        assertTrue(r2.events.any { it.type == "move" && it.side == "my" && it.move == "tackle" })
+        assertEquals(2, b.sp.my)
+    }
+
+    @Test
+    fun `AI SP - 연습 예고와 관장전·챔피언전 모두 지금 SP로 쓸 수 있는 기술만 고른다`() {
+        val my = myMon(key = "m", speciesId = 1, types = listOf("fire"), base = BaseStats(300, 80, 80, 80, 80, 80), moves = listOf("tackle"))
+        val opp = oppPreset(id = 2, types = listOf("water"), base = BaseStats(300, 80, 80, 80, 80, 80), moves = listOf("aqua-tail", "bite", "water-gun", "tackle"))
+        val bp = mkBattle(listOf(my), listOf(opp), "practice")
+        bp.sp.opp = 1
+        for (i in 0 until 20) {
+            val plan = Battle.aiChoose(bp, { i / 20.0 })
+            assertTrue("SP 1 practice → ${opp.moves[plan.index]}", opp.moves[plan.index] in listOf("water-gun", "tackle"))
+        }
+        bp.sp.opp = 3
+        var sawHigh = false
+        for (i in 0 until 40) {
+            val plan = Battle.aiChoose(bp, { (i + 0.5) / 40.0 })
+            assertTrue(Battle.moveSpCost(opp.moves[plan.index]) <= 3)
+            if (plan.index == 0) sawHigh = true
+        }
+        assertTrue(sawHigh)
+        val bgPreview = mkBattle(listOf(my), listOf(opp), "practice")
+        bgPreview.sp.opp = 1
+        Battle.startTurn(bgPreview, { 0.5 })
+        assertTrue("preview ${bgPreview.previewOppMove}", bgPreview.previewOppMove in listOf("water-gun", "tackle"))
+        val bg = mkBattle(listOf(my), listOf(opp), "gym")
+        bg.sp.opp = 2
+        for (i in 0 until 20) {
+            val plan = Battle.aiChoose(bg, { (i + 0.3) / 20.0 })
+            assertEquals("move", plan.type)
+            assertTrue(plan.index == -1 || Battle.moveSpCost(opp.moves[plan.index]) <= 2)
+        }
+        val bc = mkBattle(listOf(my), listOf(opp), "champion")
+        bc.sp.opp = 2
+        for (i in 0 until 20) {
+            val plan = Battle.aiChoose(bc, { (i + 0.3) / 20.0 })
+            if (plan.type == "move") assertTrue(plan.index == -1 || Battle.moveSpCost(opp.moves[plan.index]) <= 2)
+            else throw AssertionError("예비가 없으니 교체는 없다")
+        }
+        val costlyOnly = oppPreset(id = 6, types = listOf("water"), base = BaseStats(300, 80, 80, 80, 80, 80), moves = listOf("aqua-tail", "bite", "recover", "crunch"))
+        val bg0 = mkBattle(listOf(my), listOf(costlyOnly), "gym")
+        bg0.sp.opp = 0
+        val zero = Battle.aiChoose(bg0, { 0.5 })
+        assertEquals("move", zero.type)
+        assertEquals(-1, zero.index)
+        bg0.sp.opp = 2
+        for (i in 0 until 10) {
+            val plan = Battle.aiChoose(bg0, { (i + 0.2) / 10.0 })
+            assertTrue(plan.index == -1 || Battle.moveSpCost(costlyOnly.moves[plan.index]) <= 2)
+        }
+    }
+
+    @Test
+    fun `난이도 상향 - 관장전 최선 0점88, 챔피언전 0점95, 불리하면 45·80퍼센트 교체`() {
+        assertEquals(0.88, Battle.AI_BEST_RATE["gym"]!!, 0.0)
+        assertEquals(0.95, Battle.AI_BEST_RATE["champion"]!!, 0.0)
+        assertEquals(0.45, Battle.AI_SWITCH_RATE["gym"]!!, 0.0)
+        assertEquals(0.8, Battle.AI_SWITCH_RATE["champion"]!!, 0.0)
+        val my = myMon(key = "m", speciesId = 1, types = listOf("fire"), base = BaseStats(200, 80, 80, 80, 80, 80), moves = listOf("tackle"))
+        val opp = oppPreset(id = 2, types = listOf("water"), base = BaseStats(200, 80, 80, 80, 80, 80), moves = listOf("tackle", "water-gun", "aqua-tail", "bite"))
+        val bg = mkBattle(listOf(my), listOf(opp), "gym")
+        assertEquals(2, Battle.aiChoose(bg, { 0.87 }).index) // 관장전 0.88 미만 → 최선(아쿠아테일)
+        assertEquals(3, Battle.aiChoose(bg, { 0.89 }).index) // 관장전 0.88 이상 → 무작위
+        val bc = mkBattle(listOf(my), listOf(opp), "champion")
+        assertEquals(2, Battle.aiChoose(bc, { 0.94 }).index) // 챔피언전 0.95 미만 → 최선
+        assertEquals(3, Battle.aiChoose(bc, { 0.96 }).index) // 챔피언전 0.95 이상 → 무작위
+        /* 불리한 상성 — 내 물리 공격이 거의 안 통하고 예비가 잘 때리면 교체 확률 45%(관장전) / 80%(챔피언전) */
+        val wall = myMon(key = "w", speciesId = 3, types = listOf("grass"), base = BaseStats(200, 80, 200, 80, 200, 80), moves = listOf("tackle"))
+        val oppLead = oppPreset(id = 4, types = listOf("water"), base = BaseStats(200, 80, 200, 80, 80, 80), moves = listOf("splash"))
+        val oppReserve = oppPreset(id = 5, types = listOf("fire"), base = BaseStats(200, 80, 80, 200, 80, 80), moves = listOf("flamethrower"))
+        val bb = mkBattle(listOf(wall), listOf(oppLead, oppReserve), "gym")
+        assertEquals("switch", Battle.aiChoose(bb, { 0.44 }).type)
+        assertEquals("move", Battle.aiChoose(bb, { 0.46 }).type)
+        val bb2 = mkBattle(listOf(wall), listOf(oppLead, oppReserve), "champion")
+        assertEquals("switch", Battle.aiChoose(bb2, { 0.79 }).type)
+        assertEquals("move", Battle.aiChoose(bb2, { 0.81 }).type)
     }
 
     /* ── 10. 도전권 ─────────────────────────────────── */

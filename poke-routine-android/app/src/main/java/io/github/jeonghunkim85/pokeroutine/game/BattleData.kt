@@ -30,11 +30,12 @@ class BaseStats(
     override fun toString(): String = "BaseStats(hp=$hp, atk=$atk, def=$def, spa=$spa, spd=$spd, spe=$spe)"
 }
 
-/** 변화기의 효과 — 웹앱 `e: { heal? , boost?, ailment? }` */
+/** 변화기의 효과 — 웹앱 `e: { heal? , boost?, ailment?, drain? }` */
 class MoveEffect(
     val heal: Int? = null,
     val boost: Map<String, Int>? = null,
     val ailment: String? = null,
+    val drain: Boolean = false,
 )
 
 /** 번들 기술 1개 — 웹앱 `battle-data.js` 의 moves 항목과 같은 필드(n·k·t·c·p·a·pp·pr·e) */
@@ -151,7 +152,8 @@ object BattleData {
                 val ailment = (eEl["ailment"] as? JsonPrimitive)?.content
                 val boostEl = eEl["boost"] as? JsonObject
                 val boost = boostEl?.let { b -> b.entries.associate { (k, v) -> k to ((v as? JsonPrimitive)?.content?.toIntOrNull() ?: 0) } }
-                MoveEffect(heal = heal, boost = boost, ailment = ailment)
+                val drain = (eEl["drain"] as? JsonPrimitive)?.booleanOrNull ?: false
+                MoveEffect(heal = heal, boost = boost, ailment = ailment, drain = drain)
             } else null
             val aEl = m["a"]
             moves[name] = MoveRec(

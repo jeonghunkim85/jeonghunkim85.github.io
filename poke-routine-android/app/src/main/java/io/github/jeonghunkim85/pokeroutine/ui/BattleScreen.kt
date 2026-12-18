@@ -2,6 +2,7 @@ package io.github.jeonghunkim85.pokeroutine.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,8 +54,8 @@ import io.github.jeonghunkim85.pokeroutine.game.BaseStats
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 
 /**
- * ⚔️ 배틀 화면 (v2.1.0) — 웹앱 `js/battle-ui.js` 를 Compose 로 옮긴 것.
- * 로비(난이도·파티 편성·도감 그리드) → 배틀(상대/내 패널·기술 4버튼·교체) → 결과(코인·배지·생존) 순.
+ * ⚔️ 배틀 화면 (v2.1.1 · SP 기력) — 웹앱 `js/battle-ui.js` 를 Compose 로 옮긴 것.
+ * 로비(난이도·파티 편성·도감 그리드) → 배틀(상대/내 패널·SP 칩·기술 4버튼·교체) → 결과(코인·배지·생존) 순.
  * 규칙·계산은 game/Battle.kt, 진행·연출 상태는 AppViewModel 이 들고 여기서는 그리기만 한다.
  */
 
@@ -702,15 +707,19 @@ private fun BattleStage(vm: AppViewModel, b: Battle.Session, onToday: () -> Unit
     val animating = vm.battleAnimating
     val tablet = LocalConfiguration.current.screenWidthDp >= 600
 
-    /* 최선 기술 — 웹 bestIdx 와 같은 점수(기대 데미지, 효과 없음 0.001) */
+    val spMy = Battle.spOf(b, "my")
+    val anyUsable = my.moves.indices.any { Battle.canUseMove(b, "my", it) }
+    /* 최선 기술 추천 — 연습 모드에서만, 지금 SP로 쓸 수 있는 기술 중에서 (웹 bestIdx 와 같은 점수: 기대 데미지, 효과 없음 0.001) */
     var bestIdx = -1
-    var bestScore = -1.0
-    my.moves.forEachIndexed { i, slot ->
-        if (slot.pp > 0) {
-            val rec = Battle.moveMeta(slot.n)
-            if (rec != null && rec.c != "status") {
-                val eff = Battle.effAgainst(rec.t, opp.types)
-                val score = Battle.estimateDamage(my, opp, rec) * (if (eff > 0) 1.0 else 0.001)
+    if (b.tier == "practice" && anyUsable) {
+        var bestScore = Double.NEGATIVE_INFINITY
+        my.moves.forEachIndexed { i, slot ->
+            if (slot.pp > 0 && Battle.moveSpCost(slot.n) <= spMy) {
+                val rec = Battle.moveMeta(slot.n)
+                val score = if (rec == null || rec.c == "status") -1.0 else {
+                    val eff = Battle.effAgainst(rec.t, opp.types)
+                    Battle.estimateDamage(my, opp, rec) * (if (eff > 0) 1.0 else 0.001)
+                }
                 if (score > bestScore) {
                     bestScore = score
                     bestIdx = i
@@ -804,7 +813,20 @@ private fun BattleStage(vm: AppViewModel, b: Battle.Session, onToday: () -> Unit
                 }
             }
 
-            /* 기술 4버튼 */
+            /* SP 부족 안내 — 4개 기술 모두 쓸 수 없을 때 */
+            if (!anyUsable) {
+                Spacer(Modifier.height(6.dp))
+                Surface(color = PokeColors.orangeSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "⚡ SP가 부족해요 — 기본 공격(0 SP)으로 이번 턴을 넘겨요. (턴이 끝나면 SP +${Battle.SP_REGEN})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PokeColors.orange,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            /* 기술 4버튼 (+ 모두 쓸 수 없으면 기본 공격 버튼) */
             Spacer(Modifier.height(10.dp))
             val rows = my.moves.chunked(2)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -814,13 +836,20 @@ private fun BattleStage(vm: AppViewModel, b: Battle.Session, onToday: () -> Unit
                             val idx = rows.indexOf(row) * 2 + j
                             MoveButton(
                                 slot = slot, idx = idx, my = my, opp = opp,
-                                animating = animating, isBest = idx == bestIdx,
+                                sp = spMy, animating = animating, isBest = idx == bestIdx,
                                 onClick = { vm.battleUseMove(idx) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
+                }
+                if (!anyUsable) {
+                    BasicAttackButton(
+                        animating = animating,
+                        onClick = { vm.battleUseMove(-1) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
@@ -934,6 +963,56 @@ private fun bestMoveForMon(mon: Battle.BattleMon, target: Battle.BattleMon): Bes
     return best
 }
 
+/** ⚡ SP(기력) 칩 — 내 쪽 `⚡ SP 3/10 · 턴당 +2` / 상대 `⚡ 상대 SP 3/10` + 10칸 게이지 (웹 spChipHTML) */
+@Composable
+private fun SpChip(side: String, sp: Int) {
+    val isOpp = side == "opp"
+    val bg = if (isOpp) Color(0xFFFFF1E8) else Color(0xFFFFF7DF)
+    val edge = if (isOpp) Color(0xFFF6CDB4) else Color(0xFFF3D48A)
+    val fg = if (isOpp) Color(0xFF9A3412) else Color(0xFF92400E)
+    val pipOff = if (isOpp) Color(0xFFF1D3C0) else Color(0xFFEBD9A8)
+    val pipOn = if (isOpp) Color(0xFFEA580C) else Color(0xFFF59E0B)
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, edge),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+        ) {
+            Text(
+                if (isOpp) "⚡ 상대 SP $sp/${Battle.SP_MAX}" else "⚡ SP $sp/${Battle.SP_MAX}",
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg,
+                maxLines = 1,
+            )
+            if (!isOpp) {
+                Text(
+                    " · 턴당 +${Battle.SP_REGEN}",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = fg.copy(alpha = 0.85f),
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (i in 0 until Battle.SP_MAX) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (i < sp) pipOn else pipOff),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MonPanel(mon: Battle.BattleMon, side: String, session: Battle.Session, lastHit: AppViewModel.BattleLastHit?) {
     val isOpp = side == "opp"
@@ -993,6 +1072,7 @@ private fun MonPanel(mon: Battle.BattleMon, side: String, session: Battle.Sessio
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
                     for (t in mon.types) TypeChip(t)
+                    SpChip(side = side, sp = Battle.spOf(session, side))
                     if (!isOpp) {
                         Surface(color = PokeColors.greenSoft, shape = RoundedCornerShape(999.dp)) {
                             Text(
@@ -1095,6 +1175,7 @@ private fun MoveButton(
     idx: Int,
     my: Battle.BattleMon,
     opp: Battle.BattleMon,
+    sp: Int,
     animating: Boolean,
     isBest: Boolean,
     onClick: () -> Unit,
@@ -1105,7 +1186,11 @@ private fun MoveButton(
     val eff = if (isStatus) 1.0 else Battle.effAgainst(rec.t, opp.types)
     val badge = Battle.effBadge(eff, status = isStatus)
     val stab = !isStatus && my.types.contains(rec.t)
-    val enabled = slot.pp > 0 && !animating
+    val cost = Battle.moveSpCost(rec)
+    val noPp = slot.pp <= 0
+    val short = !noPp && sp < cost
+    val usable = !noPp && !short
+    val enabled = usable && !animating
     val (bg, edge) = when (badge.key) {
         "great4", "great" -> Color(0xFFE4F5EA) to Color(0xFF2E9E5B)
         "weak" -> Color(0xFFFFEBD9) to PokeColors.orange
@@ -1114,30 +1199,51 @@ private fun MoveButton(
         else -> Color.White to PokeColors.line
     }
     val shape = RoundedCornerShape(14.dp)
+    val border = if (isBest) BorderStroke(2.dp, PokeColors.yellow) else BorderStroke(1.dp, edge)
+    val dashed = short && !isBest
     Column(
         modifier = modifier
             .clip(shape)
-            .background(if (enabled) bg else Color(0xFFF7F5F0))
-            .border(if (isBest) 2.dp else 1.dp, if (isBest) PokeColors.yellow else edge, shape)
+            .background(if (enabled) bg else if (short) Color(0xFFFAFAFA) else Color(0xFFF7F5F0))
+            .then(
+                if (dashed) Modifier.drawBehind {
+                    drawRoundRect(
+                        color = edge,
+                        cornerRadius = CornerRadius(14.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
+                    )
+                } else Modifier.border(border, shape)
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 8.dp),
     ) {
-        Text(
-            badge.text,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = when (badge.key) {
-                "great4", "great" -> Color(0xFF1E7B45)
-                "weak" -> PokeColors.orange
-                "none" -> PokeColors.muted
-                "status" -> Color(0xFF6D28D9)
-                else -> PokeColors.muted
-            },
-            maxLines = 1,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                badge.text,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = when (badge.key) {
+                    "great4", "great" -> Color(0xFF1E7B45)
+                    "weak" -> PokeColors.orange
+                    "none" -> PokeColors.muted
+                    "status" -> Color(0xFF6D28D9)
+                    else -> PokeColors.muted
+                },
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            SpCostBadge(cost)
+        }
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${TYPE_ICON[rec.t] ?: ""} ${rec.k}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PokeColors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${TYPE_ICON[rec.t] ?: ""} ${rec.k}",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (short) PokeColors.muted else PokeColors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (isBest) {
                 Spacer(Modifier.width(4.dp))
                 Pill("추천", bg = PokeColors.yellow, fg = Color(0xFF3A2A00))
@@ -1170,13 +1276,90 @@ private fun MoveButton(
                 Spacer(Modifier.width(4.dp))
             }
             Spacer(Modifier.weight(1f))
+            if (short) {
+                Text(
+                    "SP 부족",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = PokeColors.red,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
             Text(
                 "PP ${slot.pp}/${slot.maxPp}",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (slot.pp <= 0) PokeColors.red else PokeColors.ink,
+                color = if (noPp) PokeColors.red else PokeColors.ink,
             )
         }
+    }
+}
+
+/** 기술 비용 배지 — 무료(0 SP) / ⚡ N SP */
+@Composable
+private fun SpCostBadge(cost: Int) {
+    val free = cost == 0
+    Surface(
+        color = if (free) Color(0xFFECFDF5) else Color(0xFFEEF2FF),
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, if (free) Color(0xFFA7F3D0) else Color(0xFFC7D2FE)),
+    ) {
+        Text(
+            if (free) "무료(0 SP)" else "⚡ $cost SP",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (free) Color(0xFF065F46) else Color(0xFF3730A3),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/** 4개 기술 모두 SP·PP가 부족할 때의 0 SP 기본 공격 버튼 (index = -1) */
+@Composable
+private fun BasicAttackButton(animating: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val rec = Battle.moveMeta("tackle")
+    val moveName = rec?.k ?: "몸통박치기"
+    val power = rec?.p ?: 40
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xFFF0FDF7))
+            .border(1.dp, Color(0xFFA7F3D0), shape)
+            .clickable(enabled = !animating, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = Color(0xFFF3F1EC), shape = RoundedCornerShape(999.dp)) {
+                Text(
+                    "➖ 기본 공격",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PokeColors.muted,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            SpCostBadge(0)
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "⚔ 기본 공격($moveName · 무료 0 SP)",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = PokeColors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "물리 · 위력 $power · 명중 100% · SP 부족 시 대체 공격",
+            fontSize = 10.5.sp,
+            color = PokeColors.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
