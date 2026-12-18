@@ -310,13 +310,14 @@ fun AddItemDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var emoji by remember { mutableStateOf("📌") }
     var deadline by remember { mutableStateOf("") }
     var carryOver by remember { mutableStateOf(false) }
+    var doubleXp by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("오늘만 할 일 추가", fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("오늘 체크리스트에만 들어가요. 내일로 넘기려면 아래를 켜세요.", style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
@@ -355,6 +356,17 @@ fun AddItemDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("⭐ 2배 XP", style = MaterialTheme.typography.bodyMedium)
+                        Text("어려운 일이면 체크 한 번에 두 배를 줘요", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Switch(
+                        checked = doubleXp,
+                        onCheckedChange = { doubleXp = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     Text("못 하면 내일로 넘기기", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Switch(
                         checked = carryOver,
@@ -376,7 +388,7 @@ fun AddItemDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     error = "마감 시각은 18:00 처럼 HH:MM 으로 적어 주세요."
                     return@TextButton
                 }
-                vm.addItem(title, emoji, dl, carryOver)
+                vm.addItem(title, emoji, dl, carryOver, doubleXp)
                 onDismiss()
             }) { Text("추가", color = PokeColors.yellowDeep, fontWeight = FontWeight.Bold) }
         },

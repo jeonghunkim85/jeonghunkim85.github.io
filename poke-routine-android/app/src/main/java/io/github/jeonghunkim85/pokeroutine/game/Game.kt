@@ -580,6 +580,8 @@ object Game {
                 deadline = c.deadline
                 isAdHoc = true
                 carryOver = true
+                /* 이월된 할 일도 ⭐ 2배 XP 설정을 그대로 이어 받는다 */
+                doubleXp = c.doubleXp
                 status = LogItem.STATUS_PENDING
                 completedAt = null
                 xpEarned = 0.0

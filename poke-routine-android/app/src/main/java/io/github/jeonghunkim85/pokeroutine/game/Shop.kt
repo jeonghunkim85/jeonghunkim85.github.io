@@ -4,6 +4,7 @@ import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
 import io.github.jeonghunkim85.pokeroutine.data.HistoryEntry
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.SaveState
+import io.github.jeonghunkim85.pokeroutine.data.Settings
 import io.github.jeonghunkim85.pokeroutine.data.Util
 
 /**
@@ -94,6 +95,98 @@ object Shop {
             )
         }
         return CoinResult(gained, bonus, candy)
+    }
+
+    /* ── 도감 마일스톤 보너스 ─────────────────────────
+     * 웹앱 js/shop.js 와 같은 규칙. 도감(컬렉션)의 고유 포켓몬 등록 수(pokedex.size — 도감 화면·통계의
+     * '도감 N종' 카운트와 같고 이로치는 별도 항목으로 한 마리씩 센다)가 설정된 단위(기본 10마리)에
+     * 도달할 때마다(10·20·30…) 보너스 코인(기본 200)을 지급한다.
+     * state.dexMilestone.reached 에 마지막으로 정산한 도감 수(단위 배수)를 두어 중복 지급을 막고,
+     * 기존 세이브·단위 설정 변경 때는 소급 폭주 없이 현재 이하 기준으로만 맞춘다. */
+    data class DexMilestoneConfig(val unit: Int, val coins: Int)
+
+    data class DexMilestoneResult(
+        val granted: Int = 0,
+        val coins: Int = 0,
+        val milestones: List<Int> = emptyList(),
+        val count: Int = 0,
+    )
+
+    fun dexCount(state: SaveState): Int = state.pokemon.pokedex.size
+
+    fun dexMilestoneConfig(state: SaveState): DexMilestoneConfig {
+        val unit = Util.clamp(state.settings.dexMilestoneUnit, Settings.DEX_MILESTONE_UNIT_MIN, Settings.DEX_MILESTONE_UNIT_MAX)
+        val coins = Util.clamp(state.settings.dexMilestoneCoins, 0, Settings.DEX_MILESTONE_COINS_MAX)
+        return DexMilestoneConfig(unit, coins)
+    }
+
+    /** 지금 도감 수에서 이미 지나온 단위(예: 도감 27마리·단위 10 → 20) */
+    fun dexMilestoneFloor(count: Int, unit: Int): Int {
+        val u = maxOf(1, unit)
+        return (maxOf(0, count) / u) * u
+    }
+
+    /** 다음 보너스를 받을 단위(예: 도감 27마리·단위 10 → 30) */
+    fun nextDexMilestone(count: Int, unit: Int): Int {
+        val u = maxOf(1, unit)
+        return (maxOf(0, count) / u + 1) * u
+    }
+
+    /** 기준점을 현재 도감 수 이하로 다시 맞춘다(지급 없음) — 기존 세이브 마이그레이션·단위/코인 설정 변경 때 */
+    fun rebaseDexMilestone(state: SaveState): Int {
+        val unit = dexMilestoneConfig(state).unit
+        val base = dexMilestoneFloor(dexCount(state), unit)
+        state.dexMilestone.reached = base
+        return base
+    }
+
+    /**
+     * 도감이 늘어 새 단위 구간을 넘었으면 그만큼 보너스 코인을 지급하고 기록에 남긴다.
+     * · reached 가 현재 단위의 배수가 아니거나 현재보다 크면(다른 기기에서 단위가 바뀐 세이브 등)
+     *   소급 폭주 없이 현재 기준으로 맞추기만 한다.
+     * · 코인이 0이면 꺼진 설정 — 지급하지 않고 기준만 앞으로 옮긴다.
+     */
+    fun reconcileDexMilestone(state: SaveState): DexMilestoneResult {
+        val cfg = dexMilestoneConfig(state)
+        val count = state.pokemon.pokedex.size
+        val current = dexMilestoneFloor(count, cfg.unit)
+        var reached = maxOf(0, state.dexMilestone.reached)
+        if (reached % cfg.unit != 0 || reached > current) reached = current
+        var granted = 0
+        val milestones = mutableListOf<Int>()
+        if (current > reached) {
+            val steps = (current - reached) / cfg.unit
+            for (i in 1..steps) {
+                val milestone = reached + cfg.unit * i
+                if (cfg.coins > 0) {
+                    state.coins = coinBalance(state) + cfg.coins
+                    granted += cfg.coins
+                    milestones.add(milestone)
+                    History.addItem(
+                        state = state,
+                        kind = HistoryEntry.KIND_ITEM_GET,
+                        name = "도감 ${milestone}마리 달성 보너스",
+                        emoji = "🏅",
+                        qty = 1,
+                        coins = cfg.coins,
+                        itemId = null,
+                        source = "dex_milestone",
+                        note = "도감 ${milestone}마리 달성",
+                    )
+                }
+            }
+            reached = current
+        }
+        state.dexMilestone.reached = reached
+        return DexMilestoneResult(granted = granted, coins = cfg.coins, milestones = milestones, count = count)
+    }
+
+    /** 부모님 설정 — 단위·코인을 바꾸고 기준점을 현재 도감 수 이하로 맞춘다(소급 지급 없음) */
+    fun setDexMilestoneSettings(state: SaveState, unit: Int, coins: Int): DexMilestoneConfig {
+        state.settings.dexMilestoneUnit = Util.clamp(unit, Settings.DEX_MILESTONE_UNIT_MIN, Settings.DEX_MILESTONE_UNIT_MAX)
+        state.settings.dexMilestoneCoins = Util.clamp(coins, 0, Settings.DEX_MILESTONE_COINS_MAX)
+        rebaseDexMilestone(state)
+        return dexMilestoneConfig(state)
     }
 
     data class BuyResult(

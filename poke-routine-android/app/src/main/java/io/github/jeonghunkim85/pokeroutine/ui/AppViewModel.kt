@@ -130,12 +130,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 println("[포켓루틴] 날짜 전환 실패: ${e.message}")
             }
             Game.ensureTodayLog(state, state.meta.activeDate)
-            Game.migrateDexStages(state)
+            if (Game.migrateDexStages(state) > 0) Shop.rebaseDexMilestone(state)
             Game.reconcileProgression(state)
             Shop.reconcileCoins(state)
+            val dexBonus = Shop.reconcileDexMilestone(state)
             persist()
             revision++
             WidgetSync.push(ctx, state)
+            if (dexBonus.milestones.isNotEmpty()) {
+                say("🎉 도감 ${dexBonus.milestones.last()}마리 달성! +${dexBonus.coins} 코인")
+            }
             loading = false
             resolveEgg(force = true)
             startTicker()
@@ -172,9 +176,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     state.meta.activeDate = Util.dateKey()
                     rollover()
                     Game.ensureTodayLog(state, state.meta.activeDate)
-                    Game.migrateDexStages(state)
+                    if (Game.migrateDexStages(state) > 0) Shop.rebaseDexMilestone(state)
                     Game.reconcileProgression(state)
                     Shop.reconcileCoins(state)
+                    Shop.reconcileDexMilestone(state)
                     persist()
                     WidgetSync.push(ctx, state)
                     say("이전 버전(웹앱)의 기록을 그대로 가져왔어요")
@@ -254,9 +259,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh(announce: Boolean = true) {
         Game.ensureTodayLog(state, state.meta.activeDate)
-        Game.migrateDexStages(state)
+        /* 기존 세이브 보정으로 도감 항목이 늘어난 순간은 마일스톤 소급 지급으로 이어지지 않게 기준만 다시 잡는다 */
+        if (Game.migrateDexStages(state) > 0) Shop.rebaseDexMilestone(state)
         val events = Game.reconcileProgression(state)
         val coins = Shop.reconcileCoins(state)
+        val dexBonus = Shop.reconcileDexMilestone(state)
         persist()
         WidgetSync.push(ctx, state)
         if (announce) {
@@ -266,6 +273,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (coins.bonus > 0 || coins.candy > 0) {
                 say("🎉 오늘 목표 달성! +${coins.bonus} 🪙 과 🍬 이상한 사탕 ${coins.candy}개")
+            }
+            if (dexBonus.milestones.isNotEmpty()) {
+                say("🎉 도감 ${dexBonus.milestones.last()}마리 달성! +${dexBonus.coins} 코인")
             }
             if (events.isNotEmpty()) {
                 eventQueue = eventQueue + events
@@ -345,10 +355,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun addItem(title: String, emoji: String, deadline: String?, carryOver: Boolean) {
-        Game.addAdHoc(state, title, emoji, deadline, carryOver)
+    fun addItem(title: String, emoji: String, deadline: String?, carryOver: Boolean, doubleXp: Boolean = false) {
+        Game.addAdHoc(state, title, emoji, deadline, carryOver, doubleXp)
         refresh()
-        say("“$title” 추가했어요")
+        say(if (doubleXp) "“$title” 추가했어요 (⭐ 2배 XP)" else "“$title” 추가했어요")
     }
 
     fun removeItem(itemId: String) {
@@ -472,6 +482,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state.settings.dailyGoalCount = maxOf(0, minOf(30, v))
         refresh(announce = false)
         say(if (v > 0) "오늘 목표를 ${v}개로 설정했어요" else "오늘 목표를 체크리스트 전체로 되돌렸어요")
+    }
+
+    /** 도감 마일스톤 보너스 설정(부모님 전용) — 바꾼 뒤에는 현재 도감 이하 기준으로 다시 맞춰 소급 지급이 없다. */
+    fun setDexMilestone(unit: Int, coins: Int) {
+        val cfg = Shop.setDexMilestoneSettings(state, unit, coins)
+        refresh(announce = false)
+        say(if (cfg.coins > 0) "도감 ${cfg.unit}마리마다 +${cfg.coins} 🪙 보너스로 설정했어요" else "도감 마일스톤 보너스를 껐어요")
     }
 
     fun setGrowth(mode: String) {

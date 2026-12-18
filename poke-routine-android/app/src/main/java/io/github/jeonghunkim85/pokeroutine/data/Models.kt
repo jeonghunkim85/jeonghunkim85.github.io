@@ -10,6 +10,22 @@ class Settings {
     var dailyGoalCount: Int = 0
     var growthMode: String = "evolve"
     var soundEnabled: Boolean = true
+    /** 도감 마일스톤 보너스 — 도감이 이 단위(마리)마다 늘 때마다 보너스 코인을 준다(기본 10마리·200코인, 0이면 꺼짐). 웹앱과 같은 필드 이름 */
+    var dexMilestoneUnit: Int = DEX_MILESTONE_UNIT_DEFAULT
+    var dexMilestoneCoins: Int = DEX_MILESTONE_COINS_DEFAULT
+
+    companion object {
+        const val DEX_MILESTONE_UNIT_DEFAULT = 10
+        const val DEX_MILESTONE_COINS_DEFAULT = 200
+        const val DEX_MILESTONE_UNIT_MIN = 1
+        const val DEX_MILESTONE_UNIT_MAX = 100
+        const val DEX_MILESTONE_COINS_MAX = 10000
+    }
+}
+
+/** 도감 마일스톤 기준점 — 마지막으로 정산한 단위(도감 수 배수). 웹앱 `dexMilestone:{reached}` 와 같다 */
+class DexMilestone {
+    var reached: Int = 0
 }
 
 class Routine {
@@ -228,6 +244,8 @@ class SaveState {
     var coins: Int = 0
     var bag: Bag = Bag()
     var shinyCharm: Boolean = false
+    /** 도감 마일스톤 보너스 기준점 */
+    var dexMilestone: DexMilestone = DexMilestone()
     /** 활동 기록 — 최신이 앞. 비어 있던 세이브는 빈 목록으로 열린다(history.js 와 같은 규칙) */
     var history: MutableList<HistoryEntry> = mutableListOf()
     /** 이 기기에만 남는 값(내보내기·Drive 업로드에서 빠진다) */

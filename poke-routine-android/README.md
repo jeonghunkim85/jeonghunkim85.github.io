@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.12 — 웹뷰 렌더링·레이아웃 근본 수정)
+# 포켓루틴 안드로이드 앱 (v2.0.13 — 도감 마일스톤 보너스·인스턴트 2배 XP)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 19 / versionName 2.0.12** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 20 / versionName 2.0.13** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -86,9 +86,15 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 146개입니다** (`ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 158개입니다** (`DexMilestoneTest.kt` 12개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP), `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 12개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침·웹뷰 MATCH_PARENT·`?t=` 주소·about:blank 제외).
+
+## 도감 마일스톤 보너스·인스턴트 2배 XP — v2.0.13
+
+- **도감 마일스톤 보너스**: 도감(컬렉션) 등록 수(`pokedex.size`, 도감 화면 카운트와 같고 이로치는 별도 항목)가 설정 단위(기본 10마리: 10·20·30…)에 도달할 때마다 보너스 코인(기본 200)을 지급하고 `📜 기록`에 `🏅 도감 N마리 달성 보너스`를 남기며 `🎉 도감 N마리 달성! +200 코인` 토스트를 띄웁니다. 설정 → 성장 설정의 **도감 마일스톤 보너스**(부모님 잠금)에서 단위(1~100, 5/10/15/20 또는 직접 입력)와 코인(0이면 끄기, 50/100/200/300 또는 직접 입력)을 정합니다. 세이브 필드는 웹앱과 같습니다 — `settings.dexMilestoneUnit`·`settings.dexMilestoneCoins`·`dexMilestone.reached`. 기존 세이브에는 기준만 `floor(도감 수 / 단위) × 단위`로 잡아 소급 지급하지 않고, 단위·코인을 바꿀 때도 현재 이하로 기준을 다시 맞춥니다.
+- **인스턴트 할 일 ⭐ 2배 XP**: `오늘만 할 일 추가` 다이얼로그에 `⭐ 2배 XP` 스위치를 넣었습니다. 고정 루틴의 2배 XP와 똑같이 목록에 `⭐ 2배 XP` 배지가 붙고 XP·코인이 두 배로 적립되며, 이월돼도 유지됩니다.
+- **검증**: 단위 테스트 **158개 전부 통과**(기존 146 + `DexMilestoneTest` 12). APK versionCode 20 / versionName 2.0.13, 기존과 같은 서명(SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`).
 
 ## 웹뷰 렌더링·레이아웃 근본 수정 — v2.0.12
 

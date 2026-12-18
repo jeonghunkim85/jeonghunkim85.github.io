@@ -4,7 +4,9 @@
   "settings": {
     "dailyGoalCount": 5,
     "growthMode": "evolve",
-    "soundEnabled": true
+    "soundEnabled": true,
+    "dexMilestoneUnit": 10,
+    "dexMilestoneCoins": 200
   },
   "routines": [
     {
@@ -463,6 +465,9 @@
     "eggRare": 0
   },
   "shinyCharm": false,
+  "dexMilestone": {
+    "reached": 0
+  },
   "history": [
     {
       "id": "hi_fixture3",

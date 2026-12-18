@@ -2,6 +2,7 @@ package io.github.jeonghunkim85.pokeroutine.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -39,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jeonghunkim85.pokeroutine.BuildConfig
 import io.github.jeonghunkim85.pokeroutine.data.Routine
+import io.github.jeonghunkim85.pokeroutine.data.Settings
 import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
 import io.github.jeonghunkim85.pokeroutine.game.Game
+import io.github.jeonghunkim85.pokeroutine.game.Shop
 
 /**
  * 설정 — 화면 모드(네이티브/웹뷰)·성장 속도·목표, 고정 루틴, 부모님 잠금, 세이브, Drive 동기화 상태.
@@ -228,6 +232,8 @@ private fun GrowthCard(vm: AppViewModel, requireParent: (String, () -> Unit) -> 
         }
         Spacer(Modifier.height(6.dp))
         Text(AppViewModel.GROWTH_HINT[st.settings.growthMode] ?: "", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(4.dp))
+        DexMilestoneField(vm, requireParent)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("효과음", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -237,6 +243,82 @@ private fun GrowthCard(vm: AppViewModel, requireParent: (String, () -> Unit) -> 
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow),
             )
         }
+    }
+}
+
+@Composable
+private fun DexMilestoneField(vm: AppViewModel, requireParent: (String, () -> Unit) -> Unit) {
+    val st = vm.state
+    val cfg = Shop.dexMilestoneConfig(st)
+    val msg = "도감 마일스톤 보너스 설정은 부모님만 바꿀 수 있어요."
+    var unitText by remember(st.settings.dexMilestoneUnit) { mutableStateOf(st.settings.dexMilestoneUnit.toString()) }
+    var coinsText by remember(st.settings.dexMilestoneCoins) { mutableStateOf(st.settings.dexMilestoneCoins.toString()) }
+    Column {
+        Text("도감 마일스톤 보너스", style = MaterialTheme.typography.bodyMedium)
+        Text("도감이 이 마리 수만큼 늘 때마다(10·20·30…) 보너스 코인을 줘요. 코인 0이면 꺼져요.", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = unitText,
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(3)
+                    unitText = digits
+                    val n = digits.toIntOrNull()
+                    if (n != null && n in Settings.DEX_MILESTONE_UNIT_MIN..Settings.DEX_MILESTONE_UNIT_MAX && n != st.settings.dexMilestoneUnit) {
+                        requireParent(msg) { vm.setDexMilestone(n, st.settings.dexMilestoneCoins) }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.width(74.dp),
+            )
+            Text("마리마다", style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.width(2.dp))
+            OutlinedTextField(
+                value = coinsText,
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(5)
+                    coinsText = digits
+                    val n = digits.toIntOrNull()
+                    if (n != null && n in 0..Settings.DEX_MILESTONE_COINS_MAX && n != st.settings.dexMilestoneCoins) {
+                        requireParent(msg) { vm.setDexMilestone(st.settings.dexMilestoneUnit, n) }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.width(86.dp),
+            )
+            Text("🪙", style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
+            for (u in listOf(5, 10, 15, 20)) {
+                SmallButton("${u}마리", onClick = {
+                    requireParent(msg) { vm.setDexMilestone(u, st.settings.dexMilestoneCoins) }
+                }, primary = cfg.unit == u)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
+            for (c in listOf(0, 50, 100, 200, 300)) {
+                SmallButton(if (c == 0) "끄기" else "$c", onClick = {
+                    requireParent(msg) { vm.setDexMilestone(st.settings.dexMilestoneUnit, c) }
+                }, primary = cfg.coins == c)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        val count = Shop.dexCount(st)
+        Text(
+            if (cfg.coins <= 0) "지금은 꺼져 있어요. 코인을 1 이상으로 정하면 ${cfg.unit}마리마다 보너스를 드려요. (지금 도감 ${count}마리)"
+            else "지금 도감 ${count}마리 · 다음 보너스는 ${Shop.nextDexMilestone(count, cfg.unit)}마리 달성 때 +${cfg.coins} 🪙",
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 

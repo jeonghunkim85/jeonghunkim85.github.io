@@ -72,6 +72,25 @@ object SaveCodec {
 
     private fun slice(s: String, max: Int): String = if (s.length > max) s.substring(0, max) else s
 
+    /* ── 도감 마일스톤 설정 보정(웹 store.js clampDexUnit/clampDexCoins 와 같은 규칙) ── */
+    private fun clampDexUnit(el: JsonElement?): Int {
+        if (el == null || el is JsonNull) return Settings.DEX_MILESTONE_UNIT_DEFAULT
+        val p = el as? JsonPrimitive ?: return Settings.DEX_MILESTONE_UNIT_DEFAULT
+        if (p.isString && p.content.isEmpty()) return Settings.DEX_MILESTONE_UNIT_DEFAULT
+        val d = p.content.toDoubleOrNull() ?: return Settings.DEX_MILESTONE_UNIT_DEFAULT
+        if (d.isNaN() || d.isInfinite()) return Settings.DEX_MILESTONE_UNIT_DEFAULT
+        return Util.clamp(Math.round(d).toInt(), Settings.DEX_MILESTONE_UNIT_MIN, Settings.DEX_MILESTONE_UNIT_MAX)
+    }
+
+    private fun clampDexCoins(el: JsonElement?): Int {
+        if (el == null || el is JsonNull) return Settings.DEX_MILESTONE_COINS_DEFAULT
+        val p = el as? JsonPrimitive ?: return Settings.DEX_MILESTONE_COINS_DEFAULT
+        if (p.isString && p.content.isEmpty()) return Settings.DEX_MILESTONE_COINS_DEFAULT
+        val d = p.content.toDoubleOrNull() ?: return Settings.DEX_MILESTONE_COINS_DEFAULT
+        if (d.isNaN() || d.isInfinite()) return Settings.DEX_MILESTONE_COINS_DEFAULT
+        return Util.clamp(Math.round(d).toInt(), 0, Settings.DEX_MILESTONE_COINS_MAX)
+    }
+
     /* ── 기본값 ─────────────────────────────────────── */
 
     fun makeBag(src: JsonObject?): Bag {
@@ -321,6 +340,8 @@ object SaveCodec {
         base.settings.dailyGoalCount = if (goal != null && !goal.isNaN()) Util.clamp(Math.round(goal).toInt(), 0, 30) else 0
         base.settings.growthMode = strOrNull(s.field("growthMode"))?.takeIf { SaveState.GROWTH_MODES.contains(it) } ?: "evolve"
         base.settings.soundEnabled = s.field("soundEnabled")?.let { truthy(it) } ?: true
+        base.settings.dexMilestoneUnit = clampDexUnit(s.field("dexMilestoneUnit"))
+        base.settings.dexMilestoneCoins = clampDexCoins(s.field("dexMilestoneCoins"))
 
         arr(root.field("routines"))?.let { routines ->
             base.routines = routines
@@ -349,6 +370,17 @@ object SaveCodec {
         base.pokemon.pokedex = arr(pk.field("pokedex"))?.mapNotNull { normDexEntry(it) }?.toMutableList() ?: mutableListOf()
         val counter = numOr(pk.field("counter"), 0.0)
         base.pokemon.counter = if (counter != 0.0) Math.round(counter).toInt() else base.pokemon.pokedex.size
+
+        /* 도감 마일스톤 — 필드가 없던 기존 세이브는 지금 도감 수 이하 마일스톤을 이미 달성한 것으로
+           기준만 잡아 두어(소급 지급 없음) 앞으로 새 단위를 넘을 때부터 코인을 준다. */
+        val dm = obj(root.field("dexMilestone"))
+        val dmReached = dm?.field("reached")?.let { numOr(it, Double.NaN) }
+        if (dmReached != null && !dmReached.isNaN() && dmReached >= 0) {
+            base.dexMilestone.reached = Math.round(dmReached).toInt()
+        } else {
+            val u = base.settings.dexMilestoneUnit
+            base.dexMilestone.reached = (base.pokemon.pokedex.size / u) * u
+        }
 
         base.pokemon.current?.let { cur ->
             if (!Util.isDateKey(cur.xpBaseDate)) {
@@ -390,6 +422,8 @@ object SaveCodec {
             put("dailyGoalCount", state.settings.dailyGoalCount)
             put("growthMode", state.settings.growthMode)
             put("soundEnabled", state.settings.soundEnabled)
+            put("dexMilestoneUnit", state.settings.dexMilestoneUnit)
+            put("dexMilestoneCoins", state.settings.dexMilestoneCoins)
         })
         put("routines", buildJsonArray {
             for (r in state.routines) add(routineJson(r))
@@ -406,6 +440,7 @@ object SaveCodec {
         put("coins", maxOf(0, state.coins))
         put("bag", bagJson(state.bag))
         put("shinyCharm", state.shinyCharm)
+        put("dexMilestone", buildJsonObject { put("reached", maxOf(0, state.dexMilestone.reached)) })
         put("history", buildJsonArray { for (h in state.history) add(historyJson(h)) })
         put("meta", buildJsonObject { put("activeDate", state.meta.activeDate) })
     }
