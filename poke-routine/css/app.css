@@ -962,6 +962,14 @@ body[data-view="battle"] .view-battle{display:block}
 .bt-chip.guard{background:linear-gradient(120deg,#EDE4FF,#FFF0FB);border-color:#DCCBFF;color:#6D28D9}
 .bt-chip.guard.used{opacity:.5;text-decoration:line-through}
 .bt-chip.status{border-color:#F5D0D0;background:#FFF1F1;color:#B91C1C}
+.bt-sp{display:inline-flex;align-items:center;gap:4px;font-size:.64rem;font-weight:850;padding:1px 7px;border-radius:999px;background:#FFF7DF;border:1px solid #F3D48A;color:#92400E;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bt-sp small{font-weight:700;opacity:.85}
+.bt-sp-pips{display:inline-flex;gap:2px;margin-left:2px}
+.bt-sp-pips i{display:block;width:3px;height:8px;border-radius:2px;background:#EBD9A8}
+.bt-sp-pips i.on{background:#F59E0B}
+.bt-sp.sp-opp{background:#FFF1E8;border-color:#F6CDB4;color:#9A3412}
+.bt-sp.sp-opp .bt-sp-pips i{background:#F1D3C0}
+.bt-sp.sp-opp .bt-sp-pips i.on{background:#EA580C}
 .bt-hp-row{display:flex;align-items:center;gap:8px}
 .hp-bar{flex:1;height:12px;border-radius:999px;background:#EFE7DA;overflow:hidden;border:1px solid #E7DCC9}
 .hp-bar i{display:block;height:100%;border-radius:999px;transition:width .35s ease}
@@ -985,6 +993,15 @@ body[data-view="battle"] .view-battle{display:block}
 .bt-move:active{transform:scale(.98)}
 .bt-move:disabled{opacity:.45}
 .bt-move.is-best{border-color:#10B981;box-shadow:0 0 0 2px rgba(16,185,129,.18)}
+.bt-move.is-short{background:#FAFAFA;border-style:dashed}
+.bt-move.is-short .bt-mname{color:var(--faint)}
+.bt-move.bt-basic{border-color:#A7F3D0;background:#F0FDF7}
+.bt-toprow{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.bt-cost{font-size:.62rem;font-weight:850;padding:1px 6px;border-radius:999px;background:#EEF2FF;border:1px solid #C7D2FE;color:#3730A3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bt-cost.free{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
+.bt-mfoot{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:auto}
+.bt-mfoot .bt-pp{margin-top:0}
+.bt-sp-short{font-size:.62rem;font-weight:850;color:#B91C1C}
 .bt-badge{display:inline-flex;align-items:center;gap:3px;align-self:flex-start;font-size:.66rem;font-weight:850;padding:1px 7px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
 .bt-badge.great4{background:#BBF7D0;color:#166534;border-color:#86EFAC}
 .bt-badge.great{background:#DCFCE7;color:#166534;border-color:#A7F3D0}

@@ -609,26 +609,208 @@ t('후보 풀 추출: 기준 버전 그룹(scarlet-violet 우선)의 레벨업 1
 });
 
 /* ── 9. 핸디캡 ──────────────────────────────────── */
-t('핸디캡: 4415/4990 → 0.885 · 0.80~1.00 클램프 · 내 파티가 강하면 1.00', () => {
-  assert.equal(battle.handicapScale(4415, 4990), 0.885);
-  assert.equal(battle.handicapScale(100, 4990), 0.8);
-  assert.equal(battle.handicapScale(6000, 4990), 1);
+t('핸디캡: 1.00~1.15 클램프 — 내 파티가 약해도 상대는 1.00 · 내가 강하면 최대 1.15배', () => {
+  assert.equal(battle.handicapScale(4415, 4990), 1, '약한 파티 → 상대를 깎지 않는다(1.00)');
+  assert.equal(battle.handicapScale(100, 4990), 1);
   assert.equal(battle.handicapScale(4990, 4990), 1);
-  // createBattle 이 상대 스탯에 적용(내 파티가 약하면 ×0.80)
+  assert.equal(battle.handicapScale(6000, 4990), 1.15, '강한 파티 → 1.15 상한');
+  assert.equal(battle.handicapScale(5500, 5000), 1.1, '1.00~1.15 사이는 비율 그대로');
+  assert.equal(battle.handicapScale(5000, 0), 1, '상대 합이 0이면 보정 없음');
+  // createBattle 이 상대 스탯에 적용 — 내 파티가 약해도 상대는 제 스탯 그대로
   const weak = myMon({ key: 'w', speciesId: 1, base: { hp: 30, atk: 30, def: 30, spa: 30, spd: 30, spe: 30 }, moves: ['tackle'] });
   const strongOpp = oppPreset({ id: 2, base: { hp: 150, atk: 150, def: 150, spa: 150, spd: 150, spe: 150 }, moves: ['tackle'] });
   const b = mkBattle([weak], [strongOpp], 'gym');
-  assert.equal(b.scale, 0.8);
+  assert.equal(b.scale, 1);
   const raw = battle.buildStats(strongOpp.stats, '성실', 'common');
   for (const k of ['hp', ...battle.STAT_KEYS]) {
-    assert.equal(b.oppParty[0].stats[k], Math.floor(raw[k] * 0.8), k);
+    assert.equal(b.oppParty[0].stats[k], raw[k], k);
   }
   assert.equal(b.oppParty[0].hp, b.oppParty[0].stats.hp);
-  // 내 파티가 강하면 보정 없음
+  // 내 파티가 훨씬 강하면 상대가 최대 ×1.15 로 올라간다
   const strongMe = myMon({ key: 's', speciesId: 1, base: { hp: 150, atk: 150, def: 150, spa: 150, spd: 150, spe: 150 }, moves: ['tackle'] });
-  const b2 = mkBattle([strongMe], [strongOpp], 'gym');
-  assert.equal(b2.scale, 1);
-  assert.equal(b2.oppParty[0].stats.hp, raw.hp);
+  const weakOpp = oppPreset({ id: 2, base: { hp: 30, atk: 30, def: 30, spa: 30, spd: 30, spe: 30 }, moves: ['tackle'] });
+  const b2 = mkBattle([strongMe], [weakOpp], 'gym');
+  assert.equal(b2.scale, 1.15);
+  const raw2 = battle.buildStats(weakOpp.stats, '성실', 'common');
+  for (const k of ['hp', ...battle.STAT_KEYS]) {
+    assert.equal(b2.oppParty[0].stats[k], Math.floor(raw2[k] * 1.15), k);
+  }
+  assert.equal(b2.oppParty[0].hp, b2.oppParty[0].stats.hp);
+});
+
+/* ── 9-B. SP(기력) ──────────────────────────────── */
+t('SP 비용: 회복기 3 · 변화기 2 · 공격기 위력 구간(≤50 0 / 51~80 2 / 81~105 3 / ≥106 4)', () => {
+  assert.equal(battle.SP_START, 3);
+  assert.equal(battle.SP_MAX, 10);
+  assert.equal(battle.SP_REGEN, 2);
+  for (const n of ['recover', 'roost', 'synthesis', 'slack-off']) assert.equal(battle.moveSpCost(n), 3, `회복기 ${n}`);
+  for (const n of ['dragon-dance', 'swords-dance', 'will-o-wisp', 'hypnosis', 'agility', 'splash']) assert.equal(battle.moveSpCost(n), 2, `변화기 ${n}`);
+  assert.equal(battle.moveSpCost('tackle'), 0);        // 40
+  assert.equal(battle.moveSpCost('quick-attack'), 0);  // 40
+  assert.equal(battle.moveSpCost('water-gun'), 0);     // 40
+  assert.equal(battle.moveSpCost('bite'), 2);          // 60
+  assert.equal(battle.moveSpCost('crunch'), 2);        // 80
+  assert.equal(battle.moveSpCost('aqua-tail'), 3);     // 90
+  assert.equal(battle.moveSpCost('thunderbolt'), 3);   // 90
+  assert.equal(battle.moveSpCost('iron-tail'), 3);     // 100
+  assert.equal(battle.moveSpCost('dragon-rush'), 3);   // 100
+  assert.equal(battle.moveSpCost('fire-blast'), 4);    // 110
+  // 경계값(레코드 직접)
+  const mk = (p, c = 'physical') => ({ n: 'x', k: 'x', t: 'normal', c, p, a: 100, pp: 10, pr: 0 });
+  assert.equal(battle.moveSpCost(mk(50)), 0);
+  assert.equal(battle.moveSpCost(mk(51)), 2);
+  assert.equal(battle.moveSpCost(mk(80)), 2);
+  assert.equal(battle.moveSpCost(mk(81)), 3);
+  assert.equal(battle.moveSpCost(mk(105)), 3);
+  assert.equal(battle.moveSpCost(mk(106)), 4);
+  // 회복 변화기는 drain 이 없을 때만 3 SP
+  assert.equal(battle.moveSpCost({ ...mk(0, 'status'), e: { heal: 50 } }), 3);
+  assert.equal(battle.moveSpCost({ ...mk(0, 'status'), e: { heal: 50, drain: true } }), 2);
+});
+
+t('SP: 시작 3 · 사용만큼 차감 · 매 턴 끝 +2(상한 10) · 교체한 턴에도 회복', () => {
+  const a = myMon({ key: 'a', speciesId: 1, base: { ...BASE, hp: 200, spe: 200 }, moves: ['aqua-tail', 'tackle', 'recover'] });
+  const o = oppPreset({ id: 2, base: { hp: 400, spe: 10 }, moves: ['tackle'] });
+  const b = mkBattle([a], [o], 'gym');
+  assert.deepEqual(b.sp, { my: 3, opp: 3 }, '양쪽 시작 SP 3');
+  b.oppPlan = { type: 'move', index: 0 };
+  const r1 = battle.takeTurn(b, { type: 'move', index: 0 }, () => 0.5); // 아쿠아테일 3 SP
+  assert.ok(r1.events.some((e) => e.type === 'spend' && e.side === 'my' && e.amount === 3 && e.sp === 0), 'SP 3 차감');
+  assert.equal(b.sp.my, 2, '3 − 3 + 2 = 2');
+  assert.equal(b.sp.opp, 5, '상대는 0 SP 기본기 → 3 + 2 = 5');
+  assert.ok(r1.events.some((e) => e.type === 'sp' && e.side === 'my' && e.amount === 2 && e.sp === 2), '턴 끝 +2');
+  // 턴 2: SP 2 로는 아쿠아테일(3 SP) 불가 → 0 SP 몸통박치기
+  assert.equal(battle.canUseMove(b, 'my', 0), false);
+  assert.equal(battle.canUseMove(b, 'my', 1), true);
+  b.oppPlan = { type: 'move', index: 0 };
+  const r2 = battle.takeTurn(b, { type: 'move', index: 1 }, () => 0.5);
+  assert.ok(!r2.events.some((e) => e.type === 'spend' && e.side === 'my'), '0 SP 기술은 차감 없음');
+  assert.equal(b.sp.my, 4, '2 + 2 = 4');
+  // 턴 3: SP 4 → 아쿠아테일(3 SP) 다시 가능 → 4 − 3 + 2 = 3
+  b.oppPlan = { type: 'move', index: 0 };
+  battle.takeTurn(b, { type: 'move', index: 0 }, () => 0.5);
+  assert.equal(b.sp.my, 3);
+  // 상한 10 — 9 에서 +2 하면 10, 10 에서는 그대로
+  b.sp.my = 9; b.sp.opp = 10;
+  b.oppPlan = { type: 'move', index: 0 };
+  const r4 = battle.takeTurn(b, { type: 'move', index: 1 }, () => 0.5);
+  assert.equal(b.sp.my, 10);
+  assert.equal(b.sp.opp, 10);
+  assert.ok(r4.events.some((e) => e.type === 'sp' && e.side === 'my' && e.amount === 1 && e.sp === 10), '9 → 10 (상한에 닿아 +1)');
+  assert.ok(!r4.events.some((e) => e.type === 'sp' && e.side === 'opp' && e.text), '이미 가득 찬 쪽은 회복 로그 없음');
+  b.oppPlan = { type: 'move', index: 0 };
+  const r4b = battle.takeTurn(b, { type: 'move', index: 1 }, () => 0.5);
+  assert.equal(b.sp.my, 10);
+  assert.ok(!r4b.events.some((e) => e.type === 'sp' && e.side === 'my' && e.text), '10 에서는 그대로');
+  // 교체한 턴에도 턴 끝 +2
+  const c = myMon({ key: 'c', speciesId: 2, base: { ...BASE, hp: 200, spe: 10 }, moves: ['tackle'] });
+  const b2 = mkBattle([a, c], [o], 'gym');
+  b2.oppPlan = { type: 'move', index: 0 };
+  assert.equal(b2.sp.my, 3);
+  battle.takeTurn(b2, { type: 'switch', to: 1 }, () => 0.5);
+  assert.equal(b2.sp.my, 5, '교체한 턴에도 +2');
+  // AI 상대도 같은 규칙 — 2 SP 기술을 쓰면 3 − 2 + 2 = 3
+  const o2 = oppPreset({ id: 3, base: { hp: 400, spe: 10 }, moves: ['bite'] });
+  const b3 = mkBattle([a], [o2], 'gym');
+  b3.oppPlan = { type: 'move', index: 0 };
+  const r5 = battle.takeTurn(b3, { type: 'move', index: 1 }, () => 0.5);
+  assert.ok(r5.events.some((e) => e.type === 'spend' && e.side === 'opp' && e.amount === 2), 'AI 도 SP를 쓴다');
+  assert.equal(b3.sp.opp, 3, '3 − 2 + 2 = 3');
+});
+
+t('SP 부족: 선택 불가 · 엔진은 0 SP 기본 공격으로 폴백(PP도 SP도 소모 없음)', () => {
+  const a = myMon({ key: 'a', speciesId: 1, base: { ...BASE, hp: 300, spe: 200 }, moves: ['aqua-tail', 'dragon-dance', 'recover', 'crunch'] }); // 3·2·3·2
+  const o = oppPreset({ id: 2, base: { hp: 300, spe: 10 }, moves: ['tackle'] });
+  const b = mkBattle([a], [o], 'gym');
+  b.sp.my = 1;
+  for (let i = 0; i < 4; i += 1) assert.equal(battle.canUseMove(b, 'my', i), false, `SP 1 이면 ${i}번 기술 불가`);
+  assert.equal(battle.canUseMove(b, 'my', -1), true, '기본 공격은 항상 가능');
+  b.oppPlan = { type: 'move', index: 0 };
+  const r = battle.takeTurn(b, { type: 'move', index: 0 }, () => 0.5); // SP 1 인데 3 SP 기술 → 기본 공격 폴백
+  assert.ok(r.events.some((e) => e.type === 'nosp' && e.side === 'my'), 'SP 부족 폴백');
+  assert.ok(!r.events.some((e) => e.type === 'spend' && e.side === 'my'), '기본 공격은 SP 0');
+  assert.ok(r.events.some((e) => e.type === 'move' && e.side === 'my' && e.move === 'tackle'), '몸통박치기로 대신 공격');
+  assert.equal(b.myParty[0].moves[0].pp, b.myParty[0].moves[0].maxPp, '고른 기술의 PP도 소모되지 않는다');
+  assert.equal(b.sp.my, 3, '1 + 2 = 3');
+  // index -1 기본 공격은 0 SP
+  b.sp.my = 0;
+  b.oppPlan = { type: 'move', index: 0 };
+  const r2 = battle.takeTurn(b, { type: 'move', index: -1 }, () => 0.5);
+  assert.ok(r2.events.some((e) => e.type === 'move' && e.side === 'my' && e.move === 'tackle'));
+  assert.equal(b.sp.my, 2);
+});
+
+t('AI SP: 연습 예고·관장전·챔피언전 모두 지금 SP로 쓸 수 있는 기술만 고른다(없으면 기본 공격)', () => {
+  const my = myMon({ key: 'm', speciesId: 1, types: ['fire'], base: { ...BASE, hp: 300 }, moves: ['tackle'] });
+  const opp = oppPreset({ id: 2, types: ['water'], base: { hp: 300 }, moves: ['aqua-tail', 'bite', 'water-gun', 'tackle'] }); // 3·2·0·0
+  // 연습: SP 1 이면 0 SP 기술만 예고한다
+  const bp = mkBattle([my], [opp], 'practice');
+  bp.sp.opp = 1;
+  for (let i = 0; i < 20; i += 1) {
+    const plan = battle.aiChoose(bp, () => i / 20);
+    assert.ok(['water-gun', 'tackle'].includes(opp.moves[plan.index]), `SP 1 practice → ${opp.moves[plan.index]}`);
+  }
+  bp.sp.opp = 3;
+  let sawHigh = false;
+  for (let i = 0; i < 40; i += 1) {
+    const plan = battle.aiChoose(bp, () => (i + 0.5) / 40);
+    assert.ok(battle.moveSpCost(opp.moves[plan.index]) <= 3, 'SP 3 이하만');
+    if (plan.index === 0) sawHigh = true;
+  }
+  assert.ok(sawHigh, 'SP 가 충분하면 비싼 기술도 고른다');
+  // 연습 예고도 SP 안에서 — SP 1 이면 예고가 0 SP 기술이다
+  const bgPreview = mkBattle([my], [opp], 'practice');
+  bgPreview.sp.opp = 1;
+  battle.startTurn(bgPreview, () => 0.5);
+  assert.ok(['water-gun', 'tackle'].includes(bgPreview.previewOppMove), `preview ${bgPreview.previewOppMove}`);
+  // 관장전·챔피언전: SP 2 이면 아쿠아테일(3 SP)을 고르지 않는다
+  const bg = mkBattle([my], [opp], 'gym');
+  bg.sp.opp = 2;
+  for (let i = 0; i < 20; i += 1) {
+    const plan = battle.aiChoose(bg, () => (i + 0.3) / 20);
+    assert.equal(plan.type, 'move');
+    assert.ok(plan.index === -1 || battle.moveSpCost(opp.moves[plan.index]) <= 2, '관장전 SP 2 이하');
+  }
+  const bc = mkBattle([my], [opp], 'champion');
+  bc.sp.opp = 2;
+  for (let i = 0; i < 20; i += 1) {
+    const plan = battle.aiChoose(bc, () => (i + 0.3) / 20);
+    if (plan.type === 'move') assert.ok(plan.index === -1 || battle.moveSpCost(opp.moves[plan.index]) <= 2, '챔피언전 SP 2 이하');
+    else assert.fail('예비가 없으니 교체는 없다');
+  }
+  // SP 0 이고 0 SP 기술이 하나도 없으면 기본 공격(-1)
+  const costlyOnly = oppPreset({ id: 6, types: ['water'], base: { hp: 300 }, moves: ['aqua-tail', 'bite', 'recover', 'crunch'] }); // 3·2·3·2
+  const bg0 = mkBattle([my], [costlyOnly], 'gym');
+  bg0.sp.opp = 0;
+  assert.deepEqual(battle.aiChoose(bg0, () => 0.5), { type: 'move', index: -1 });
+  bg0.sp.opp = 2;
+  for (let i = 0; i < 10; i += 1) {
+    const plan = battle.aiChoose(bg0, () => (i + 0.2) / 10);
+    assert.ok(plan.index === -1 || battle.moveSpCost(costlyOnly.moves[plan.index]) <= 2, 'SP 2 이하만');
+  }
+});
+
+t('난이도 상향: 관장전 최선 0.88 · 챔피언전 0.95 · 불리하면 45%/80% 교체', () => {
+  assert.equal(battle.AI_BEST_RATE.gym, 0.88);
+  assert.equal(battle.AI_BEST_RATE.champion, 0.95);
+  const my = myMon({ key: 'm', speciesId: 1, types: ['fire'], base: { ...BASE, hp: 200 }, moves: ['tackle'] });
+  const opp = oppPreset({ id: 2, types: ['water'], base: { hp: 200 }, moves: ['tackle', 'water-gun', 'aqua-tail', 'bite'] });
+  const bg = mkBattle([my], [opp], 'gym');
+  assert.equal(battle.aiChoose(bg, () => 0.87).index, 2, '관장전 0.88 미만 → 최선(아쿠아테일)');
+  assert.equal(battle.aiChoose(bg, () => 0.89).index, 3, '관장전 0.88 이상 → 무작위');
+  const bc = mkBattle([my], [opp], 'champion');
+  assert.equal(battle.aiChoose(bc, () => 0.94).index, 2, '챔피언전 0.95 미만 → 최선');
+  assert.equal(battle.aiChoose(bc, () => 0.96).index, 3, '챔피언전 0.95 이상 → 무작위');
+  // 불리한 상성 — 내 물리 공격이 거의 안 통하고 예비가 잘 때리면 교체 확률 45%(관장전) / 80%(챔피언전)
+  const wall = myMon({ key: 'w', speciesId: 3, types: ['grass'], base: { hp: 200, def: 200, spd: 200 }, moves: ['tackle'] });
+  const oppLead = oppPreset({ id: 4, types: ['water'], base: { hp: 200, def: 200 }, moves: ['splash'] });
+  const oppReserve = oppPreset({ id: 5, types: ['fire'], base: { hp: 200, spa: 200 }, moves: ['flamethrower'] });
+  const bb = mkBattle([wall], [oppLead, oppReserve], 'gym');
+  assert.equal(battle.aiChoose(bb, () => 0.44).type, 'switch', '관장전 45% 미만이면 교체');
+  assert.equal(battle.aiChoose(bb, () => 0.46).type, 'move', '관장전 45% 이상이면 기술');
+  const bb2 = mkBattle([wall], [oppLead, oppReserve], 'champion');
+  assert.equal(battle.aiChoose(bb2, () => 0.79).type, 'switch', '챔피언전 80% 미만이면 교체');
+  assert.equal(battle.aiChoose(bb2, () => 0.81).type, 'move', '챔피언전 80% 이상이면 기술');
 });
 
 /* ── 10. 도전권 (정훈님 확정 스펙) ───────────────── */

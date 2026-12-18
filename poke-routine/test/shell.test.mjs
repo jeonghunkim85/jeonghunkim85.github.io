@@ -159,20 +159,20 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.6.0');
-  assert.match(html, /css\/app\.css\?v=20261218c/);
-  assert.match(html, /js\/main\.js\?v=20261218c/);
-  assert.match(html, /v1\.6\.0/);
+  assert.equal(pkg.version, '1.6.1');
+  assert.match(html, /css\/app\.css\?v=20261218d/);
+  assert.match(html, /js\/main\.js\?v=20261218d/);
+  assert.match(html, /v1\.6\.1/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v34';/);
+  assert.match(swJs, /const VERSION = 'v35';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.6\.0</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.6\.0'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.6\.1</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.6\.1'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
@@ -247,6 +247,27 @@ t('배틀 CSS 에 vh·backdrop-filter·opacity:0 등장 애니메이션이 없�
     assert.ok(m, `${name} 키프레임`);
     assert.ok(!/opacity/.test(m[1]), `${name} 은 transform 만 쓴다`);
   }
+});
+
+/* ── v1.6.1: SP(기력) · 난이도 상향 ── */
+t('배틀 화면에 SP 표시·비용 뱃지·SP 부족 비활성·연습 전용 최선 테두리가 있다', () => {
+  const uiJs = read('js/battle-ui.js');
+  const battleJs = read('js/battle.js');
+  assert.match(uiJs, /bt-sp sp-\$\{side\}/, '내·상대 SP 칩');
+  assert.match(uiJs, /턴당 \+\$\{battle\.SP_REGEN\}/, '턴당 +2 안내');
+  assert.match(uiJs, /무료\(0 SP\)/, '0 SP 뱃지');
+  assert.match(uiJs, /⚡ \$\{cost\} SP/, 'SP 비용 뱃지');
+  assert.match(uiJs, /SP 부족/, 'SP 부족 표시');
+  assert.match(uiJs, /is-short/, 'SP 부족 비활성 스타일');
+  assert.match(uiJs, /const disabled = noPp \|\| short;/, 'SP 부족 기술 disabled');
+  assert.match(uiJs, /if \(b\.tier === 'practice' && bestIdx >= 0\)/, '최선 기술 테두리는 연습 모드에서만');
+  assert.match(uiJs, /data-bt-move="-1"/, '0 SP 기본 공격 폴백 버튼');
+  assert.match(battleJs, /export function moveSpCost/, 'moveSpCost');
+  assert.match(battleJs, /SP_START = 3/, '시작 SP 3');
+  assert.match(battleJs, /SP_MAX = 10/, '최대 SP 10');
+  assert.match(battleJs, /SP_REGEN = 2/, '턴당 +2');
+  assert.match(cssRules, /\.bt-sp\{/, 'SP 칩 CSS');
+  assert.match(cssRules, /\.bt-cost\{/, 'SP 비용 뱃지 CSS');
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

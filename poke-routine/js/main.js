@@ -214,7 +214,7 @@ export function bindNativeBridge() {
    상단 오른쪽에 지금 화면이 실제로 불러온 웹앱 버전을 아주 작게 보여 준다.
    안드로이드 앱의 웹뷰 모드(`AndroidScreenBridge` 가 있는 경우)에서는 `v1.5.9 · 웹뷰` 로,
    일반 브라우저에서는 `v1.5.10` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.6.1';
 
 export function showVersionBadge() {
   const el = $sel('#appVer');

@@ -4,7 +4,8 @@
 //  · 18타입 상성(복합 타입 곱연산) · 자속 ×1.5 · 물리/특수 · 명중 · PP · 선공도 · 랭크 · 상태이상
 //  · 대표 기술 4개 자동 선별(selectMoves4) · 후보 풀 추출(extractMovePool)
 //  · 도전권(목표 달성 시 기본 2장 / 체크 1개당) · 보상 · 일일 초기화 · settle()
-//  · AI(연습·관장전·챔피언전) · 파워 맞춤(핸디캡 0.80~1.00) · 추천 자동 편성
+//  · SP(기력) — 팀 단위 풀(시작 3 · 최대 10 · 매 턴 끝 +2) · 기술별 SP 비용 · 0 SP 기본 공격 폴백
+//  · AI(연습·관장전·챔피언전) · 파워 맞춤(핸디캡 1.00~1.15) · 추천 자동 편성
 //
 // 난수는 모두 인자(rng)로 주입한다 — 단위 테스트에서 고정할 수 있다.
 // 세이브 스키마 기본값은 store.js(BATTLE_*) 와 맞춘다.
@@ -38,6 +39,16 @@ export const BADGES = BATTLE_BADGES;
 export const BADGE_NAME = { fire: '🔥 불꽃 배지', grass: '🌿 풀 배지', water: '💧 물 배지', psychic: '🌙 에스퍼 배지' };
 
 export const RARITY_MULT = { common: 1.00, uncommon: 1.03, rare: 1.06, legendary: 1.09, mythical: 1.12 };
+
+/* SP(기력) — 플레이어·AI 각각 팀 단위 풀: 시작 3 · 최대 10 · 매 턴 끝 +2(교체한 턴에도) */
+export const SP_START = 3;
+export const SP_MAX = 10;
+export const SP_REGEN = 2;
+/* AI 최선 수 선택 확률 — 관장전 0.88 · 챔피언전 0.95 */
+export const AI_BEST_RATE = { gym: 0.88, champion: 0.95 };
+/* 불리한 판단 기준 — 기대 데미지가 상대 HP의 30% 미만이면 교체를 살핀다 */
+export const AI_SWITCH_RATIO = 0.3;
+export const AI_SWITCH_RATE = { gym: 0.45, champion: 0.8 };
 
 /* 앱 성격 25종 ↔ 실제 포켓몬 ±10% (5×5 격자 + 무보정 5종) — 기획서 5-2 표 그대로 */
 export const NATURE_TABLE = {
@@ -203,12 +214,13 @@ export function sumStats(stats) {
   return s;
 }
 
-/** 상대 팀 파워 맞춤 — 내 합 ÷ 상대 합을 0.80~1.00으로 자른다(내 파티가 더 강하면 1.00) */
+/** 상대 팀 파워 맞춤 — 내 합 ÷ 상대 합을 1.00~1.15로 자른다.
+ *  내 파티가 약해도 상대를 깎지 않고 제 실력(1.00) 그대로, 내 파티가 더 강하면 상대도 최대 1.15배까지 올라간다. */
 export function handicapScale(mySum, oppSum) {
   if (!(oppSum > 0)) return 1;
   const ratio = Number(mySum) / Number(oppSum);
   const rounded = Math.round(ratio * 1000) / 1000;
-  return clamp(Number.isFinite(rounded) ? rounded : 1, 0.80, 1.00);
+  return clamp(Number.isFinite(rounded) ? rounded : 1, 1.00, 1.15);
 }
 
 export function applyHandicap(stats, scale) {
@@ -266,6 +278,53 @@ export function moveMeta(nameOrRec, data = DATA) {
   if (!nameOrRec) return null;
   if (typeof nameOrRec === 'string') return (data.moves && data.moves[nameOrRec]) || null;
   return nameOrRec;
+}
+
+/**
+ * 기술 SP 비용 —
+ *  · 회복기(heal > 0, drain 이 아닌 회복 변화기): 3 SP
+ *  · 그 외 변화·버프기(status): 2 SP
+ *  · 공격기: 위력 ≤ 50 → 0 / 51~80 → 2 / 81~105 → 3 / ≥ 106 → 4
+ */
+export function moveSpCost(move, data = DATA) {
+  const rec = moveRecOf(move, data);
+  if (!rec) return 0;
+  if (rec.c === 'status') {
+    const e = rec.e || {};
+    if (Number(e.heal) > 0 && !e.drain) return 3;
+    return 2;
+  }
+  const p = Number(rec.p) || 0;
+  if (p <= 50) return 0;
+  if (p <= 80) return 2;
+  if (p <= 105) return 3;
+  return 4;
+}
+
+/* ── SP(기력) 상태 ──────────────────────────────── */
+function ensureSp(battle) {
+  if (!battle.sp || typeof battle.sp !== 'object') battle.sp = { my: SP_START, opp: SP_START };
+  for (const side of ['my', 'opp']) {
+    const v = Math.round(Number(battle.sp[side]));
+    battle.sp[side] = Number.isFinite(v) ? clamp(v, 0, SP_MAX) : SP_START;
+  }
+  return battle.sp;
+}
+
+/** 지금 그 진영의 SP(0~10) — 값이 없으면 시작값 3 */
+export function spOf(battle, side) {
+  const v = battle && battle.sp ? Math.round(Number(battle.sp[side])) : NaN;
+  return Number.isFinite(v) ? clamp(v, 0, SP_MAX) : SP_START;
+}
+
+/** 그 진영의 지금 활성 몬스터가 이 칸의 기술을 쓸 수 있는지(PP 남음 + SP 충분). index -1 은 기본 공격(0 SP)이라 항상 가능 */
+export function canUseMove(battle, side, index, data = DATA) {
+  if (index === -1) return true;
+  const mon = activeMon(battle, side);
+  if (!mon || !mon.moves) return false;
+  const slot = mon.moves[index];
+  if (!slot || slot.pp <= 0) return false;
+  return moveSpCost(slot.n, data) <= spOf(battle, side);
 }
 
 /** 타입별 폴백 공격기 + 몸통박치기 기본기로 항상 4개를 채운다 */
@@ -553,6 +612,7 @@ export function createBattle({ tier = 'gym', myMons = [], oppPreset = [], dateKe
     myActive: 0,
     oppActive: 0,
     scale,
+    sp: { my: SP_START, opp: SP_START },
     log: [],
     oppPlan: null,
     previewOppMove: null,
@@ -618,12 +678,13 @@ function statusPlanScore(me, foe, rec) {
   return 0;
 }
 
-function bestAttackScore(me, foe, data = DATA) {
+function bestAttackScore(me, foe, data = DATA, sp = SP_MAX) {
   let best = { index: -1, ratio: 0 };
   me.moves.forEach((slot, i) => {
     if (slot.pp <= 0) return;
     const rec = data.moves[slot.n];
     if (!rec || rec.c === 'status') return;
+    if (moveSpCost(rec, data) > sp) return; /* 지금 SP로 쓸 수 없는 기술은 후보에서 뺀다 */
     const dmg = estimateDamage(me, foe, rec, data);
     const ratio = dmg / Math.max(1, foe.maxHp);
     if (ratio > best.ratio) best = { index: i, ratio };
@@ -634,30 +695,35 @@ function bestAttackScore(me, foe, data = DATA) {
 function bestReserveFor(battle, side, foe, data = DATA) {
   const party = side === 'my' ? battle.myParty : battle.oppParty;
   const act = activeIndex(battle, side);
+  const sp = spOf(battle, side);
   let best = { to: -1, ratio: 0 };
   party.forEach((m, i) => {
     if (i === act || m.fainted) return;
-    const r = bestAttackScore(m, foe, data).ratio;
+    const r = bestAttackScore(m, foe, data, sp).ratio;
     if (r > best.ratio) best = { to: i, ratio: r };
   });
   return best;
 }
 
-/** 상대 AI의 이번 턴 행동 선택 → { type:'move', index } | { type:'switch', to } */
+/** 상대 AI의 이번 턴 행동 선택 → { type:'move', index } | { type:'switch', to }
+ *  AI도 플레이어와 같은 팀 SP 풀을 쓰므로, 지금 SP로 쓸 수 있는 기술(PP 남음 + 비용 ≤ SP)만 고른다.
+ *  쓸 수 있는 기술이 없으면 0 SP 기본 공격(index -1)으로 넘어간다. */
 export function aiChoose(battle, rng = Math.random, data = DATA) {
   const me = activeMon(battle, 'opp');
   const foe = activeMon(battle, 'my');
   if (!me || !foe) return { type: 'move', index: 0 };
+  const sp = spOf(battle, 'opp');
   const usable = [];
-  me.moves.forEach((slot, i) => { if (slot.pp > 0) usable.push(i); });
-  if (!usable.length) return { type: 'move', index: -1 }; /* PP 소진 → 기본기 */
+  me.moves.forEach((slot, i) => { if (slot.pp > 0 && moveSpCost(slot.n, data) <= sp) usable.push(i); });
+  if (!usable.length) return { type: 'move', index: -1 }; /* PP 소진·SP 부족 → 기본 공격(0 SP) */
 
   if (battle.tier === 'practice') {
+    /* 연습 — 지금 SP로 쓸 수 있는 수 중 무작위(다음 수 예고도 이 안에서 고른다) */
     const idx = usable[Math.min(usable.length - 1, Math.floor(rng() * usable.length))];
     return { type: 'move', index: idx };
   }
 
-  /* 기술별 점수(데미지 비율 또는 변화기 점수) */
+  /* 기술별 점수(데미지 비율 또는 변화기 점수) — SP로 쓸 수 있는 기술만 */
   const scored = usable.map((i) => {
     const rec = data.moves[me.moves[i].n];
     if (!rec) return { index: i, score: 0 };
@@ -670,6 +736,7 @@ export function aiChoose(battle, rng = Math.random, data = DATA) {
 
   const hpRatio = me.hp / me.maxHp;
   const reserve = bestReserveFor(battle, 'opp', foe, data);
+  const bestRatio = top && top.ratio != null ? top.ratio : 0;
 
   if (battle.tier === 'champion') {
     /* 체력이 낮으면 회복 → 방어 랭크 버프로 버티기 */
@@ -680,20 +747,19 @@ export function aiChoose(battle, rng = Math.random, data = DATA) {
         && (('def' in s.rec.e.boost) || ('spd' in s.rec.e.boost)) && (me.ranks.def || 0) < 2 && (me.ranks.spd || 0) < 2);
       if (guard && hpRatio < 0.28) return { type: 'move', index: guard.index };
     }
-    const bestRatio = top && top.ratio != null ? top.ratio : 0;
-    if (bestRatio < 0.25 && reserve.to >= 0 && reserve.ratio > bestRatio + 0.15 && rng() < 0.7) {
+    /* 불리하면(기대 데미지 30% 미만) 더 잘 때리는 예비로 교체 — 80% */
+    if (bestRatio < AI_SWITCH_RATIO && reserve.to >= 0 && reserve.ratio > bestRatio + 0.1 && rng() < AI_SWITCH_RATE.champion) {
       return { type: 'switch', to: reserve.to };
     }
-    if (rng() < 0.9) return { type: 'move', index: top.index };
+    if (rng() < AI_BEST_RATE.champion) return { type: 'move', index: top.index };
     return { type: 'move', index: randomUsable() };
   }
 
-  /* 관장전 — 최선 70% · 무작위 30% · 크게 불리하면(기대 데미지 25% 미만) 30% 교체 */
-  const bestRatio = top && top.ratio != null ? top.ratio : 0;
-  if (bestRatio < 0.25 && reserve.to >= 0 && reserve.ratio > bestRatio + 0.1 && rng() < 0.3) {
+  /* 관장전 — 최선 88% · 무작위 12% · 크게 불리하면(기대 데미지 30% 미만) 45% 교체 */
+  if (bestRatio < AI_SWITCH_RATIO && reserve.to >= 0 && reserve.ratio > bestRatio + 0.1 && rng() < AI_SWITCH_RATE.gym) {
     return { type: 'switch', to: reserve.to };
   }
-  if (rng() < 0.7) return { type: 'move', index: top.index };
+  if (rng() < AI_BEST_RATE.gym) return { type: 'move', index: top.index };
   return { type: 'move', index: randomUsable() };
 }
 
@@ -845,6 +911,7 @@ function checkWipe(battle, emit) {
 export function takeTurn(battle, playerAction, rng = Math.random, data = DATA) {
   const ev = [];
   if (!battle || battle.ended) return { events: ev, ended: true, result: battle ? battle.result : null, turn: battle ? battle.turn : 0 };
+  ensureSp(battle);
   const turn = battle.turn;
   const emit = (e) => {
     e.turn = turn;
@@ -887,7 +954,7 @@ export function takeTurn(battle, playerAction, rng = Math.random, data = DATA) {
   if (oppAction.type === 'switch') {
     const party = battle.oppParty;
     const to = oppAction.to;
-    if (to === battle.oppActive || !party[to] || party[to].fainted) { oppAction.type = 'move'; oppAction.index = firstUsable(battle.oppParty[battle.oppActive]); }
+    if (to === battle.oppActive || !party[to] || party[to].fainted) { oppAction.type = 'move'; oppAction.index = firstUsable(battle.oppParty[battle.oppActive], spOf(battle, 'opp')); }
   }
 
   /* 3. 순서 결정 */
@@ -928,20 +995,37 @@ export function takeTurn(battle, playerAction, rng = Math.random, data = DATA) {
 
     let rec = null;
     let moveName = '';
+    let spCost = 0;
     if (act.index === -1) {
-      rec = data.moves.tackle || { n: 'tackle', k: '몸통박치기', t: 'normal', c: 'physical', p: 40, a: 100, pp: 35, pr: 0 };
+      /* 기본 공격(0 SP) — 폴백 */
+      rec = basicAttack(data);
       moveName = rec.k;
     } else {
       const slot = mon.moves[act.index];
       if (!slot) continue;
-      if (slot.pp <= 0) {
-        emit({ type: 'nopp', side, text: `${label(mon)}의 ${(data.moves[slot.n] || {}).k || slot.n}은(는) PP가 다 떨어졌다!` });
-        continue;
-      }
-      slot.pp -= 1;
       rec = data.moves[slot.n];
       if (!rec) continue;
-      moveName = rec.k;
+      spCost = moveSpCost(rec, data);
+      if (spCost > spOf(battle, side)) {
+        /* SP 부족 — 선택 자체가 막혀 있지만, 만약 들어오면 0 SP 기본 공격으로 안전하게 전환 */
+        emit({ type: 'nosp', side, text: `⚡ ${label(mon)}은(는) SP가 부족해 기본 공격으로 전환!` });
+        rec = basicAttack(data);
+        moveName = rec.k;
+        spCost = 0;
+      } else {
+        if (slot.pp <= 0) {
+          emit({ type: 'nopp', side, text: `${label(mon)}의 ${(data.moves[slot.n] || {}).k || slot.n}은(는) PP가 다 떨어졌다!` });
+          continue;
+        }
+        slot.pp -= 1;
+        moveName = rec.k;
+      }
+    }
+    /* SP 소모 — 기술을 실제로 시도했을 때(빗나가도 소모, 기본 공격은 0 SP) */
+    if (spCost > 0) {
+      const left = Math.max(0, spOf(battle, side) - spCost);
+      battle.sp[side] = left;
+      emit({ type: 'spend', side, amount: spCost, sp: left, max: SP_MAX, text: `⚡ ${label(mon)} ${moveName} — SP −${spCost} (${left}/${SP_MAX})` });
     }
 
     /* 명중 판정 — 1~100 난수 ≤ 명중률 (null = 반드시 명중) */
@@ -1012,8 +1096,18 @@ export function takeTurn(battle, playerAction, rng = Math.random, data = DATA) {
     }
   }
 
-  /* 6. 다음 턴 */
+  /* 6. 턴 끝 — SP +2 회복(상한 10 · 교체한 턴에도) → 다음 턴 */
   if (!battle.ended) {
+    for (const side of ['my', 'opp']) {
+      const before = spOf(battle, side);
+      const after = Math.min(SP_MAX, before + SP_REGEN);
+      battle.sp[side] = after;
+      const gained = after - before;
+      emit({
+        type: 'sp', side, amount: gained, sp: after, max: SP_MAX,
+        text: gained > 0 ? `⚡ ${side === 'my' ? '내' : '상대'} SP +${gained} (${after}/${SP_MAX})` : '',
+      });
+    }
     battle.turn += 1;
     startTurn(battle, rng, data);
   }
@@ -1021,9 +1115,15 @@ export function takeTurn(battle, playerAction, rng = Math.random, data = DATA) {
   return { events: ev, ended: battle.ended, result: battle.result, turn };
 }
 
-function firstUsable(mon) {
+const BASIC_ATTACK_FALLBACK = { n: 'tackle', k: '몸통박치기', t: 'normal', c: 'physical', p: 40, a: 100, pp: 35, pr: 0 };
+/** 0 SP 기본 공격 — 모든 기술의 SP가 부족할 때의 안전장치 */
+function basicAttack(data = DATA) {
+  return (data && data.moves && data.moves.tackle) || BASIC_ATTACK_FALLBACK;
+}
+
+function firstUsable(mon, sp = SP_MAX) {
   if (!mon) return 0;
-  const i = mon.moves.findIndex((s) => s.pp > 0);
+  const i = mon.moves.findIndex((s) => s.pp > 0 && moveSpCost(s.n) <= sp);
   return i >= 0 ? i : -1;
 }
 

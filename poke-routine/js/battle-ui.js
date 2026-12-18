@@ -1,4 +1,4 @@
-// battle-ui.js — 배틀 로비 · 파티 편성 · 배틀 화면 · 교체 패널 · 결과 화면 (v1.6.0)
+// battle-ui.js — 배틀 로비 · 파티 편성 · 배틀 화면 · 교체 패널 · 결과 화면 (v1.6.1 · SP 기력)
 // 규칙·계산은 js/battle.js(순수 로직), 여기서는 화면과 연출만 다룬다.
 import { getState, refresh } from './context.js';
 import * as battle from './battle.js';
@@ -22,6 +22,7 @@ const TIER_SUB = {
 const SPEED_DELAY = {
   move: 420, damage: 780, faint: 700, guard: 900, switch: 520, send: 520, skip: 500, wake: 500,
   residual: 760, heal: 640, boost: 640, ailment: 640, end: 0, noeffect: 500, miss: 500, fail: 500, nopp: 400,
+  spend: 300, sp: 380, nosp: 420,
 };
 
 const bs = {
@@ -375,6 +376,16 @@ function rarityLabel(key) {
 }
 
 /* ── 배틀 화면 ──────────────────────────────────── */
+function spChipHTML(side) {
+  const b = bs.session;
+  const sp = battle.spOf(b, side);
+  const pips = Array.from({ length: battle.SP_MAX }, (_, i) => `<i class="${i < sp ? 'on' : ''}"></i>`).join('');
+  const who = side === 'my' ? '내' : '상대';
+  const each = side === 'my' ? ` · 턴당 +${battle.SP_REGEN}` : '';
+  const label = side === 'my' ? `⚡ SP ${sp}/${battle.SP_MAX}` : `⚡ 상대 SP ${sp}/${battle.SP_MAX}`;
+  return `<span class="bt-sp sp-${side}" title="${who} SP ${sp}/${battle.SP_MAX} · 매 턴 끝 +${battle.SP_REGEN} 회복(최대 ${battle.SP_MAX})"><b>${label}</b>${each ? `<small>${each}</small>` : ''}<span class="bt-sp-pips" aria-hidden="true">${pips}</span></span>`;
+}
+
 function monPanelHTML(mon, side, opts = {}) {
   const isOpp = side === 'opp';
   const pct = hpPct(mon);
@@ -392,7 +403,7 @@ function monPanelHTML(mon, side, opts = {}) {
     </div>
     <div class="bt-mon-info">
       <div class="bt-mon-name">${isOpp ? '<span class="bt-who">상대</span> ' : ''}${esc(mon.name)}${mon.isShiny ? ' ✨' : ''} ${rarityChip}</div>
-      <div class="bt-mon-tags">${typeChips(mon.types)}${isOpp ? '' : natureChip}${isOpp ? '' : guardChip}${mon.status ? `<span class="bt-chip status st-${mon.status}">${battle.AILMENT_KO[mon.status]}</span>` : ''}</div>
+      <div class="bt-mon-tags">${typeChips(mon.types)}${spChipHTML(side)}${isOpp ? '' : natureChip}${isOpp ? '' : guardChip}${mon.status ? `<span class="bt-chip status st-${mon.status}">${battle.AILMENT_KO[mon.status]}</span>` : ''}</div>
       <div class="bt-hp-row">
         ${hpBarHTML(mon)}
         <span class="bt-hp-text">❤ ${mon.hp} / ${mon.maxHp} (${pct}%)</span>
@@ -406,7 +417,7 @@ function monPanelHTML(mon, side, opts = {}) {
   </div>`;
 }
 
-function moveButtonHTML(slot, idx, my, opp) {
+function moveButtonHTML(slot, idx, my, opp, sp = battle.SP_MAX) {
   const rec = battle.getData().moves[slot.n];
   if (!rec) return '';
   const isStatus = rec.c === 'status';
@@ -415,16 +426,31 @@ function moveButtonHTML(slot, idx, my, opp) {
   const dmg = isStatus ? 0 : battle.estimateDamage(my, opp, rec);
   const stab = !isStatus && my.types.includes(rec.t);
   const bestScore = isStatus ? -1 : dmg * eff;
-  const disabled = slot.pp <= 0;
-  return `<button type="button" class="bt-move badge-${badge.key}" data-bt-move="${idx}" data-score="${bestScore}" ${disabled ? 'disabled' : ''} aria-label="${esc(rec.k)} ${esc(badge.label)} PP ${slot.pp}/${slot.maxPp}">
-    <span class="bt-badge ${badge.key}">${esc(badge.text)}</span>
+  const cost = battle.moveSpCost(rec);
+  const noPp = slot.pp <= 0;
+  const short = !noPp && sp < cost;
+  const disabled = noPp || short;
+  const costText = cost === 0 ? '무료(0 SP)' : `⚡ ${cost} SP`;
+  return `<button type="button" class="bt-move badge-${badge.key}${short ? ' is-short' : ''}" data-bt-move="${idx}" data-score="${bestScore}" data-sp-cost="${cost}" ${disabled ? 'disabled' : ''} aria-label="${esc(rec.k)} ${esc(badge.label)} PP ${slot.pp}/${slot.maxPp} · ${costText}${short ? ' · SP 부족' : ''}">
+    <span class="bt-toprow"><span class="bt-badge ${badge.key}">${esc(badge.text)}</span><span class="bt-cost ${cost === 0 ? 'free' : ''}">${costText}</span></span>
     <span class="bt-mname"><span class="bt-ticon" aria-hidden="true">${TYPE_ICON[rec.t] || ''}</span> ${esc(rec.k)}</span>
     <span class="bt-mmeta">
       <span>${rec.c === 'physical' ? '물리' : rec.c === 'special' ? '특수' : '변화'}</span>
       ${isStatus ? `<span>${esc(statusEffectText(rec))}</span>` : `<span>위력 ${rec.p}</span><span>명중 ${rec.a == null ? '100' : rec.a}%</span>`}
       ${stab ? '<span class="bt-stab">자속 ×1.5</span>' : ''}
     </span>
-    <span class="bt-pp">PP ${slot.pp}/${slot.maxPp}</span>
+    <span class="bt-mfoot"><span class="bt-pp">PP ${slot.pp}/${slot.maxPp}</span>${short ? '<span class="bt-sp-short">SP 부족</span>' : ''}</span>
+  </button>`;
+}
+
+/* 4개 기술 모두 SP·PP가 부족할 때의 0 SP 기본 공격 버튼 */
+function basicAttackButtonHTML() {
+  const rec = battle.getData().moves.tackle || { k: '몸통박치기', p: 40 };
+  return `<button type="button" class="bt-move bt-basic" data-bt-move="-1" data-sp-cost="0" aria-label="${esc(rec.k)} 기본 공격 · 무료(0 SP) · 위력 ${rec.p}">
+    <span class="bt-toprow"><span class="bt-badge normal">➖ 기본 공격</span><span class="bt-cost free">무료(0 SP)</span></span>
+    <span class="bt-mname"><span class="bt-ticon" aria-hidden="true">⭐</span> ${esc(rec.k)}</span>
+    <span class="bt-mmeta"><span>물리</span><span>위력 ${rec.p}</span><span>명중 100%</span></span>
+    <span class="bt-mfoot"><span class="bt-pp">SP 부족 시 대체 공격</span></span>
   </button>`;
 }
 
@@ -436,16 +462,22 @@ function renderBattleScreen() {
   const opp = battle.activeMon(b, 'opp');
   if (!my || !opp) return;
   const meta = bs.sessionMeta || {};
-  const withPP = my.moves.map((slot, i) => ({ slot, i })).filter(({ slot }) => slot.pp > 0);
-  const bestIdx = withPP.length
-    ? withPP.map(({ slot, i }) => {
+  const spMy = battle.spOf(b, 'my');
+  const usable = my.moves.map((slot, i) => ({ slot, i }))
+    .filter(({ slot }) => slot.pp > 0 && battle.moveSpCost(slot.n) <= spMy);
+  const anyUsable = usable.length > 0;
+  /* 최선 기술 추천 테두리(.is-best) — 연습 모드에서만, 지금 SP로 쓸 수 있는 기술 중에서 */
+  let bestIdx = -1;
+  if (b.tier === 'practice' && anyUsable) {
+    bestIdx = usable.map(({ slot, i }) => {
       const rec = battle.getData().moves[slot.n];
       if (!rec || rec.c === 'status') return { i, score: -1 };
       const eff = battle.effAgainst(rec.t, opp.types);
       return { i, score: battle.estimateDamage(my, opp, rec) * (eff > 0 ? 1 : 0.001) };
-    }).sort((a, c) => c.score - a.score)[0].i
-    : -1;
-  const movesHTML = my.moves.map((slot, i) => moveButtonHTML(slot, i, my, opp)).join('');
+    }).sort((a, c) => c.score - a.score)[0].i;
+  }
+  const movesHTML = my.moves.map((slot, i) => moveButtonHTML(slot, i, my, opp, spMy)).join('')
+    + (anyUsable ? '' : basicAttackButtonHTML());
   const reserve = battle.validSwitches(b, 'my');
   const logText = bs.logText || '기술을 골라 주세요!';
   const previewName = b.tier === 'practice' && b.previewOppMove ? moveNameOf(b.previewOppMove) : null;
@@ -470,6 +502,7 @@ function renderBattleScreen() {
       ${monPanelHTML(my, 'my')}
     </div>
     ${previewName ? `<div class="bt-preview">🎈 상대가 다음에 <b>${esc(previewName)}</b>을(를) 쓸 것 같아!</div>` : ''}
+    ${anyUsable ? '' : `<div class="bt-notice warn">⚡ SP가 부족해요 — 기본 공격(0 SP)으로 이번 턴을 넘겨요. (턴이 끝나면 SP +${battle.SP_REGEN})</div>`}
     <div class="bt-moves" role="group" aria-label="기술 고르기">${movesHTML}</div>
     <div class="bt-bottom">
       <button type="button" class="btn bt-switch-btn" data-bt-switch ${(!reserve.length || bs.animating) ? 'disabled' : ''}>
@@ -477,8 +510,10 @@ function renderBattleScreen() {
       </button>
     </div>
   </div>`;
-  const bestEl = root.querySelector(`.bt-move[data-bt-move="${bestIdx}"]`);
-  if (bestEl && !bestEl.disabled) bestEl.classList.add('is-best');
+  if (b.tier === 'practice' && bestIdx >= 0) {
+    const bestEl = root.querySelector(`.bt-move[data-bt-move="${bestIdx}"]`);
+    if (bestEl && !bestEl.disabled) bestEl.classList.add('is-best');
+  }
   applySprites(root);
 }
 
