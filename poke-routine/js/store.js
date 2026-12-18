@@ -10,6 +10,29 @@ export const STATUSES = ['pending', 'done', 'late', 'missed'];
 export const DEFAULT_PIN = '0000';
 export const PIN_PATTERN = /^\d{4}$/;
 
+/* 도감 마일스톤 보너스 설정 기본값 — 안드로이드 앱(data/Models.kt·game/Shop.kt)과 같은 이름·범위를 쓴다 */
+export const DEX_MILESTONE_UNIT_DEFAULT = 10;
+export const DEX_MILESTONE_COINS_DEFAULT = 200;
+export const DEX_MILESTONE_UNIT_MIN = 1;
+export const DEX_MILESTONE_UNIT_MAX = 100;
+export const DEX_MILESTONE_COINS_MAX = 10000;
+
+/** 마리 수 단위 — 비었거나 숫자가 아니면 기본값 10, 숫자면 1~100으로 맞춘다 */
+export function clampDexUnit(v, fallback = DEX_MILESTONE_UNIT_DEFAULT) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return clamp(Math.round(n), DEX_MILESTONE_UNIT_MIN, DEX_MILESTONE_UNIT_MAX);
+}
+
+/** 보너스 코인 — 0이면 꺼짐. 숫자가 아니면 기본값 200 */
+export function clampDexCoins(v, fallback = DEX_MILESTONE_COINS_DEFAULT) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return clamp(Math.round(n), 0, DEX_MILESTONE_COINS_MAX);
+}
+
 /** 가방에 담기는 소모품 키(코인 상점 구매 → 가방 사용) */
 export const BAG_KEYS = ['candy', 'mint', 'eggNormal', 'eggGreat', 'eggRare'];
 export const EGG_TIERS = ['normal', 'great', 'rare'];
@@ -52,7 +75,10 @@ export function createDefaultState() {
   return {
     version: SCHEMA_VERSION,
     createdAt: now,
-    settings: { dailyGoalCount: 0, growthMode: 'evolve', soundEnabled: true },
+    settings: {
+      dailyGoalCount: 0, growthMode: 'evolve', soundEnabled: true,
+      dexMilestoneUnit: DEX_MILESTONE_UNIT_DEFAULT, dexMilestoneCoins: DEX_MILESTONE_COINS_DEFAULT,
+    },
     routines: DEFAULT_ROUTINES.map((r) => makeRoutine(r)),
     dailyLogs: {},
     pokemon: { current: null, pokedex: [], counter: 0 },
@@ -60,6 +86,8 @@ export function createDefaultState() {
     coins: 0,
     bag: makeBag(),
     shinyCharm: false,
+    /* 도감 마일스톤 보너스 — 마지막으로 정산한 단위(도감 수 배수). 새 세이브는 0에서 시작한다 */
+    dexMilestone: { reached: 0 },
     /* 활동 기록 — 아이템 획득·사용·판매, 포켓몬 획득(history.js). 없던 세이브는 빈 목록으로 열린다 */
     history: [],
     /* 부모님 잠금(PIN)과 서버 동기화 설정은 이 기기에만 남는다(세이브 내보내기·서버 업로드 제외) */
@@ -194,6 +222,8 @@ export function normalizeState(raw) {
   base.settings.dailyGoalCount = Number.isFinite(goal) ? clamp(Math.round(goal), 0, 30) : 0;
   base.settings.growthMode = GROWTH_MODES.includes(s.growthMode) ? s.growthMode : 'evolve';
   base.settings.soundEnabled = s.soundEnabled !== false;
+  base.settings.dexMilestoneUnit = clampDexUnit(s.dexMilestoneUnit);
+  base.settings.dexMilestoneCoins = clampDexCoins(s.dexMilestoneCoins);
 
   if (Array.isArray(raw.routines)) {
     base.routines = raw.routines
@@ -219,6 +249,18 @@ export function normalizeState(raw) {
   base.pokemon.current = normCurrent(pk.current);
   base.pokemon.pokedex = Array.isArray(pk.pokedex) ? pk.pokedex.map(normDexEntry).filter(Boolean) : [];
   base.pokemon.counter = Number(pk.counter) || base.pokemon.pokedex.length;
+
+  /* 도감 마일스톤 — 필드가 없던 기존 세이브는 지금 도감 수 이하 마일스톤을 이미 달성한 것으로
+     기준만 잡아 두어(소급 지급 없음) 앞으로 새 단위를 넘을 때부터 코인을 준다. */
+  const dm = raw.dexMilestone && typeof raw.dexMilestone === 'object' ? raw.dexMilestone : null;
+  const dmReached = dm ? Number(dm.reached) : NaN;
+  if (Number.isFinite(dmReached) && dmReached >= 0) {
+    base.dexMilestone.reached = Math.round(dmReached);
+  } else {
+    const cnt = base.pokemon.pokedex.length;
+    const u = base.settings.dexMilestoneUnit;
+    base.dexMilestone.reached = Math.floor(cnt / u) * u;
+  }
 
   if (base.pokemon.current && !base.pokemon.current.xpBaseDate) {
     // 다른 기기에서 가져온 세이브: 오늘부터 이어서 키운다
@@ -297,6 +339,7 @@ export function buildExport(state) {
     coins: Math.max(0, Number(state.coins) || 0),
     bag: makeBag(state.bag),
     shinyCharm: !!state.shinyCharm,
+    dexMilestone: { reached: Math.max(0, Math.round(Number(state.dexMilestone && state.dexMilestone.reached) || 0)) },
     history: normalizeHistory(state.history).map((e) => ({ ...e })),
     meta: { activeDate: state.meta.activeDate },
   };

@@ -451,6 +451,10 @@ body[data-view="settings"] .view-settings{display:block}
 .day-pick button[aria-pressed="true"]{background:var(--ink);color:#FFE6A8;border-color:var(--ink)}
 .preset-row{display:flex;gap:6px;flex-wrap:wrap}
 .preset-row button{font-size:.74rem;font-weight:700;padding:5px 10px;border-radius:999px;background:#F6F0E3;color:var(--muted)}
+.preset-row button[aria-pressed="true"]{background:var(--amber-soft);color:var(--amber-deep);box-shadow:inset 0 0 0 1.5px var(--amber)}
+/* 도감 마일스톤 보너스 — 단위·코인 숫자 칸을 한 줄에 놓는다 */
+.dex-milestone-field .inline-num{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;font-weight:700;color:var(--ink-soft)}
+.dex-milestone-field .input.num{width:84px;max-width:84px;text-align:right}
 .checkbox-row{display:flex;align-items:center;gap:8px;font-size:.85rem;min-height:40px;cursor:pointer}
 .checkbox-row input{width:20px;height:20px;accent-color:var(--amber)}
 .detail-dex{display:flex;gap:16px;align-items:flex-start}

@@ -497,6 +497,7 @@ export async function openAddItem() {
         <button type="button" data-t="clear">지우기</button>
       </div>
     </div>
+    <label class="checkbox-row"><input type="checkbox" id="addDouble"> ⭐ 2배 XP <small class="hint">— 어려운 일이면 체크 한 번에 두 배를 줘요</small></label>
     <label class="checkbox-row"><input type="checkbox" id="addCarry"> 못 하면 내일로 넘기기</label>
   `;
   const dlInput = wrap.querySelector('#addDeadline');
@@ -536,15 +537,17 @@ export async function openAddItem() {
             return false;
           }
           const deadlineVal = wrap.querySelector('#addDeadline').value;
+          const doubleXp = wrap.querySelector('#addDouble').checked;
           game.addAdHoc(state(), {
             title,
             emoji: picked,
             deadline: deadlineVal || null,
             carryOver: wrap.querySelector('#addCarry').checked,
+            doubleXp,
           });
           closeSheet();
           refresh();
-          toast(`“${title}” 추가했어요`, { kind: 'ok' });
+          toast(doubleXp ? `“${title}” 추가했어요 (⭐ 2배 XP)` : `“${title}” 추가했어요`, { kind: 'ok' });
           return true;
         },
       },

@@ -2,7 +2,11 @@
 import { getState, refresh } from './context.js';
 import * as game from './game.js';
 import * as history from './history.js';
-import { BAG_KEYS, makeBag } from './store.js';
+import {
+  BAG_KEYS, makeBag, clampDexUnit, clampDexCoins,
+  DEX_MILESTONE_UNIT_DEFAULT, DEX_MILESTONE_COINS_DEFAULT,
+  DEX_MILESTONE_UNIT_MIN, DEX_MILESTONE_UNIT_MAX, DEX_MILESTONE_COINS_MAX,
+} from './store.js';
 import { esc } from './util.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './ui-kit.js';
 
@@ -107,6 +111,102 @@ export function reconcileCoins(state) {
     });
   }
   return out;
+}
+
+/* ── 도감 마일스톤 보너스 ─────────────────────────
+ * 도감(컬렉션)의 고유 포켓몬 등록 수(pokedex.length — 도감 화면·통계의 '도감 N종' 카운트와 같다.
+ * 이로치는 별도 항목으로 한 마리씩 센다)가 단위(기본 10마리)에 도달할 때마다(10·20·30…)
+ * 보너스 코인(기본 200)을 지급한다. 설정(단위·코인)은 부모님 잠금 영역에서만 바꿀 수 있다.
+ * state.dexMilestone.reached 에 마지막으로 정산한 도감 수(단위 배수)를 두어 중복 지급을 막고,
+ * 기존 세이브·단위 변경 때는 소급 폭주 없이 현재 이하 기준으로만 맞춘다. */
+export function dexCount(state) {
+  return state && state.pokemon && Array.isArray(state.pokemon.pokedex) ? state.pokemon.pokedex.length : 0;
+}
+
+export function dexMilestoneConfig(state) {
+  const s = state && state.settings ? state.settings : {};
+  return {
+    unit: clampDexUnit(s.dexMilestoneUnit, DEX_MILESTONE_UNIT_DEFAULT),
+    coins: clampDexCoins(s.dexMilestoneCoins, DEX_MILESTONE_COINS_DEFAULT),
+  };
+}
+
+/** 지금 도감 수에서 이미 지나온 단위(예: 도감 27마리·단위 10 → 20) */
+export function dexMilestoneFloor(count, unit) {
+  const u = Math.max(1, Math.round(Number(unit) || DEX_MILESTONE_UNIT_DEFAULT));
+  const c = Math.max(0, Math.floor(Number(count) || 0));
+  return Math.floor(c / u) * u;
+}
+
+/** 다음 보너스까지 받을 단위(예: 도감 27마리·단위 10 → 30) */
+export function nextDexMilestone(count, unit) {
+  const u = Math.max(1, Math.round(Number(unit) || DEX_MILESTONE_UNIT_DEFAULT));
+  const c = Math.max(0, Math.floor(Number(count) || 0));
+  return (Math.floor(c / u) + 1) * u;
+}
+
+/** 기준점을 현재 도감 수 이하로 다시 맞춘다(지급 없음) — 기존 세이브 마이그레이션·단위/코인 설정 변경 때 */
+export function rebaseDexMilestone(state) {
+  if (!state) return 0;
+  if (!state.dexMilestone || typeof state.dexMilestone !== 'object') state.dexMilestone = { reached: 0 };
+  const { unit } = dexMilestoneConfig(state);
+  const base = dexMilestoneFloor(dexCount(state), unit);
+  state.dexMilestone.reached = base;
+  return base;
+}
+
+/**
+ * 도감이 늘어 새 단위 구간을 넘었으면 그만큼 보너스 코인을 지급하고 기록에 남긴다.
+ * · reached 는 반드시 현재 단위의 배수여야 한다 — 아니면(다른 기기에서 단위가 바뀐 세이브 등)
+ *   소급 폭주 없이 현재 기준으로 맞추기만 한다.
+ * · 코인이 0이면 꺼진 설정 — 지급하지 않고 기준만 앞으로 옮긴다.
+ * @returns {{granted:number, coins:number, milestones:number[], count:number}}
+ */
+export function reconcileDexMilestone(state) {
+  const out = { granted: 0, coins: 0, milestones: [], count: 0 };
+  if (!state || !state.pokemon || !Array.isArray(state.pokemon.pokedex)) return out;
+  const { unit, coins } = dexMilestoneConfig(state);
+  const count = state.pokemon.pokedex.length;
+  out.count = count;
+  out.coins = coins;
+  const current = dexMilestoneFloor(count, unit);
+  if (!state.dexMilestone || typeof state.dexMilestone !== 'object') state.dexMilestone = { reached: current };
+  let reached = Math.max(0, Math.round(Number(state.dexMilestone.reached) || 0));
+  if (reached % unit !== 0 || reached > current) reached = current;
+  if (current > reached) {
+    const steps = Math.round((current - reached) / unit);
+    for (let i = 1; i <= steps; i += 1) {
+      const milestone = reached + unit * i;
+      if (coins > 0) {
+        state.coins = coinBalance(state) + coins;
+        out.granted += coins;
+        out.milestones.push(milestone);
+        history.addItem(state, {
+          kind: 'item_get',
+          name: `도감 ${milestone}마리 달성 보너스`,
+          emoji: '🏅',
+          qty: 1,
+          coins,
+          itemId: null,
+          source: 'dex_milestone',
+          note: `도감 ${milestone}마리 달성`,
+        });
+      }
+    }
+    reached = current;
+  }
+  state.dexMilestone.reached = reached;
+  return out;
+}
+
+/** 부모님 설정 — 단위·코인을 바꾸고 기준점을 현재 도감 수 이하로 맞춘다(소급 지급 없음) */
+export function setDexMilestoneSettings(state, opts = {}) {
+  if (!state) return { unit: DEX_MILESTONE_UNIT_DEFAULT, coins: DEX_MILESTONE_COINS_DEFAULT };
+  if (!state.settings || typeof state.settings !== 'object') state.settings = {};
+  if (opts.unit !== undefined) state.settings.dexMilestoneUnit = clampDexUnit(opts.unit, state.settings.dexMilestoneUnit || DEX_MILESTONE_UNIT_DEFAULT);
+  if (opts.coins !== undefined) state.settings.dexMilestoneCoins = clampDexCoins(opts.coins, state.settings.dexMilestoneCoins ?? DEX_MILESTONE_COINS_DEFAULT);
+  rebaseDexMilestone(state);
+  return dexMilestoneConfig(state);
 }
 
 /* ── 구매 ───────────────────────────────────────── */

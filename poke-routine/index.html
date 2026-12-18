@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="포켓루틴">
-<link rel="stylesheet" href="css/app.css?v=20261218a">
+<link rel="stylesheet" href="css/app.css?v=20261218b">
 </head>
 <body data-view="today">
 <a class="skip-link" href="#checklist">본문으로 건너뛰기</a>
@@ -27,8 +27,8 @@
     <div class="topbar-mid">
       <span class="today-date" id="headerDate">—</span>
       <span class="streak" id="headerStreak" title="연속 달성">🔥 0일 연속</span>
-      <!-- 지금 화면이 실제로 불러온 웹앱 버전 — 웹뷰 모드에서는 main.js 가 `v1.5.9 · 웹뷰` 로 바꾼다 -->
-      <span class="app-ver" id="appVer" title="웹앱 버전">v1.5.9</span>
+      <!-- 지금 화면이 실제로 불러온 웹앱 버전 — 웹뷰 모드에서는 main.js 가 `v1.5.10 · 웹뷰` 로 바꾼다 -->
+      <span class="app-ver" id="appVer" title="웹앱 버전">v1.5.10</span>
     </div>
     <div class="topbar-actions">
       <button type="button" class="btn ghost lock-btn" id="btnParentLock" aria-pressed="false" aria-label="부모님 잠금 — 눌러서 잠금 해제"><span class="lock-ico" aria-hidden="true">🔒</span> <span class="btn-label lock-label">부모님 잠금</span><span class="lock-short" aria-hidden="true">잠금</span></button>
@@ -233,6 +233,26 @@
         <small class="hint" id="growthHint">하루 루틴을 모두 채우면 100 XP — 하루에 1마리를 도감에 등록해요.</small>
       </div>
 
+      <div class="field dex-milestone-field" id="dexMilestoneField">
+        <span class="field-label">도감 마일스톤 보너스</span>
+        <label class="inline-num">도감 <input id="setDexUnit" class="input num" type="number" min="1" max="100" step="1" inputmode="numeric" aria-label="도감 마일스톤 마리 수 단위"> 마리마다</label>
+        <label class="inline-num">+<input id="setDexCoins" class="input num" type="number" min="0" max="10000" step="50" inputmode="numeric" aria-label="도감 마일스톤 보너스 코인"> 🪙</label>
+        <div class="preset-row" id="dexUnitPresets" role="group" aria-label="도감 단위 빠른 선택">
+          <button type="button" data-unit="5">5마리</button>
+          <button type="button" data-unit="10">10마리</button>
+          <button type="button" data-unit="15">15마리</button>
+          <button type="button" data-unit="20">20마리</button>
+        </div>
+        <div class="preset-row" id="dexCoinPresets" role="group" aria-label="보너스 코인 빠른 선택">
+          <button type="button" data-coins="0">끄기</button>
+          <button type="button" data-coins="50">50</button>
+          <button type="button" data-coins="100">100</button>
+          <button type="button" data-coins="200">200</button>
+          <button type="button" data-coins="300">300</button>
+        </div>
+        <small class="hint" id="dexMilestoneHint">도감이 10마리, 20마리, 30마리… 늘 때마다 +200 코인을 드려요. 0이면 꺼져요.</small>
+      </div>
+
       <label class="switch-row">
         <span class="field-label">효과음</span>
         <input id="setSound" class="switch" type="checkbox">
@@ -315,7 +335,7 @@
     <div class="setting-block about">
       <h3>정보</h3>
       <p class="sub">
-        포켓루틴(PokéRoutine) v1.5.9 · MIT License<br>
+        포켓루틴(PokéRoutine) v1.5.10 · MIT License<br>
         포켓몬 데이터와 스프라이트는 <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a> ·
         <a href="https://github.com/PokeAPI/sprites" target="_blank" rel="noopener">PokeAPI/sprites</a>에서 실행 중에 불러옵니다.
         저장소에는 포켓몬 이미지나 도감 데이터를 포함하지 않습니다.<br>
@@ -351,6 +371,6 @@
   <p style="padding:24px;text-align:center">포켓루틴을 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</p>
 </noscript>
 
-<script type="module" src="js/main.js?v=20261218a"></script>
+<script type="module" src="js/main.js?v=20261218b"></script>
 </body>
 </html>

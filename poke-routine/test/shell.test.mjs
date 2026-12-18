@@ -159,24 +159,45 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.5.9');
-  assert.match(html, /css\/app\.css\?v=20261218a/);
-  assert.match(html, /js\/main\.js\?v=20261218a/);
-  assert.match(html, /v1\.5\.9/);
+  assert.equal(pkg.version, '1.5.10');
+  assert.match(html, /css\/app\.css\?v=20261218b/);
+  assert.match(html, /js\/main\.js\?v=20261218b/);
+  assert.match(html, /v1\.5\.10/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v32';/);
+  assert.match(swJs, /const VERSION = 'v33';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.5\.9</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.5\.9'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.5\.10</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.5\.10'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
   assert.match(cssRules, /\.app-ver\{/);
+});
+
+/* ── v1.5.10: 도감 마일스톤 보너스 설정 · 인스턴트 2배 XP ── */
+t('설정의 부모님 전용 영역에 도감 마일스톤 설정(단위·코인)이 있다', () => {
+  const settingsView = html.slice(html.indexOf('id="settingsView"'), html.indexOf('</main>'));
+  const growthBlock = settingsView.slice(settingsView.indexOf('성장 설정'), settingsView.indexOf('고정 루틴'));
+  assert.match(growthBlock, /id="setDexUnit"/, '단위 입력이 성장 설정 안에 있어야 한다');
+  assert.match(growthBlock, /id="setDexCoins"/, '코인 입력이 성장 설정 안에 있어야 한다');
+  assert.match(growthBlock, /dexUnitPresets/);
+  assert.match(growthBlock, /dexCoinPresets/);
+  const settingsJs = read('js/settings.js');
+  assert.match(settingsJs, /lock\.requireParent\(DEX_PARENT_MSG\)/, '도감 마일스톤 설정은 부모님 잠금을 거쳐야 한다');
+  assert.match(settingsJs, /shop\.setDexMilestoneSettings/);
+});
+
+t('인스턴트 할일 추가 시트에 ⭐ 2배 XP 토글이 있다', () => {
+  const uiJs = read('js/ui.js');
+  const addSheet = uiJs.slice(uiJs.indexOf('export async function openAddItem'), uiJs.indexOf('/* ── 기록 보기'));
+  assert.match(addSheet, /id="addDouble"/, '2배 XP 체크박스가 인스턴트 추가 시트에 있어야 한다');
+  assert.match(addSheet, /⭐ 2배 XP/);
+  assert.match(addSheet, /doubleXp/);
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

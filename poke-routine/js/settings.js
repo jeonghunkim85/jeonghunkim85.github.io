@@ -4,6 +4,7 @@ import * as game from './game.js';
 import * as store from './store.js';
 import * as lock from './lock.js';
 import * as sync from './sync.js';
+import * as shop from './shop.js';
 import { $sel, $all, esc, daysLabel, WEEKDAYS, dateKey, formatDateLong } from './util.js';
 import { toast, openSheet, closeSheet, confirmSheet } from './ui-kit.js';
 
@@ -35,6 +36,7 @@ export function renderSettings() {
   const sound = $sel('#setSound');
   if (sound) sound.checked = st.settings.soundEnabled !== false;
 
+  renderDexMilestoneBlock();
   renderLockBlock();
   renderDriveBlock();
   renderRoutineList();
@@ -60,6 +62,28 @@ export function renderSettings() {
 }
 
 function St(v) { return String(v); }
+
+/* 도감 마일스톤 보너스 — 부모님이 단위(마리)와 보너스 코인을 정한다 */
+function renderDexMilestoneBlock() {
+  const st = state();
+  if (!st) return;
+  const cfg = shop.dexMilestoneConfig(st);
+  const unitEl = $sel('#setDexUnit');
+  if (unitEl && document.activeElement !== unitEl) unitEl.value = String(cfg.unit);
+  const coinsEl = $sel('#setDexCoins');
+  if (coinsEl && document.activeElement !== coinsEl) coinsEl.value = String(cfg.coins);
+  $all('#dexUnitPresets [data-unit]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.unit) === cfg.unit ? 'true' : 'false'));
+  $all('#dexCoinPresets [data-coins]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.coins) === cfg.coins ? 'true' : 'false'));
+  const hint = $sel('#dexMilestoneHint');
+  if (hint) {
+    const count = shop.dexCount(st);
+    if (cfg.coins <= 0) {
+      hint.textContent = `지금은 꺼져 있어요. 코인을 1 이상으로 정하면 도감이 ${cfg.unit}마리 늘 때마다 보너스를 드려요. (지금 도감 ${count}마리)`;
+    } else {
+      hint.textContent = `지금 도감 ${count}마리 · 다음 보너스는 ${shop.nextDexMilestone(count, cfg.unit)}마리 달성 때 +${cfg.coins} 🪙 (${cfg.unit}마리마다)`;
+    }
+  }
+}
 
 function renderLockBlock() {
   const unlocked = lock.isUnlocked();
@@ -440,6 +464,51 @@ export function bindSettings() {
     sound.addEventListener('change', () => {
       state().settings.soundEnabled = sound.checked;
       refresh();
+    });
+  }
+
+  /* ── 도감 마일스톤 보너스 설정 — 부모님만 바꿀 수 있다 ── */
+  const DEX_PARENT_MSG = '도감 마일스톤 보너스 설정은 부모님만 바꿀 수 있어요.';
+  const applyDexMilestone = async (opts) => {
+    if (!(await lock.requireParent(DEX_PARENT_MSG))) { renderSettings(); return; }
+    const cfg = shop.setDexMilestoneSettings(state(), opts);
+    refresh();
+    toast(cfg.coins > 0
+      ? `도감 ${cfg.unit}마리마다 +${cfg.coins} 🪙 보너스로 설정했어요`
+      : '도감 마일스톤 보너스를 껐어요', { kind: 'ok', ms: 3200 });
+  };
+  const dexUnit = $sel('#setDexUnit');
+  if (dexUnit) {
+    dexUnit.addEventListener('change', () => {
+      const raw = dexUnit.value.trim();
+      const v = Number(raw);
+      if (!raw || !Number.isFinite(v)) { renderDexMilestoneBlock(); return; }
+      applyDexMilestone({ unit: v });
+    });
+  }
+  const dexCoins = $sel('#setDexCoins');
+  if (dexCoins) {
+    dexCoins.addEventListener('change', () => {
+      const raw = dexCoins.value.trim();
+      const v = Number(raw);
+      if (!raw || !Number.isFinite(v)) { renderDexMilestoneBlock(); return; }
+      applyDexMilestone({ coins: v });
+    });
+  }
+  const dexUnitPresets = $sel('#dexUnitPresets');
+  if (dexUnitPresets) {
+    dexUnitPresets.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-unit]');
+      if (!b) return;
+      applyDexMilestone({ unit: Number(b.dataset.unit) });
+    });
+  }
+  const dexCoinPresets = $sel('#dexCoinPresets');
+  if (dexCoinPresets) {
+    dexCoinPresets.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-coins]');
+      if (!b) return;
+      applyDexMilestone({ coins: Number(b.dataset.coins) });
     });
   }
 

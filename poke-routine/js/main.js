@@ -138,14 +138,27 @@ function pushWidgetState() {
   }
 }
 
-/* ── 전체 갱신 ──────────────────────────────────── */
+/* 도감 마일스톤 보너스 알림 — "🎉 도감 10마리 달성! +200 코인" (한 번에 여러 단위를 넘으면 차례로) */
+function notifyDexMilestone(res, delay = 1500) {
+  if (!res || !Array.isArray(res.milestones) || !res.milestones.length) return;
+  const coins = Math.round(Number(res.coins) || 0);
+  if (!(coins > 0)) return;
+  const msgs = res.milestones.map((m) => `🎉 도감 ${m}마리 달성! +${coins} 코인`);
+  setTimeout(() => {
+    msgs.forEach((msg, i) => setTimeout(() => toast(msg, { kind: 'ok', ms: 3600 }), i * 700));
+  }, delay);
+}
+
+/* ── 전체 갱신 ────────────────────────────────────── */
 function refreshAll(opts = {}) {
   const st = getState();
   if (!st) return;
   ensureTodayLog();
-  game.migrateDexStages(st);
+  /* 기존 세이브 보정으로 도감 항목이 늘어난 순간은 마일스톤 소급 지급으로 이어지지 않게 기준만 다시 잡는다 */
+  if (game.migrateDexStages(st) > 0) shop.rebaseDexMilestone(st);
   const events = game.reconcileProgression(st);
   const coins = shop.reconcileCoins(st);
+  const dexBonus = shop.reconcileDexMilestone(st);
   store.saveState(st);
   render();
   lock.renderLockUI();
@@ -159,6 +172,7 @@ function refreshAll(opts = {}) {
     }
   }
   notifyGoalBonus(coins);
+  notifyDexMilestone(dexBonus, 2000);
   const cur = st.pokemon.current;
   if (cur && !cur.speciesId) ensureEgg(false);
 }
@@ -195,8 +209,8 @@ export function bindNativeBridge() {
 /* ── 버전 배지 ─────────────────────────────────────
    상단 오른쪽에 지금 화면이 실제로 불러온 웹앱 버전을 아주 작게 보여 준다.
    안드로이드 앱의 웹뷰 모드(`AndroidScreenBridge` 가 있는 경우)에서는 `v1.5.9 · 웹뷰` 로,
-   일반 브라우저에서는 `v1.5.9` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
-export const APP_VERSION = '1.5.9';
+   일반 브라우저에서는 `v1.5.10` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
+export const APP_VERSION = '1.5.10';
 
 export function showVersionBadge() {
   const el = $sel('#appVer');
@@ -218,9 +232,10 @@ function start() {
 
   const rolled = rollover();
   ensureTodayLog();
-  game.migrateDexStages(st);
+  if (game.migrateDexStages(st) > 0) shop.rebaseDexMilestone(st);
   game.reconcileProgression(st);
   const coins = shop.reconcileCoins(st);
+  const dexBonus = shop.reconcileDexMilestone(st);
   store.saveState(st);
 
   bindUI();
@@ -230,8 +245,9 @@ function start() {
   render();
   lock.renderLockUI();
   pushWidgetState();
-  /* 앱을 열 때 뒤늦게 정산된 목표 달성 보너스도 알린다(화면이 그려진 뒤에) */
+  /* 앱을 열 때 뒤늦게 정산된 목표 달성 보너스·도감 마일스톤도 알린다(화면이 그려진 뒤에) */
   notifyGoalBonus(coins, 1200);
+  notifyDexMilestone(dexBonus, 2400);
   if (location.hash === '#dex') setView('dex');
   if (location.hash === '#settings') setView('settings');
   ensureEgg(true);

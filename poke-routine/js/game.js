@@ -544,6 +544,8 @@ export function buildLog(state, key, carried = []) {
       deadline: c.deadline || null,
       isAdHoc: true,
       carryOver: true,
+      /* 이월된 할 일도 ⭐ 2배 XP 설정을 그대로 이어 받는다 */
+      doubleXp: !!c.doubleXp,
       status: 'pending',
       completedAt: null,
       xpEarned: 0,
