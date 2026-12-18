@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.0.13 — 도감 마일스톤 보너스·인스턴트 2배 XP)
+# 포켓루틴 안드로이드 앱 (v2.1.0 — ⚔️ 배틀: 관장전·챔피언전·연습)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 20 / versionName 2.0.13** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 21 / versionName 2.1.0** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -12,14 +12,15 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `MainActivity.kt` | Compose 호스트 — 폰은 하단 탭, 태블릿은 좌측 레일(오늘·월별·기록·도감·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
-| `PokeApp.kt` | 앱 시작 — PokéAPI 캐시 로드, Coil 이 GIF 를 재생하도록 설정 |
-| `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다 |
+| `MainActivity.kt` | Compose 호스트 — 폰은 하단 탭, 태블릿은 좌측 레일(오늘·월별·기록·도감·⚔️배틀·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
+| `PokeApp.kt` | 앱 시작 — PokéAPI 캐시·배틀 번들(assets/battle-data.json) 로드, Coil 이 GIF 를 재생하도록 설정 |
+| `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다. ⚔️ 배틀 세션·연출·정산도 여기서 |
 | `ui/TodayScreen.kt` | 포켓몬 스테이지 카드(움직이는 스프라이트·XP 바·말풍선) + 오늘의 체크리스트 |
 | `ui/RecordScreen.kt` | 월별 달력(날짜별 달성률·⭐) + 선택 날짜 상세, 부모님 잠금 시 과거 소급 수정 |
 | `ui/HistoryScreen.kt` | 📜 활동 기록 — 아이템 획득·사용·되팔기와 포켓몬 획득을 오늘·어제·그제 날짜별로(부모님 잠금 없이) |
 | `ui/DexScreen.kt` | 도감 — 세대·이로치·이름/번호 필터, 상세(타입·진화 라인) |
-| `ui/SettingsScreen.kt` | 화면 모드(네이티브/웹뷰)·성장 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
+| `ui/BattleScreen.kt` | ⚔️ 배틀 — 로비(난이도·6슬롯 파티·추천 자동 편성·도감 그리드·상성 힌트) · 배틀(기술 4버튼·교체·배속) · 결과(코인·배지·생존) |
+| `ui/SettingsScreen.kt` | 화면 모드(네이티브/웹뷰)·성장 설정·⚔️ 배틀 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
 | `ui/TabletLayout.kt` | 태블릿 분기 규칙(폰 < 600dp 그대로, ≥ 600dp 레일, ≥ 900dp 2·3단) — 순수 함수 |
 | `ui/TabletRail.kt` | 태블릿 좌측 `NavigationRail` + 몬스터볼 표식(코인·사탕·부모님 잠금·저장 시각) |
 | `ui/WeekStats.kt` | '이번 주 달성률' 카드 값(월~일 7칸·평균·⭐) — 순수 함수 |
@@ -29,14 +30,17 @@
 | `ui/PokeTab.kt` / `ui/ScreenMode.kt` | 탭 정의(폰 라벨·레일 짧은 이름) / 화면 모드 저장(SharedPreferences) |
 | `ui/Dialogs.kt` | PIN 패드, 루틴 편집, 오늘만 할 일, 항목 메뉴, 부화·진화·졸업 연출, 불러오기 미리보기 |
 | `ui/ShopDialog.kt` | 상점·가방 — 사고, 쓰고, 구매가 100% 되팔기 |
-| `data/Models.kt` | 세이브 모델(웹 `store.js` 와 1:1 필드) |
+| `data/Models.kt` | 세이브 모델(웹 `store.js` 와 1:1 필드) — v2 `settings.battle`·`battle` 블록 포함 |
 | `data/SaveCodec.kt` | 세이브 JSON 정규화·내보내기·검증(웹 `normalizeState`/`buildExport`/`validateSave` 포팅) |
+| `data/BattleSchema.kt` | ⚔️ 배틀 설정·배틀 블록 기본값·범위 보정(웹 `makeBattleSettings`/`makeBattleState` 의 순수 규칙) |
 | `data/SaveStore.kt` | 기기 저장(파일) — 임시 파일에 쓰고 바꿔치기 |
 | `data/LegacyMigration.kt` | v1.0.x(WebView)의 localStorage 세이브를 첫 실행 때 한 번 가져오기 |
 | `data/Util.kt` | 날짜·시간·요일·숫자 도우미(웹 `util.js`) |
 | `game/Game.kt` | XP 계산·성장 단계·도감 등록·소급 지급·날짜 전환 규칙(웹 `game.js`) |
 | `game/Shop.kt` | 코인·상점·가방(웹 `shop.js`) |
-| `game/History.kt` | 활동 기록 쌓기·보관 규칙·날짜 묶음(웹 `history.js`) |
+| `game/History.kt` | 활동 기록 쌓기·보관 규칙·날짜 묶음(웹 `history.js`) — `battle` 기록 종류 포함 |
+| `game/BattleData.kt` | ⚔️ 배틀 번들(`assets/battle-data.json`) 로더 — 기술 938종·18타입 상성표·관장 4인·챔피언·연습 팀·폴백 기술 |
+| `game/Battle.kt` | ⚔️ 배틀 엔진(웹 `battle.js` 포팅) — 50레벨 스탯·상성·데미지·랭크·상태이상·AI·도전권·보상·추천 편성·정산 |
 | `net/PokeApi.kt` | PokéAPI 런타임 로딩 + `filesDir/pokeapi/cache.json` 디스크 캐시, 알 종 뽑기·진화 라인 확정 |
 | `drive/DriveAuth.kt` | Google 계정 승인 — Google 권장 Android 방식(`AuthorizationClient`, play-services-auth) |
 | `drive/DriveSync.kt` | Drive 실행부 — 찾기/만들기/덮어쓰기/내려받기, 토큰 보관(메모리), 401 재시도 |
@@ -45,10 +49,13 @@
 | `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
 | `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
-## 웹앱(v1.5.3)과의 호환
+## 웹앱(v1.6.0)과의 호환
 
 - **세이브 JSON**: 웹앱이 내보내는 `poke-routine-save-*.json` 과 Drive `appDataFolder` 의 `poke-routine-save.json` 을
-  필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마(version 1)·필드 이름·정규화 규칙이 같습니다.
+  필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마 **v2**·필드 이름·정규화 규칙이 같습니다.
+  v1 세이브는 불러올 때 `settings.battle`(켜짐·목표 달성 시·2장·40🪙·연습 OFF)과 빈 `battle` 블록을 채워 v2로 올립니다.
+  `battle` 블록 = `date`·`usedToday`·`coinsToday`·`winsToday`·`lossesToday`·`badges`·`trophy`·`party`·`moveCache`·`recent`(최대 20).
+  웹앱·안드로이드·Drive·웹뷰 모드가 같은 `battle` 블록을 주고받으며, 배지·트로피·전적·파티·기술 캐시가 양쪽에서 그대로 보입니다.
   PIN(`security`)·동기화 설정(`sync`)은 웹앱처럼 **내보내기에서 빠지고 기기 저장에만** 남습니다.
 - **게임 규칙**: 하루 예산 100 XP(여유롭게 40 / 빠르게 200), 항목당 XP = 예산 ÷ 목표 개수, 지각 70%,
   ⭐2배 XP, 하루 XP 상한 없음, 30/60/85/100% 단계, 1 XP = 1 코인, 100% +30 코인 +🍬 사탕 1개,
@@ -86,9 +93,20 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 158개입니다** (`DexMilestoneTest.kt` 12개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP), `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 191개입니다** (`BattleTest.kt` 33개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 12개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 12개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침·웹뷰 MATCH_PARENT·`?t=` 주소·about:blank 제외).
+
+## ⚔️ 배틀 — v2.1.0 (웹앱 v1.6.0과 같은 규칙·세이브)
+
+- **진입**: 오늘 화면 머리말의 `🎟 N` 도전권 칩과 `⚔️ 배틀!` 버튼, 하단 탭·태블릿 레일의 `⚔️ 배틀` 탭. 배틀 기능을 끄면 탭·버튼·기록 표시가 사라지고 진행 중 배틀은 종료됩니다(배지·전적은 보존). 도감이 비면 배틀 대신 알 안내.
+- **로비**: 관장전 3:3(승리 +15🪙·첫 승리 배지) · 챔피언전 6:6(승리 +25🪙·첫 승리 트로피) · 연습 3:3(부모님 설정에서 허용할 때만, 도전권 0·보상 0·기술 예고). 6슬롯 파티 편성(▲▼✕·`✨ 추천 자동 편성`·도감 그리드 등급 필터·상대 기준 상성 힌트), 파티는 도감 key 로 세이브 `battle.party` 에 저장됩니다.
+- **배틀 화면**: 몬스터볼 잔여·HP 바·타입/성격/반짝 수호 칩·상태이상·기술 4버튼(상성 배지·PP·자속 ×1.5·추천 강조)·교체 시트·배속 1×/2×/빠름·그만두기(연습은 바로, 도전은 확인 후 패배 처리)·연습 기술 예고.
+- **결과**: 코인(하루 상한 40🪙에서 자름)·새 배지/트로피·생존 현황·오늘 전적, 다시 도전/파티 바꾸기/오늘 할 일로. `📜 기록`에 `⚔️ 배틀` 종류로 `관장전 승리 · 갸라도스 ✨ 외 1마리 vs 불꽃이 · 8턴 · +15 🪙` 처럼 남습니다.
+- **부모님 설정 → ⚔️ 배틀 설정**: 기능 ON/OFF · 도전권 지급 방식(목표 달성 시 기본 / 체크 1개당) · 하루 최대 도전권 1~5장(기본 2) · 하루 배틀 코인 상한 0~100🪙(기본 40, 10단위, 0이면 보상 없는 재미 모드) · 연습 모드 허용(기본 OFF).
+- **배틀 데이터**: 웹앱과 같은 파일 `assets/battle-data.json`(체크섬 `sha256:63e4a35f…`)을 앱 시작 때 읽습니다. 포켓몬별 타입·종족값·대표 기술 4개는 PokéAPI `/pokemon/{id}` 에서 처음 한 번 불러와 `filesDir/pokeapi/cache.json` 에 캐시하고, 대표 기술 4개는 세이브 `battle.moveCache` 에도 남겨 오프라인 폴백에 씁니다(실패하면 타입별 폴백 기술).
+- **검증**: 안드로이드 단위 테스트 **191개 전부 통과**(기존 158 + `BattleTest` 33). APK versionCode 21 / versionName 2.1.0, 기존과 같은 서명(SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`).
+- 기존 세이브(v1)·웹앱 v1.6.0 이 쓴 세이브(v2)를 그대로 읽고 다시 씁니다. 웹 세이브 픽스처 `web-save-sample.json`·`web-save-default.json` 은 v1.6.0 형식(v2)으로 갱신하고, 웹앱이 직접 정산한 배틀 기록 픽스처 `web-save-battle.json` 을 추가했습니다.
 
 ## 도감 마일스톤 보너스·인스턴트 2배 XP — v2.0.13
 

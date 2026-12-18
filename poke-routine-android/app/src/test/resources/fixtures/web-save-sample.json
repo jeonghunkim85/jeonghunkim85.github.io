@@ -1,12 +1,19 @@
 {
-  "version": 1,
-  "exportedAt": "2026-12-17T10:10:16.361Z",
+  "version": 2,
+  "exportedAt": "2026-12-18T11:53:14.730Z",
   "settings": {
     "dailyGoalCount": 5,
     "growthMode": "evolve",
     "soundEnabled": true,
     "dexMilestoneUnit": 10,
-    "dexMilestoneCoins": 200
+    "dexMilestoneCoins": 200,
+    "battle": {
+      "enabled": true,
+      "ticketMode": "goal",
+      "maxTickets": 2,
+      "dailyCoinCap": 40,
+      "practice": false
+    }
   },
   "routines": [
     {
@@ -533,6 +540,18 @@
       "pokemonId": "pk_fixture1"
     }
   ],
+  "battle": {
+    "date": "2026-12-14",
+    "usedToday": 0,
+    "coinsToday": 0,
+    "winsToday": 0,
+    "lossesToday": 0,
+    "badges": [],
+    "trophy": false,
+    "party": [],
+    "moveCache": {},
+    "recent": []
+  },
   "meta": {
     "activeDate": "2026-12-14"
   }

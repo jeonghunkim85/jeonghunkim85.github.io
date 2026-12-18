@@ -93,6 +93,21 @@ class SaveCompatTest {
         assertEquals(1, st.history[2].stage)
         assertTrue(st.history[2].isNew)
         assertEquals("pk_fixture1", st.history[2].pokemonId)
+
+        /* ⚔️ 배틀(v2) — 웹앱 v1.6.0 이 내보낸 기본 설정·배틀 블록 */
+        assertTrue(st.settings.battle.enabled)
+        assertEquals("goal", st.settings.battle.ticketMode)
+        assertEquals(2, st.settings.battle.maxTickets)
+        assertEquals(40, st.settings.battle.dailyCoinCap)
+        assertFalse(st.settings.battle.practice)
+        assertEquals("2026-12-14", st.battle.date)
+        assertEquals(0, st.battle.usedToday)
+        assertEquals(0, st.battle.coinsToday)
+        assertTrue(st.battle.badges.isEmpty())
+        assertFalse(st.battle.trophy)
+        assertTrue(st.battle.party.isEmpty())
+        assertTrue(st.battle.moveCache.isEmpty())
+        assertTrue(st.battle.recent.isEmpty())
     }
 
     @Test
@@ -255,6 +270,14 @@ class SaveCompatTest {
         assertEquals(0, st.coins)
         assertEquals(0, st.pokemon.pokedex.size)
         assertEquals(null, st.pokemon.current)
+        /* v1.6.0 기본 세이브 — 스키마 v2 와 배틀 기본값 */
+        assertEquals(2, st.version)
+        assertTrue(st.settings.battle.enabled)
+        assertEquals("goal", st.settings.battle.ticketMode)
+        assertEquals(2, st.settings.battle.maxTickets)
+        assertEquals(40, st.settings.battle.dailyCoinCap)
+        assertFalse(st.settings.battle.practice)
+        assertEquals(st.meta.activeDate, st.battle.date)
         val today = st.meta.activeDate
         Game.ensureTodayLog(st, today)
         val s = Game.dayStats(st, today)

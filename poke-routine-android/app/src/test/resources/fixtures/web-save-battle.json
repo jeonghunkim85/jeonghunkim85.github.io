@@ -1,0 +1,368 @@
+{
+  "version": 2,
+  "exportedAt": "2026-12-18T12:00:31.889Z",
+  "settings": {
+    "dailyGoalCount": 0,
+    "growthMode": "evolve",
+    "soundEnabled": true,
+    "dexMilestoneUnit": 10,
+    "dexMilestoneCoins": 200,
+    "battle": {
+      "enabled": true,
+      "ticketMode": "goal",
+      "maxTickets": 2,
+      "dailyCoinCap": 40,
+      "practice": false
+    }
+  },
+  "routines": [
+    {
+      "id": "rt_mxsxsdxrq3cq5",
+      "title": "아침에 일찍 일어나기",
+      "emoji": "⏰",
+      "deadline": "07:50",
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-18T12:00:31.887Z"
+    },
+    {
+      "id": "rt_mxsxsdxrjylrp",
+      "title": "수학 1 페이지",
+      "emoji": "✏️",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-18T12:00:31.887Z"
+    },
+    {
+      "id": "rt_mxsxsdxrhlzrl",
+      "title": "영어(라즈) 1권",
+      "emoji": "📚",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-18T12:00:31.887Z"
+    },
+    {
+      "id": "rt_mxsxsdxrq0d76",
+      "title": "줄넘기 20회",
+      "emoji": "🏃",
+      "deadline": null,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-18T12:00:31.887Z"
+    },
+    {
+      "id": "rt_mxsxsdxrcukoh",
+      "title": "샤워하기",
+      "emoji": "🚿",
+      "deadline": "21:30",
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "active": true,
+      "doubleXp": false,
+      "createdAt": "2026-12-18T12:00:31.887Z"
+    }
+  ],
+  "dailyLogs": {
+    "2026-12-18": {
+      "date": "2026-12-18",
+      "items": [
+        {
+          "id": "it_mxsxsdxstlx3q",
+          "routineId": "rt_mxsxsdxrq3cq5",
+          "title": "아침에 일찍 일어나기",
+          "emoji": "⏰",
+          "deadline": "07:50",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0
+        },
+        {
+          "id": "it_mxsxsdxsxehr7",
+          "routineId": "rt_mxsxsdxrjylrp",
+          "title": "수학 1 페이지",
+          "emoji": "✏️",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0
+        },
+        {
+          "id": "it_mxsxsdxsedk3l",
+          "routineId": "rt_mxsxsdxrhlzrl",
+          "title": "영어(라즈) 1권",
+          "emoji": "📚",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0
+        },
+        {
+          "id": "it_mxsxsdxsvp9kw",
+          "routineId": "rt_mxsxsdxrq0d76",
+          "title": "줄넘기 20회",
+          "emoji": "🏃",
+          "deadline": null,
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0
+        },
+        {
+          "id": "it_mxsxsdxsamn1o",
+          "routineId": "rt_mxsxsdxrcukoh",
+          "title": "샤워하기",
+          "emoji": "🚿",
+          "deadline": "21:30",
+          "isAdHoc": false,
+          "carryOver": false,
+          "doubleXp": false,
+          "status": "done",
+          "completedAt": null,
+          "xpEarned": 0,
+          "xpMax": 0
+        }
+      ],
+      "goal": 0,
+      "goalAchieved": false,
+      "confirmed": false,
+      "createdAt": "2026-12-18T12:00:31.888Z"
+    }
+  },
+  "pokemon": {
+    "current": null,
+    "pokedex": [
+      {
+        "key": "130-s",
+        "id": "dx_fix1",
+        "speciesId": 130,
+        "dexNo": 130,
+        "name": "갸라도스",
+        "finalId": 130,
+        "isShiny": true,
+        "nature": "명랑",
+        "generation": 1,
+        "hatchedAt": "2026-12-10",
+        "graduatedAt": "2026-12-12",
+        "lastGraduatedAt": "2026-12-12",
+        "chainIds": [
+          129,
+          130
+        ],
+        "names": [
+          "잉어킹",
+          "갸라도스"
+        ],
+        "count": 2,
+        "stage": 2,
+        "stageCount": 2,
+        "firstSeenAt": "2026-12-10",
+        "lastSeenAt": "2026-12-12",
+        "source": "graduate"
+      },
+      {
+        "key": "94",
+        "id": "dx_fix2",
+        "speciesId": 94,
+        "dexNo": 94,
+        "name": "팬텀",
+        "finalId": 94,
+        "isShiny": false,
+        "nature": "조심",
+        "generation": 1,
+        "hatchedAt": "2026-12-11",
+        "graduatedAt": "2026-12-13",
+        "lastGraduatedAt": "2026-12-13",
+        "chainIds": [
+          92,
+          93,
+          94
+        ],
+        "names": [
+          "고오스",
+          "고우스트",
+          "팬텀"
+        ],
+        "count": 1,
+        "stage": 3,
+        "stageCount": 3,
+        "firstSeenAt": "2026-12-11",
+        "lastSeenAt": "2026-12-13",
+        "source": "graduate"
+      }
+    ]
+  },
+  "coins": 100,
+  "bag": {
+    "candy": 0,
+    "mint": 0,
+    "eggNormal": 0,
+    "eggGreat": 0,
+    "eggRare": 0
+  },
+  "shinyCharm": false,
+  "dexMilestone": {
+    "reached": 0
+  },
+  "history": [
+    {
+      "id": "hi_mxsxsdxsqxi66",
+      "at": "2026-12-18T12:00:31.888Z",
+      "date": "2026-12-18",
+      "time": "21:00",
+      "kind": "battle",
+      "name": "관장전 승리",
+      "emoji": "⚔️",
+      "qty": 1,
+      "coins": 0,
+      "xp": 0,
+      "itemId": null,
+      "speciesId": null,
+      "stage": 0,
+      "isNew": false,
+      "isShiny": false,
+      "source": "battle",
+      "note": "갸라도스 ✨ 외 1마리 vs 불꽃이 · 8턴",
+      "pending": false,
+      "pokemonId": null
+    }
+  ],
+  "battle": {
+    "date": "2026-12-18",
+    "usedToday": 2,
+    "coinsToday": 40,
+    "winsToday": 3,
+    "lossesToday": 1,
+    "badges": [
+      "fire"
+    ],
+    "trophy": true,
+    "party": [
+      "130-s",
+      "94"
+    ],
+    "moveCache": {
+      "94": [
+        "shadow-ball",
+        "dark-pulse",
+        "shadow-punch",
+        "hypnosis"
+      ],
+      "130": [
+        "aqua-tail",
+        "crunch",
+        "ice-fang",
+        "dragon-dance"
+      ]
+    },
+    "recent": [
+      {
+        "at": "2026-12-18T12:00:31.888Z",
+        "date": "2026-12-18",
+        "time": "21:00",
+        "tier": "gym",
+        "result": "win",
+        "turns": 8,
+        "coins": 0,
+        "party": [
+          "130-s",
+          "94"
+        ],
+        "survivors": 2,
+        "opponent": "불꽃이",
+        "opponentParty": [
+          37,
+          58,
+          59
+        ],
+        "badge": null
+      },
+      {
+        "at": "2026-12-18T10:00:00.000Z",
+        "date": "2026-12-18",
+        "time": "19:00",
+        "tier": "champion",
+        "result": "win",
+        "turns": 19,
+        "coins": 25,
+        "party": [
+          "130-s",
+          "94"
+        ],
+        "survivors": 1,
+        "opponent": "루틴 마스터",
+        "opponentParty": [
+          6,
+          9,
+          3,
+          149,
+          143,
+          65
+        ],
+        "badge": "trophy"
+      }
+    ]
+  },
+  "meta": {
+    "activeDate": "2026-12-18"
+  }
+}

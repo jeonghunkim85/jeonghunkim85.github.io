@@ -6,6 +6,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
+import io.github.jeonghunkim85.pokeroutine.game.BattleData
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 
 /**
@@ -16,6 +17,8 @@ class PokeApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         PokeApi.init(this)
+        /* ⚔️ 배틀 번들(기술 938종·상성표·관장 4인·챔피언·연습 상대) — assets/battle-data.json */
+        BattleData.init(this)
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

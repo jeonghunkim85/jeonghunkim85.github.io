@@ -9,5 +9,6 @@ enum class PokeTab(val label: String, val shortLabel: String, val icon: String) 
     RECORD("월별 기록", "월별", "📅"),
     HISTORY("기록", "기록", "📜"),
     DEX("도감", "도감", "📖"),
+    BATTLE("배틀", "배틀", "⚔️"),
     SETTINGS("설정", "설정", "⚙️"),
 }

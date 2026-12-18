@@ -48,6 +48,7 @@ import io.github.jeonghunkim85.pokeroutine.data.Routine
 import io.github.jeonghunkim85.pokeroutine.data.SaveCodec
 import io.github.jeonghunkim85.pokeroutine.ui.AddItemDialog
 import io.github.jeonghunkim85.pokeroutine.ui.AppViewModel
+import io.github.jeonghunkim85.pokeroutine.ui.BattleScreen
 import io.github.jeonghunkim85.pokeroutine.ui.ChecklistCard
 import io.github.jeonghunkim85.pokeroutine.ui.ConfirmDialog
 import io.github.jeonghunkim85.pokeroutine.ui.DexScreen
@@ -150,6 +151,23 @@ private fun AppRoot(vm: AppViewModel) {
         }
     }
 
+    /** 탭 이동 — ⚔️ 배틀은 기능이 켜져 있고 도감에 포켓몬이 있을 때만 연다(웹앱 ui.js 와 같은 규칙) */
+    fun selectTab(t: PokeTab) {
+        if (t == PokeTab.BATTLE) {
+            if (!vm.battleEnabled()) return
+            if (vm.state.pokemon.pokedex.isEmpty()) {
+                vm.say("알이 부화하면 배틀할 수 있어요")
+                return
+            }
+        }
+        tab = t
+    }
+
+    /* 배틀 기능이 꺼지면 배틀 탭에 머무르지 않는다 */
+    LaunchedEffect(vm.revision, tab) {
+        if (tab == PokeTab.BATTLE && !vm.battleEnabled()) tab = PokeTab.TODAY
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) {
             runCatching {
@@ -242,7 +260,7 @@ private fun AppRoot(vm: AppViewModel) {
                 TabletShell(
                     vm = vm,
                     tab = tab,
-                    onTab = { tab = it },
+                    onTab = { selectTab(it) },
                     actions = actions,
                     widthDp = widthDp,
                     wide = wide,
@@ -253,14 +271,14 @@ private fun AppRoot(vm: AppViewModel) {
                     containerColor = PokeColors.cream,
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
-                        /* 폰(< 600dp) 하단바 — v2.0.7 그대로 */
+                        /* 폰(< 600dp) 하단바 — ⚔️ 배틀 탭은 배틀 기능이 켜져 있을 때만 보인다 */
                         NavigationBar(containerColor = PokeColors.card, tonalElevation = 0.dp) {
-                            PokeTab.entries.forEach { t ->
+                            PokeTab.entries.filter { it != PokeTab.BATTLE || vm.battleEnabled() }.forEach { t ->
                                 NavigationBarItem(
                                     selected = tab == t,
-                                    onClick = { tab = t },
+                                    onClick = { selectTab(t) },
                                     icon = { Text(t.icon, fontSize = 17.sp) },
-                                    label = { Text(t.label, fontSize = 11.sp) },
+                                    label = { Text(t.label, fontSize = if (vm.battleEnabled()) 10.sp else 11.sp) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = PokeColors.yellowDeep,
                                         selectedTextColor = PokeColors.yellowDeep,
@@ -279,6 +297,7 @@ private fun AppRoot(vm: AppViewModel) {
                         a = actions,
                         tablet = false,
                         wide = false,
+                        onTab = { selectTab(it) },
                         modifier = Modifier.fillMaxSize().padding(padding).background(PokeColors.cream),
                     )
                 }
@@ -394,6 +413,7 @@ private fun TabletShell(
                 a = actions,
                 tablet = true,
                 wide = wide,
+                onTab = onTab,
                 modifier = Modifier.weight(1f).fillMaxHeight().background(PokeColors.cream),
             )
         }
@@ -411,6 +431,7 @@ private fun TabContent(
     a: ScreenActions,
     tablet: Boolean,
     wide: Boolean,
+    onTab: (PokeTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
@@ -427,7 +448,7 @@ private fun TabContent(
             return@Box
         }
         when (tab) {
-            PokeTab.TODAY -> TodayTab(vm, a, tablet, wide)
+            PokeTab.TODAY -> TodayTab(vm, a, tablet, wide, onBattle = { onTab(PokeTab.BATTLE) })
             PokeTab.RECORD -> ScrollPage(tablet, TabletLayout.CONTENT_MAX_DP) {
                 RecordScreen(vm, a.onUnlock, wide = wide)
             }
@@ -435,6 +456,7 @@ private fun TabContent(
                 HistoryScreen(vm)
             }
             PokeTab.DEX -> DexTab(vm, tablet, wide)
+            PokeTab.BATTLE -> BattleScreen(vm, onToday = { onTab(PokeTab.TODAY) })
             PokeTab.SETTINGS -> ScrollPage(tablet, TabletLayout.SETTINGS_MAX_DP) {
                 SettingsScreen(
                     vm = vm,
@@ -492,7 +514,7 @@ private fun DexTab(vm: AppViewModel, tablet: Boolean, wide: Boolean) {
  * · 가로 태블릿(≥ 900dp): 2단 — 왼쪽 스테이지 + 이번 주, 오른쪽 체크리스트(높이 채우고 목록만 스크롤).
  */
 @Composable
-private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: Boolean) {
+private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: Boolean, onBattle: () -> Unit) {
     if (!tablet) {
         /* 폰 — v2.0.7 그대로 */
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -502,7 +524,7 @@ private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: 
                     Box(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
                         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(8.dp))
-                            TodayScreen(vm, a.onShop, a.onAddItem, a.onItemMenu, a.onHistory)
+                            TodayScreen(vm, a.onShop, a.onAddItem, a.onItemMenu, a.onHistory, onBattle = onBattle)
                             Spacer(Modifier.height(20.dp))
                         }
                     }
@@ -521,7 +543,7 @@ private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: 
                         .padding(horizontal = 14.dp),
                 ) {
                     Spacer(Modifier.height(8.dp))
-                    TodayScreen(vm, a.onShop, a.onAddItem, a.onItemMenu, a.onHistory)
+                    TodayScreen(vm, a.onShop, a.onAddItem, a.onItemMenu, a.onHistory, onBattle = onBattle)
                     Spacer(Modifier.height(20.dp))
                 }
             }
@@ -533,7 +555,7 @@ private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: 
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
             val contentWidth = maxWidth.value.toInt()
             Column(modifier = Modifier.fillMaxSize()) {
-                TabletTodayHeader(vm, a.onHistory, onLock = a.onLock)
+                TabletTodayHeader(vm, a.onHistory, onLock = a.onLock, onBattle = onBattle)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxSize()) {
                     Column(
@@ -567,7 +589,7 @@ private fun TodayTab(vm: AppViewModel, a: ScreenActions, tablet: Boolean, wide: 
                 .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(4.dp))
-            TabletTodayHeader(vm, a.onHistory, onLock = a.onLock)
+            TabletTodayHeader(vm, a.onHistory, onLock = a.onLock, onBattle = onBattle)
             Spacer(Modifier.height(12.dp))
             StageCard(vm, a.onShop, onBag = a.onBag)
             Spacer(Modifier.height(12.dp))

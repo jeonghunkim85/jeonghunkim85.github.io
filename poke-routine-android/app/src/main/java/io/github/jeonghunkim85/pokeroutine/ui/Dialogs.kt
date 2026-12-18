@@ -502,6 +502,7 @@ fun ImportPreviewDialog(
                     LabeledRow("루틴", "${s.routines}개 · 항목 ${s.items}개")
                     LabeledRow("현재", if (s.hasCurrent) "있음" else "없음")
                     LabeledRow("코인·가방", "🪙 ${s.coins} · 아이템 ${s.bagItems}개${if (s.shinyCharm) " · ✨ 부적" else ""}")
+                    LabeledRow("배틀", "파티 ${s.battleParty}마리 · 배지 ${s.battleBadges}개")
                     LabeledRow("스키마", "v${s.version}")
                     Spacer(Modifier.height(6.dp))
                     Text("지금 기기에 저장된 데이터를 이 세이브로 덮어씁니다.", style = MaterialTheme.typography.labelSmall)

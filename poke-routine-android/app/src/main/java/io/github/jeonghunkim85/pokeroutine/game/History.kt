@@ -26,6 +26,7 @@ object History {
         HistoryEntry.KIND_ITEM_USE to "아이템 사용",
         HistoryEntry.KIND_ITEM_SELL to "아이템 판매",
         HistoryEntry.KIND_POKEMON to "포켓몬 획득",
+        HistoryEntry.KIND_BATTLE to "배틀",
     )
 
     /** 테스트에서 시각·난수를 고정하기 위한 갈고리 */
@@ -235,6 +236,9 @@ object History {
             if (e.isNew) parts.add("도감 새 등록")
             if (e.isShiny) parts.add("이로치")
             if (e.note.isNotEmpty()) parts.add(e.note)
+        } else if (e.kind == HistoryEntry.KIND_BATTLE) {
+            if (e.note.isNotEmpty()) parts.add(e.note)
+            if (e.coins != 0) parts.add("${if (e.coins > 0) "+" else "−"}${Math.abs(e.coins)} 🪙")
         } else {
             if (e.qty > 1) parts.add("×${e.qty}")
             if (e.note.isNotEmpty()) parts.add(e.note)

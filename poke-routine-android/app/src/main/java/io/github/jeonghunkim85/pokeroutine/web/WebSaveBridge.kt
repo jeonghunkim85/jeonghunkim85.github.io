@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * 웹뷰 모드 ↔ 네이티브 모드의 세이브 다리.
  *
- * 두 화면은 같은 세이브 JSON(스키마 1)을 쓰므로, 모드를 바꿀 때
+ * 두 화면은 같은 세이브 JSON(스키마 2 — ⚔️ 배틀 블록 포함)을 쓰므로, 모드를 바꿀 때
  * · 네이티브 → 웹뷰: `SaveCodec.storageText(state)` 를 웹앱 localStorage(`pokeroutine.save.v1`)에 넣고 새로고침
  * · 웹뷰 → 네이티브: localStorage 값을 읽어 검증한 뒤 SaveStore 에 저장
  * 만 하면 코인·도감·오늘 루틴이 그대로 이어진다.

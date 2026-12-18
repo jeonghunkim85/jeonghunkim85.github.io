@@ -13,6 +13,8 @@ class Settings {
     /** 도감 마일스톤 보너스 — 도감이 이 단위(마리)마다 늘 때마다 보너스 코인을 준다(기본 10마리·200코인, 0이면 꺼짐). 웹앱과 같은 필드 이름 */
     var dexMilestoneUnit: Int = DEX_MILESTONE_UNIT_DEFAULT
     var dexMilestoneCoins: Int = DEX_MILESTONE_COINS_DEFAULT
+    /** ⚔️ 배틀 설정 — 웹앱 store.js 의 settings.battle 과 같은 필드(기본: 켜짐 · 목표 달성 시 · 2장 · 40🪙 · 연습 OFF) */
+    var battle: BattleSettings = BattleSettings()
 
     companion object {
         const val DEX_MILESTONE_UNIT_DEFAULT = 10
@@ -26,6 +28,47 @@ class Settings {
 /** 도감 마일스톤 기준점 — 마지막으로 정산한 단위(도감 수 배수). 웹앱 `dexMilestone:{reached}` 와 같다 */
 class DexMilestone {
     var reached: Int = 0
+}
+
+/** ⚔️ 배틀 설정 — 웹앱 `store.makeBattleSettings` 와 1:1 */
+class BattleSettings {
+    var enabled: Boolean = true
+    /** 'goal'(기본 — 오늘 목표 달성 시 maxTickets 장) | 'check'(체크 1개당 1장) */
+    var ticketMode: String = "goal"
+    var maxTickets: Int = 2
+    var dailyCoinCap: Int = 40
+    var practice: Boolean = false
+}
+
+/** 배틀 최근 전적 한 줄 — 웹앱 `normRecentBattle` 과 1:1 */
+class BattleRecent {
+    var at: String = ""
+    var date: String? = null
+    var time: String = "00:00"
+    var tier: String = "gym"
+    var result: String = "lose"
+    var turns: Int = 0
+    var coins: Int = 0
+    var party: MutableList<String> = mutableListOf()
+    var survivors: Int = 0
+    var opponent: String = ""
+    var opponentParty: MutableList<Int> = mutableListOf()
+    var badge: String? = null
+}
+
+/** 세이브 최상위 `battle` 블록(v2) — 일일 값·배지·트로피·파티·기술 캐시·최근 전적 */
+class BattleState {
+    var date: String = ""
+    var usedToday: Int = 0
+    var coinsToday: Int = 0
+    var winsToday: Int = 0
+    var lossesToday: Int = 0
+    var badges: MutableList<String> = mutableListOf()
+    var trophy: Boolean = false
+    var party: MutableList<String> = mutableListOf()
+    /** 종 id(문자열 키) → 대표 기술 4개 이름 */
+    var moveCache: MutableMap<String, List<String>> = LinkedHashMap()
+    var recent: MutableList<BattleRecent> = mutableListOf()
 }
 
 class Routine {
@@ -229,7 +272,8 @@ class HistoryEntry {
         const val KIND_ITEM_USE = "item_use"
         const val KIND_ITEM_SELL = "item_sell"
         const val KIND_POKEMON = "pokemon"
-        val KINDS = listOf(KIND_ITEM_GET, KIND_ITEM_USE, KIND_ITEM_SELL, KIND_POKEMON)
+        const val KIND_BATTLE = "battle"
+        val KINDS = listOf(KIND_ITEM_GET, KIND_ITEM_USE, KIND_ITEM_SELL, KIND_POKEMON, KIND_BATTLE)
     }
 }
 
@@ -248,13 +292,15 @@ class SaveState {
     var dexMilestone: DexMilestone = DexMilestone()
     /** 활동 기록 — 최신이 앞. 비어 있던 세이브는 빈 목록으로 열린다(history.js 와 같은 규칙) */
     var history: MutableList<HistoryEntry> = mutableListOf()
+    /** ⚔️ 배틀 세이브(v2) — 일일 값·배지·트로피·파티·기술 캐시·최근 전적 */
+    var battle: BattleState = BattleState()
     /** 이 기기에만 남는 값(내보내기·Drive 업로드에서 빠진다) */
     var security: Security = Security()
     var sync: SyncConfig = SyncConfig()
     var meta: Meta = Meta()
 
     companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val DEFAULT_PIN = "0000"
         val PIN_PATTERN = Regex("^\\d{4}$")
         val GROWTH_MODES = listOf("relaxed", "evolve", "fast")

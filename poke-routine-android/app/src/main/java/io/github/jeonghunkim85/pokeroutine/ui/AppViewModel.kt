@@ -9,7 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jeonghunkim85.pokeroutine.WidgetSync
+import io.github.jeonghunkim85.pokeroutine.data.BattleSettings
+import io.github.jeonghunkim85.pokeroutine.data.BattleSchema
+import io.github.jeonghunkim85.pokeroutine.data.BattleState
 import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
+import io.github.jeonghunkim85.pokeroutine.data.DexEntry
 import io.github.jeonghunkim85.pokeroutine.data.HistoryEntry
 import io.github.jeonghunkim85.pokeroutine.data.LegacyMigration
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
@@ -22,6 +26,8 @@ import io.github.jeonghunkim85.pokeroutine.drive.DriveAuth
 import io.github.jeonghunkim85.pokeroutine.drive.DriveSync
 import io.github.jeonghunkim85.pokeroutine.drive.DriveSyncLogic
 import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
+import io.github.jeonghunkim85.pokeroutine.game.Battle
+import io.github.jeonghunkim85.pokeroutine.game.BattleData
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.History
 import io.github.jeonghunkim85.pokeroutine.game.Shop
@@ -29,6 +35,9 @@ import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 import io.github.jeonghunkim85.pokeroutine.web.WebSaveBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,6 +143,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Game.reconcileProgression(state)
             Shop.reconcileCoins(state)
             val dexBonus = Shop.reconcileDexMilestone(state)
+            /* ⚔️ 배틀 일일 값(도전권 사용·코인·전적) 초기화 — 배지·트로피·최근 전적·파티는 유지 */
+            Battle.dailyReset(state)
             persist()
             revision++
             WidgetSync.push(ctx, state)
@@ -247,6 +258,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         for (key in state.dailyLogs.keys.sorted()) if (key < today) Game.finalizeLog(state, key)
         Game.normalizePokemonForNewDay(state, prev, today)
         state.meta.activeDate = today
+        Battle.dailyReset(state)
         Game.ensureTodayLog(state, today, carried)
         History.prune(state)
         selectedDate = today
@@ -259,6 +271,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh(announce: Boolean = true) {
         Game.ensureTodayLog(state, state.meta.activeDate)
+        /* 배틀 일일 값도 날짜에 맞춘다(날짜가 다르면 도전권 사용·코인·전적만 0으로) */
+        Battle.dailyReset(state)
         /* 기존 세이브 보정으로 도감 항목이 늘어난 순간은 마일스톤 소급 지급으로 이어지지 않게 기준만 다시 잡는다 */
         if (Game.migrateDexStages(state) > 0) Shop.rebaseDexMilestone(state)
         val events = Game.reconcileProgression(state)
@@ -474,6 +488,527 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 resolveEgg(force = true)
             }
         }
+    }
+
+    /* ── ⚔️ 배틀 (v2.1.0) ─────────────────────────────── */
+
+    data class BattleSessionMeta(val opponentName: String, val gymId: String?, val badgeName: String, val tier: String)
+    data class BattleLastHit(val side: String, val amount: Int, val eff: Double)
+    data class BattleResultMon(val name: String, val isShiny: Boolean, val hp: Int, val maxHp: Int, val fainted: Boolean)
+
+    data class BattleResultView(
+        val tier: String,
+        val result: String,
+        val turns: Int,
+        val survivors: Int,
+        val party: List<BattleResultMon>,
+        val opponentName: String,
+        val coins: Int,
+        val capped: Boolean,
+        val newBadge: String?,
+        val newTrophy: Boolean,
+        val coinsToday: Int,
+        val cap: Int,
+        val winsToday: Int,
+        val lossesToday: Int,
+    )
+
+    /** 배틀 화면을 다시 그릴 때마다 올린다(모델 클래스는 Compose 가 관찰하지 못하므로) */
+    var battleUiRev: Int by mutableIntStateOf(0)
+        private set
+    var battleSession: Battle.Session? = null
+        private set
+    var battleMeta: BattleSessionMeta? = null
+        private set
+    var battleResult: BattleResultView? = null
+        private set
+    var battleTier: String = "gym"
+        private set
+    var battleSpeed: String = "1"
+        private set
+    var battleDexFilter: String = "all"
+        private set
+    var battleLogText: String = "기술을 골라 주세요!"
+        private set
+    var battleLastHit: BattleLastHit? = null
+        private set
+
+    var battleAnimating: Boolean by mutableStateOf(false)
+        private set
+    var battleBusy: Boolean by mutableStateOf(false)
+        private set
+
+    /** 도감 key → 배틀용 종 정보(웹 battle-ui.js infoMemo) */
+    private val battleInfoMemo = HashMap<String, Battle.MonInfo>()
+    /** 종족 id → 등급 키(웹 rarityMemo) */
+    private val battleRarityMemo = HashMap<Int, String>()
+    private val battleRarityAsked = HashSet<Int>()
+
+    private fun bumpBattle() {
+        battleUiRev++
+    }
+
+    private fun speedFactor(): Double = when (battleSpeed) {
+        "fast" -> 0.0
+        "2" -> 0.5
+        else -> 1.0
+    }
+
+    fun battleEnabled(): Boolean = state.settings.battle.enabled
+
+    fun battleTickets(): Battle.TicketInfo = Battle.ticketInfo(state)
+
+    fun battleInfoOf(key: String): Battle.MonInfo? = battleInfoMemo[key]
+
+    /** 도감 항목의 등급 키 — 종 정보가 왔으면 그것을, 아니면 종 조회 메모 → 기본 일반 */
+    fun battleRarityOf(entry: DexEntry): String =
+        battleInfoMemo[entry.key]?.takeIf { !it.fallback }?.rarity
+            ?: battleRarityMemo[entry.speciesId]
+            ?: "common"
+
+    /** 종 정보가 없거나 일시 실패일 때만 종 정보를 불러온다 — 웹 loadEntryInfo 와 같은 규칙 */
+    suspend fun loadBattleInfo(entry: DexEntry, force: Boolean = false): Battle.MonInfo {
+        val key = entry.key
+        val cached = battleInfoMemo[key]
+        if (cached != null && !force) return cached
+        val speciesId = entry.speciesId
+        val (p, sp) = coroutineScope {
+            val a = async { runCatching { if (speciesId > 0) PokeApi.pokemonInfo(speciesId) else null }.getOrNull() }
+            val b = async { runCatching { if (speciesId > 0) PokeApi.species(speciesId) else null }.getOrNull() }
+            a.await() to b.await()
+        }
+        val rarity = sp?.rarity?.key ?: battleRarityMemo[speciesId] ?: "common"
+        if (sp != null) battleRarityMemo[speciesId] = rarity
+        val info: Battle.MonInfo = if (p != null && p.types.isNotEmpty()) {
+            val moves4 = if (p.moves4.isNotEmpty()) p.moves4 else Battle.fallbackMoves(p.types)
+            Battle.MonInfo(
+                id = speciesId,
+                types = p.types,
+                stats = Battle.baseStatsOf(p.stats),
+                moves4 = moves4,
+                rarity = rarity,
+                fallback = false,
+            )
+        } else {
+            /* 실패 시 폴백 기술 — 세이브 battle.moveCache 에 남은 4개가 있으면 그것을 먼저 쓴다 */
+            Battle.makeFallbackInfo(speciesId, state.battle.moveCache[speciesId.toString()])
+        }
+        battleInfoMemo[key] = info
+        if (!info.fallback) rememberBattleMoves(speciesId, info.moves4)
+        bumpBattle()
+        return info
+    }
+
+    /** 대표 기술 4개를 세이브 battle.moveCache 에 영속화한다(웹 세이브와 같은 필드 — 오프라인 폴백에 쓴다) */
+    private fun rememberBattleMoves(speciesId: Int, moves4: List<String>) {
+        if (speciesId <= 0 || moves4.size != 4 || moves4.distinct().size != 4) return
+        val sid = speciesId.toString()
+        if (state.battle.moveCache[sid] == moves4) return
+        if (state.battle.moveCache.size >= BattleSchema.MOVE_CACHE_MAX && !state.battle.moveCache.containsKey(sid)) return
+        state.battle.moveCache[sid] = moves4.toList()
+        persistQuiet()
+    }
+
+    /** 로비 — 파티에 든 포켓몬의 종 정보와 도감 등급을 병렬로 받아 둔다(실패해도 조용히) */
+    suspend fun ensureBattleLobbyInfo() {
+        val byKey = state.pokemon.pokedex.associateBy { it.key }
+        val party = state.battle.party.filter { byKey.containsKey(it) }.take(6)
+        val toLoad = party.mapNotNull { key ->
+            val e = byKey[key] ?: return@mapNotNull null
+            val cached = battleInfoMemo[key]
+            if (cached == null || cached.fallback) e else null
+        }
+        if (toLoad.isNotEmpty()) {
+            coroutineScope {
+                toLoad.chunked(4).forEach { chunk ->
+                    chunk.map { e -> async { loadBattleInfo(e, force = battleInfoMemo[e.key]?.fallback == true) } }.awaitAll()
+                }
+            }
+        }
+        val missingRarity = state.pokemon.pokedex.filter { e ->
+            e.speciesId > 0 && !battleRarityMemo.containsKey(e.speciesId) && !battleRarityAsked.contains(e.speciesId)
+        }
+        if (missingRarity.isNotEmpty()) {
+            var changed = false
+            missingRarity.forEach { battleRarityAsked.add(it.speciesId) }
+            coroutineScope {
+                missingRarity.chunked(6).forEach { chunk ->
+                    val results = chunk.map { e ->
+                        async {
+                            val sp = runCatching { PokeApi.species(e.speciesId) }.getOrNull()
+                            e.speciesId to sp?.rarity?.key
+                        }
+                    }.awaitAll()
+                    for ((id, r) in results) {
+                        if (r != null && battleRarityMemo[id] != r) {
+                            battleRarityMemo[id] = r
+                            changed = true
+                        }
+                    }
+                }
+            }
+            if (changed) bumpBattle()
+        }
+    }
+
+    /** 웹 autoRecommend — 도감 전체 정보를 받아 결정적으로 6칸을 채운다 */
+    suspend fun battleAutoRecommend(): List<String> {
+        val dex = state.pokemon.pokedex.toList()
+        if (dex.isEmpty()) return emptyList()
+        var i = 0
+        while (i < dex.size) {
+            val batch = dex.subList(i, minOf(i + 4, dex.size)).filter { e ->
+                val m = battleInfoMemo[e.key]
+                m == null || m.fallback
+            }
+            if (batch.isNotEmpty()) {
+                coroutineScope { batch.map { e -> async { loadBattleInfo(e, force = true) } }.awaitAll() }
+            }
+            i += 4
+        }
+        val keys = Battle.recommendParty(dex, { e -> battleInfoMemo[e.key] }, 6)
+        if (keys.isNotEmpty()) {
+            state.battle.party = keys.toMutableList()
+            persist()
+        }
+        bumpBattle()
+        return keys
+    }
+
+    fun battleRecommend() {
+        if (battleBusy) return
+        battleBusy = true
+        bumpBattle()
+        viewModelScope.launch {
+            try {
+                val keys = battleAutoRecommend()
+                if (keys.isNotEmpty()) say("✨ 추천 파티로 채웠어요")
+                else say("추천할 포켓몬 정보를 불러오지 못했어요")
+            } finally {
+                battleBusy = false
+                revision++
+                bumpBattle()
+            }
+        }
+    }
+
+    fun battleSetTier(tier: String) {
+        val t = if (tier in listOf("gym", "champion", "practice")) tier else "gym"
+        if (t == "practice" && !state.settings.battle.practice) return
+        battleTier = t
+        if (battleResult != null) battleResult = null
+        bumpBattle()
+    }
+
+    fun battleSetSpeed(speed: String) {
+        battleSpeed = if (speed in listOf("1", "2", "fast")) speed else "1"
+        bumpBattle()
+    }
+
+    fun battleSetDexFilter(filter: String) {
+        battleDexFilter = filter
+        bumpBattle()
+    }
+
+    /** 파티 편집 — 도감 key 목록을 그대로 저장 */
+    fun battleSetParty(keys: List<String>) {
+        val valid = state.pokemon.pokedex.map { it.key }.toSet()
+        state.battle.party = keys.filter { valid.contains(it) }.distinct().take(6).toMutableList()
+        persist()
+        bumpBattle()
+    }
+
+    /** 도감 카드 누름 — 파티에 넣기/빼기 */
+    fun battleToggleParty(key: String) {
+        val valid = state.pokemon.pokedex.map { it.key }.toSet()
+        val keys = state.battle.party.filter { valid.contains(it) }.take(6).toMutableList()
+        if (keys.contains(key)) {
+            keys.remove(key)
+            battleSetParty(keys)
+        } else if (keys.size >= 6) {
+            say("파티는 최대 6마리예요. 한 마리를 빼고 넣어 주세요.")
+        } else {
+            keys.add(key)
+            battleSetParty(keys)
+        }
+    }
+
+    /** 파티 칸 위로/아래로 옮기기(delta = -1 위, +1 아래) \u00b7 빼기(delta = 0) */
+    fun battleMoveParty(index: Int, delta: Int) {
+        val valid = state.pokemon.pokedex.map { it.key }.toSet()
+        val keys = state.battle.party.filter { valid.contains(it) }.take(6).toMutableList()
+        if (index < 0 || index >= keys.size) return
+        if (delta == 0) {
+            keys.removeAt(index)
+        } else {
+            val to = index + delta
+            if (to < 0 || to >= keys.size) return
+            val tmp = keys[index]
+            keys[index] = keys[to]
+            keys[to] = tmp
+        }
+        battleSetParty(keys)
+    }
+
+    /** 배틀 시작 — 웹 startBattle 과 같은 순서(파티 확인 → 정보 → 도전권 소비 → 세션 생성) */
+    fun battleStart(tier: String) {
+        if (battleBusy) return
+        val sb = state.settings.battle
+        if (!sb.enabled) {
+            say("배틀 기능이 꺼져 있어요.")
+            return
+        }
+        if (tier == "practice" && !sb.practice) {
+            say("연습 모드는 부모님 설정에서 켤 수 있어요.")
+            return
+        }
+        val ti = Battle.ticketInfo(state)
+        if (tier != "practice" && ti.remaining <= 0) {
+            say(if (sb.ticketMode == "check") "오늘 체크한 항목 수만큼 도전권이 생겨요!" else "오늘 목표를 달성하면 도전권이 열려요!")
+            return
+        }
+        if (!BattleData.isLoaded) BattleData.ensureForTest()
+        battleBusy = true
+        bumpBattle()
+        viewModelScope.launch {
+            try {
+                val byKey = state.pokemon.pokedex.associateBy { it.key }
+                var partyKeys = state.battle.party.filter { byKey.containsKey(it) }.take(6)
+                if (partyKeys.isEmpty()) {
+                    partyKeys = battleAutoRecommend()
+                    if (partyKeys.isEmpty()) {
+                        say("파티로 쓸 포켓몬 정보를 불러오지 못했어요. 온라인에서 다시 시도해 주세요.")
+                        return@launch
+                    }
+                }
+                val entries = partyKeys.mapNotNull { byKey[it] }
+                val infos = coroutineScope { entries.map { e -> async { loadBattleInfo(e) } }.awaitAll() }
+                val opp = Battle.pickOpponent(state.meta.activeDate, tier)
+                val opponent = opp.opponent
+                if (opponent == null || opp.party.isEmpty()) {
+                    say("상대 정보를 찾지 못했어요.")
+                    return@launch
+                }
+                val begin = Battle.beginChallenge(state, tier)
+                if (!begin.ok) {
+                    say(if (begin.reason == "no-ticket") "도전권이 없어요." else "배틀을 시작할 수 없어요.")
+                    return@launch
+                }
+                val myMons = entries.mapIndexed { i, e -> Battle.buildMyMon(e, infos.getOrNull(i)) }
+                val b = Battle.createBattle(
+                    tier = tier, myMons = myMons, oppPreset = opp.party, dateKey = state.meta.activeDate,
+                )
+                battleSession = b
+                battleMeta = BattleSessionMeta(
+                    opponentName = opponent.name,
+                    gymId = if (tier == "gym") (opponent.badge ?: opponent.id) else null,
+                    badgeName = opponent.badgeName,
+                    tier = tier,
+                )
+                battleResult = null
+                battleLogText = ""
+                battleLastHit = null
+                battleAnimating = false
+                battleTier = tier
+                persist()
+            } catch (e: Exception) {
+                println("[포켓루틴] 배틀 시작 실패: ${e.message}")
+                say("배틀을 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.")
+            } finally {
+                battleBusy = false
+                bumpBattle()
+            }
+        }
+    }
+
+    fun battleUseMove(index: Int) {
+        battleRunTurn(Battle.BattleAction(type = "move", index = index))
+    }
+
+    fun battleSwitch(to: Int) {
+        battleRunTurn(Battle.BattleAction(type = "switch", to = to))
+    }
+
+    /** 한 턴 실행 + 연출 — 웹 runTurn 과 같은 이벤트 지연·로그·피해 표시 */
+    private fun battleRunTurn(action: Battle.BattleAction) {
+        val b = battleSession ?: return
+        if (battleAnimating || battleBusy || b.ended) return
+        battleAnimating = true
+        battleLogText = ""
+        battleLastHit = null
+        bumpBattle()
+        viewModelScope.launch {
+            val res = try {
+                Battle.takeTurn(b, action)
+            } catch (e: Exception) {
+                println("[포켓루틴] 배틀 처리 오류: ${e.message}")
+                battleAnimating = false
+                say("배틀 처리 중 문제가 생겼어요. 다시 시도해 주세요.")
+                bumpBattle()
+                return@launch
+            }
+            for (e in res.events) {
+                if (e.text.isNotEmpty()) battleLogText = e.text
+                when (e.type) {
+                    "damage" -> battleLastHit = BattleLastHit(e.side ?: "opp", e.amount, e.eff)
+                    "switch", "send", "heal" -> battleLastHit = null
+                }
+                bumpBattle()
+                val base = SPEED_DELAY[e.type] ?: 500
+                val wait = Math.round(base * speedFactor())
+                if (wait > 0) delay(wait)
+            }
+            battleLastHit = null
+            battleAnimating = false
+            if (b.ended) finishBattle() else {
+                battleLogText = "기술을 골라 주세요!"
+                bumpBattle()
+            }
+        }
+    }
+
+    private fun finishBattle() {
+        val b = battleSession ?: return
+        val meta = battleMeta
+        val survivors = b.myParty.count { !it.fainted }
+        val names = b.myParty.map { "${it.name}${if (it.isShiny) " ✨" else ""}" }
+        val res = Battle.settle(
+            state,
+            Battle.SettleInfo(
+                tier = b.tier,
+                result = b.result ?: "lose",
+                turns = b.turn,
+                party = b.myParty.map { it.key },
+                partyNames = names,
+                survivors = survivors,
+                opponentName = meta?.opponentName,
+                opponentParty = b.oppParty.map { it.speciesId },
+                gymId = meta?.gymId,
+                badgeName = meta?.badgeName,
+                consumeTicket = false,
+            ),
+        )
+        battleResult = BattleResultView(
+            tier = b.tier,
+            result = b.result ?: "lose",
+            turns = b.turn,
+            survivors = survivors,
+            party = b.myParty.map { BattleResultMon(it.name, it.isShiny, it.hp, it.maxHp, it.fainted) },
+            opponentName = meta?.opponentName ?: "상대",
+            coins = res.coins,
+            capped = res.capped,
+            newBadge = res.newBadge,
+            newTrophy = res.newTrophy,
+            coinsToday = state.battle.coinsToday,
+            cap = state.settings.battle.dailyCoinCap,
+            winsToday = state.battle.winsToday,
+            lossesToday = state.battle.lossesToday,
+        )
+        battleSession = null
+        battleMeta = null
+        battleAnimating = false
+        battleLogText = ""
+        battleLastHit = null
+        refresh(announce = false)
+        bumpBattle()
+    }
+
+    /** 그만두기 — 연습은 그냥 나가고, 도전 경기는 확인 뒤 패배로 정산한다 */
+    fun battleForfeitPractice() {
+        val b = battleSession ?: return
+        if (b.tier != "practice" || battleAnimating) return
+        battleSession = null
+        battleMeta = null
+        battleLogText = ""
+        battleLastHit = null
+        battleAnimating = false
+        bumpBattle()
+    }
+
+    fun battleForfeitConfirm() {
+        val b = battleSession ?: return
+        if (battleAnimating) return
+        b.result = "lose"
+        b.ended = true
+        b.oppPlan = null
+        b.previewOppMove = null
+        finishBattle()
+    }
+
+    /** 결과 화면 — 다시 도전 */
+    fun battleRematch() {
+        val tier = battleResult?.tier ?: battleTier
+        battleResult = null
+        bumpBattle()
+        battleStart(tier)
+    }
+
+    /** 결과 화면 — 파티 바꾸기(로비로) */
+    fun battleBackToParty() {
+        val tier = battleResult?.tier ?: battleTier
+        battleResult = null
+        battleTier = if (tier == "practice" && !state.settings.battle.practice) "gym" else tier
+        bumpBattle()
+    }
+
+    /** 배틀 기능을 끄거나 세이브를 바꿀 때 진행 중 세션 정리 */
+    fun cancelBattleSession() {
+        if (battleSession != null) {
+            battleSession = null
+            battleMeta = null
+            battleLogText = ""
+            battleLastHit = null
+            battleAnimating = false
+        }
+        if (battleResult != null) battleResult = null
+        bumpBattle()
+    }
+
+    private fun updateBattleSettings(patch: (BattleSettings) -> Unit, msg: String) {
+        val c = state.settings.battle
+        val next = BattleSettings().apply {
+            enabled = c.enabled
+            ticketMode = c.ticketMode
+            maxTickets = c.maxTickets
+            dailyCoinCap = c.dailyCoinCap
+            practice = c.practice
+        }
+        patch(next)
+        state.settings.battle = BattleSchema.makeSettings(next)
+        if (!state.settings.battle.enabled) cancelBattleSession()
+        refresh(announce = false)
+        say(msg)
+    }
+
+    fun setBattleEnabled(on: Boolean) {
+        updateBattleSettings({ it.enabled = on }, if (on) "배틀 기능을 켰어요" else "배틀 기능을 껐어요. 배지·전적은 보존됩니다")
+    }
+
+    fun setBattleTicketMode(mode: String) {
+        val m = if (mode == "check") "check" else "goal"
+        updateBattleSettings({ it.ticketMode = m }, if (m == "check") "도전권을 체크 1개당 1장으로 바꿨어요" else "도전권을 목표 달성 시 지급으로 바꿨어요")
+    }
+
+    fun setBattleMaxTickets(n: Int) {
+        val next = maxOf(1, minOf(5, n))
+        if (next == state.settings.battle.maxTickets) return
+        updateBattleSettings({ it.maxTickets = next }, "하루 최대 도전권을 ${next}장으로 설정했어요")
+    }
+
+    fun setBattleDailyCoinCap(n: Int) {
+        val next = maxOf(0, minOf(100, Math.round(n / 10.0).toInt() * 10))
+        if (next == state.settings.battle.dailyCoinCap) return
+        updateBattleSettings(
+            { it.dailyCoinCap = next },
+            if (next == 0) "하루 배틀 코인 상한을 0으로 — 보상 없는 재미 모드예요" else "하루 배틀 코인 상한을 ${next}🪙로 설정했어요",
+        )
+    }
+
+    fun setBattlePractice(on: Boolean) {
+        updateBattleSettings(
+            { it.practice = on },
+            if (on) "연습 모드를 허용했어요 — 로비에 연습 카드가 나타납니다" else "연습 모드를 껐어요",
+        )
     }
 
     /* ── 설정 ─────────────────────────────────────── */
@@ -1049,6 +1584,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "relaxed" to "하루 최대 40 XP — 2~3일에 1마리씩 천천히 키워요.",
             "evolve" to "하루 루틴을 모두 채우면 100 XP — 하루에 1마리를 도감에 등록해요.",
             "fast" to "하루 최대 200 XP — 잘 채우면 하루에 2마리까지 등록할 수 있어요.",
+        )
+
+        /** 웹 battle-ui.js SPEED_DELAY — 이벤트 종류별 연출 지연(ms, 1배속 기준) */
+        val SPEED_DELAY = mapOf(
+            "move" to 420, "damage" to 780, "faint" to 700, "guard" to 900, "switch" to 520, "send" to 520,
+            "skip" to 500, "wake" to 500, "residual" to 760, "heal" to 640, "boost" to 640, "ailment" to 640,
+            "end" to 0, "noeffect" to 500, "miss" to 500, "fail" to 500, "nopp" to 400,
         )
         private const val KEY_LEGACY_PENDING = "legacy_pending"
         val EMOJI_SET = listOf(

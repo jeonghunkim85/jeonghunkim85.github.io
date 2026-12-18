@@ -2,6 +2,7 @@ package io.github.jeonghunkim85.pokeroutine.net
 
 import android.content.Context
 import io.github.jeonghunkim85.pokeroutine.data.Util
+import io.github.jeonghunkim85.pokeroutine.game.Battle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +30,8 @@ object PokeApi {
     const val API = "https://pokeapi.co/api/v2"
     private const val SPRITE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon"
     const val MAX_DEX = 649
+    /** 디스크 캐시에 남기는 배틀 종 정보(v2) 최대 개수 — 웹 api.js LIMITS.pokemon 과 같다 */
+    const val POKEMON_CACHE_MAX = 200
 
     val TYPE_KO = mapOf(
         "normal" to "노말", "fire" to "불꽃", "water" to "물", "grass" to "풀", "electric" to "전기",
@@ -104,7 +107,21 @@ object PokeApi {
     private var loaded = false
     private var cacheFile: File? = null
 
-    data class PokemonInfo(val id: Int, val types: List<String>, val stats: List<Pair<String, Int>>, val height: Int, val weight: Int)
+    data class PokemonInfo(
+        val id: Int,
+        val types: List<String>,
+        val stats: List<Pair<String, Int>>,
+        val height: Int,
+        val weight: Int,
+        /* v2(배틀) — 대표 기술 4개(moves4)·기준 버전 그룹·후보 풀. v1 레코드는 빈 값이다. */
+        val moves4: List<String> = emptyList(),
+        val vg: String? = null,
+        val pool: List<String> = emptyList(),
+        val v: Int = 1,
+    )
+
+    /** 배틀에 쓸 수 있는 v2 종 정보인가 — 웹 api.js 의 `hit.v >= 2 && moves4.length === 4` 와 같다 */
+    fun isBattleInfo(info: PokemonInfo?): Boolean = info != null && info.v >= 2 && info.moves4.size == 4
 
     fun init(context: Context) {
         if (loaded) return
@@ -137,6 +154,14 @@ object PokeApi {
             root["chains"]?.jsonObject?.forEach { (k, v) ->
                 runCatching {
                     chainCache[k.toInt()] = ChainRec(k.toInt(), nodeFromJson(v.jsonObject))
+                }
+            }
+            /* 배틀 종 정보(v2) — moves4·types·stats 를 동기화 없이 다시 쓸 수 있게 함께 캐시한다 */
+            root["pokemon"]?.jsonObject?.forEach { (k, v) ->
+                runCatching {
+                    val o = v.jsonObject
+                    val info = pokemonInfoFromJson(k.toInt(), o) ?: return@runCatching
+                    infoCache[k.toInt()] = info
                 }
             }
         } catch (e: Exception) {
@@ -196,7 +221,51 @@ object PokeApi {
         put("chains", buildJsonObject {
             for ((k, c) in chainCache) put(k.toString(), nodeToJson(c.base))
         })
+        put("pokemon", buildJsonObject {
+            var n = 0
+            for ((k, info) in infoCache) {
+                if (n >= POKEMON_CACHE_MAX) break
+                if (info.v < 2 || info.moves4.size != 4) continue
+                put(k.toString(), buildJsonObject {
+                    put("id", info.id)
+                    put("types", kotlinx.serialization.json.buildJsonArray { info.types.forEach { add(JsonPrimitive(it)) } })
+                    put("stats", kotlinx.serialization.json.buildJsonArray {
+                        info.stats.forEach { (name, value) ->
+                            add(kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive(name)); add(JsonPrimitive(value)) })
+                        }
+                    })
+                    put("moves4", kotlinx.serialization.json.buildJsonArray { info.moves4.forEach { add(JsonPrimitive(it)) } })
+                    put("vg", info.vg)
+                    put("v", info.v)
+                })
+                n += 1
+            }
+        })
     }.toString()
+
+    private fun pokemonInfoFromJson(id: Int, o: JsonObject): PokemonInfo? {
+        val types = (o["types"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+        val stats = (o["stats"] as? JsonArray)?.mapNotNull { el ->
+            val pair = el as? JsonArray ?: return@mapNotNull null
+            val name = (pair.getOrNull(0) as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val v = (pair.getOrNull(1) as? JsonPrimitive)?.content?.toIntOrNull() ?: return@mapNotNull null
+            name to v
+        } ?: emptyList()
+        val moves4 = (o["moves4"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+        val v = (o["v"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1
+        if (v < 2 || moves4.size != 4) return null
+        return PokemonInfo(
+            id = (o["id"] as? JsonPrimitive)?.content?.toIntOrNull() ?: id,
+            types = types,
+            stats = stats,
+            height = 0,
+            weight = 0,
+            moves4 = moves4,
+            vg = (o["vg"] as? JsonPrimitive)?.takeIf { it.content != "null" }?.content,
+            pool = emptyList(),
+            v = v,
+        )
+    }
 
     private fun idOfUrl(url: String?): Int {
         if (url == null) return 0
@@ -430,10 +499,34 @@ object PokeApi {
         return Line(ids[0], ids, names, random.nextDouble() < shinyRate)
     }
 
-    suspend fun pokemonInfo(id: Int): PokemonInfo? {
-        if (id <= 0) return null
-        mutex.withLock { infoCache[id] }?.let { return it }
-        val raw = getJson("$API/pokemon/$id") ?: return null
+    /** 캐시에 이미 있는 배틀용 종 정보(네트워크 없음). v2 레코드가 아니면 null. */
+    fun cachedPokemon(id: Int): PokemonInfo? {
+        val hit = infoCache[id]
+        return if (isBattleInfo(hit)) hit else null
+    }
+
+    private fun parseRawMoves(el: JsonElement?): List<Battle.RawMove> {
+        val arr = el as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { mEl ->
+            val m = mEl as? JsonObject ?: return@mapNotNull null
+            val name = ((m["move"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val details = (m["version_group_details"] as? JsonArray)?.mapNotNull { dEl ->
+                val d = dEl as? JsonObject ?: return@mapNotNull null
+                val vg = ((d["version_group"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: return@mapNotNull null
+                val method = ((d["move_learn_method"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: ""
+                val lv = (d["level_learned_at"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                Battle.RawMoveDetail(vg, method, lv)
+            } ?: emptyList()
+            Battle.RawMove(name, details)
+        }
+    }
+
+    /**
+     * /pokemon/{id} 응답 → 배틀용 v2 종 정보.
+     * 1단계 웹 `api.js` 의 battleRecordFromRaw 와 같은 규칙: 기준 버전 그룹 후보 풀에서 대표 기술 4개를 고르고
+     * (부족하면 폴백 기술로 채움) moves4 로 캐시한다.
+     */
+    internal fun parsePokemonInfo(id: Int, raw: JsonObject): PokemonInfo {
         val types = (raw["types"] as? JsonArray)
             ?.mapNotNull { it as? JsonObject }
             ?.sortedBy { (it["slot"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0 }
@@ -446,14 +539,40 @@ object PokeApi {
                 val v = s["base_stat"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
                 name to v
             } ?: emptyList()
-        val info = PokemonInfo(
+        val rawMoves = parseRawMoves(raw["moves"])
+        val poolRes = Battle.extractMovePool(rawMoves)
+        var moves4 = Battle.selectMoves4(poolRes.pool, types, Battle.baseStatsOf(stats))
+        if (moves4.size < 4) moves4 = Battle.fallbackMoves(types)
+        return PokemonInfo(
             id = raw["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: id,
             types = types,
             stats = stats,
             height = raw["height"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
             weight = raw["weight"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
+            moves4 = moves4,
+            vg = poolRes.vg,
+            pool = poolRes.pool,
+            v = 2,
         )
+    }
+
+    /**
+     * 종 정보 — 예전(pokemonInfo) 자리에 배틀용 v2 레코드(moves4 포함)로 채운다.
+     * 캐시에 v2 레코드가 있으면 바로 돌려주고, 없으면 /pokemon/{id} 를 한 번 불러 만든다.
+     * 온라인 조회 실패 시 v2 레코드가 있으면 그대로, 없으면 null(호출자가 폴백 기술로 채운다).
+     */
+    suspend fun pokemonInfo(id: Int): PokemonInfo? {
+        if (id <= 0) return null
+        val hit = mutex.withLock { infoCache[id] }
+        if (isBattleInfo(hit)) return hit
+        val raw = getJson("$API/pokemon/$id")
+        if (raw == null) {
+            if (hit != null && hit.v >= 2 && hit.moves4.isNotEmpty()) return hit
+            return null
+        }
+        val info = parsePokemonInfo(id, raw)
         mutex.withLock { infoCache[id] = info }
+        persist()
         return info
     }
 

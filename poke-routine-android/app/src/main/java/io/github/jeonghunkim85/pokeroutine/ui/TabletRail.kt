@@ -72,6 +72,8 @@ fun PokeNavigationRail(
         /* 탭 */
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (t in PokeTab.entries) {
+                /* ⚔️ 배틀 기능이 꺼져 있으면 배틀 탭을 숨긴다(웹앱 renderHeader 와 같은 규칙) */
+                if (t == PokeTab.BATTLE && !vm.battleEnabled()) continue
                 val on = t == current
                 Box(
                     modifier = Modifier

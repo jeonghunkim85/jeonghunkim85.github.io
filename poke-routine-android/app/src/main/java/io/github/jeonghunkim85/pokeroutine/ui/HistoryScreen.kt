@@ -139,12 +139,14 @@ private fun HistoryRow(e: HistoryEntry, summary: String, kindText: String) {
         HistoryEntry.KIND_ITEM_USE -> PokeColors.blueSoft to Color(0xFFCFE0FA)
         HistoryEntry.KIND_ITEM_SELL -> PokeColors.greenSoft to Color(0xFFC9EEDC)
         HistoryEntry.KIND_POKEMON -> Color(0xFFF3EEFF) to Color(0xFFDCCBFF)
+        HistoryEntry.KIND_BATTLE -> PokeColors.orangeSoft to Color(0xFFFFD3AE)
         else -> Color(0xFFFFF8EC) to Color(0xFFF3E3C4)
     }
     val (kindBg, kindFg) = when (e.kind) {
         HistoryEntry.KIND_ITEM_USE -> PokeColors.blueSoft to PokeColors.blue
         HistoryEntry.KIND_ITEM_SELL -> PokeColors.greenSoft to Color(0xFF0E7A55)
         HistoryEntry.KIND_POKEMON -> Color(0xFFF3EEFF) to Color(0xFF6D28D9)
+        HistoryEntry.KIND_BATTLE -> PokeColors.orangeSoft to Color(0xFFB45309)
         else -> Color(0xFFFFF6E0) to Color(0xFF8A5A08)
     }
     Row(

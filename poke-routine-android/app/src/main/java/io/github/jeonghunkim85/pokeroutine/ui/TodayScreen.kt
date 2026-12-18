@@ -71,12 +71,13 @@ fun TodayScreen(
     onAddItem: () -> Unit,
     onItemMenu: (String) -> Unit,
     onHistory: () -> Unit = {},
+    onBattle: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TodayHeader(vm, onHistory)
+        TodayHeader(vm, onHistory, onBattle)
         StageCard(vm, onShop)
         ChecklistCard(vm, onAddItem, onItemMenu)
     }
@@ -85,17 +86,34 @@ fun TodayScreen(
 /* ── 머리말 ───────────────────────────────────────── */
 
 @Composable
-private fun TodayHeader(vm: AppViewModel, onHistory: () -> Unit) {
+private fun TodayHeader(vm: AppViewModel, onHistory: () -> Unit, onBattle: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE")
+    val rev = vm.revision
     val st = vm.state
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text(Util.formatDateLong(st.meta.activeDate), style = MaterialTheme.typography.titleMedium)
-            val streak = vm.streak()
-            Text(
-                "🔥 ${streak}일 연속",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (streak > 0) PokeColors.orange else PokeColors.muted,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val streak = vm.streak()
+                Text(
+                    "🔥 ${streak}일 연속",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (streak > 0) PokeColors.orange else PokeColors.muted,
+                )
+                /* 헤더 🎟 도전권 칲 — 배틀 기능이 켜져 있을 때만 */
+                if (vm.battleEnabled()) {
+                    val ti = vm.battleTickets()
+                    Pill(
+                        "🎟 ${ti.remaining}",
+                        bg = if (ti.remaining > 0) PokeColors.yellowSoft else Color(0xFFF3F1EC),
+                        fg = if (ti.remaining > 0) PokeColors.yellowDeep else PokeColors.muted,
+                    )
+                }
+            }
+        }
+        if (vm.battleEnabled()) {
+            BattleEntryButton(vm, onBattle)
+            Spacer(Modifier.width(5.dp))
         }
         SmallButton(text = "📜 기록", onClick = onHistory)
         Spacer(Modifier.width(6.dp))
@@ -108,14 +126,29 @@ private fun TodayHeader(vm: AppViewModel, onHistory: () -> Unit) {
     }
 }
 
+/** 오늘 화면의 ⚔️ 배틀! 진입 버튼 — 도감이 비면 알 안내로 바뀌고, 기능이 꺼지면 안 그린다 */
+@Composable
+private fun BattleEntryButton(vm: AppViewModel, onBattle: () -> Unit) {
+    val hasDex = vm.state.pokemon.pokedex.isNotEmpty()
+    val ti = vm.battleTickets()
+    if (!hasDex) {
+        SmallButton(text = "🥚 알 부화하면 배틀", onClick = {}, enabled = false)
+    } else {
+        SmallButton(text = "⚔️ 배틀!", onClick = onBattle, primary = ti.remaining > 0)
+    }
+}
+
 /** 태블릿 머리말 — 목업의 pagehead(제목 + 날짜·연속 + 기록·잠금 버튼) */
 @Composable
 fun TabletTodayHeader(
     vm: AppViewModel,
     onHistory: () -> Unit,
     onLock: () -> Unit,
+    onBattle: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val rev = vm.revision
     val st = vm.state
     val unlocked = vm.isUnlocked()
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
@@ -133,7 +166,20 @@ fun TabletTodayHeader(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                if (vm.battleEnabled()) {
+                    Spacer(Modifier.width(8.dp))
+                    val ti = vm.battleTickets()
+                    Pill(
+                        "🎟 ${ti.remaining} / ${ti.cap}",
+                        bg = if (ti.remaining > 0) PokeColors.yellowSoft else Color(0xFFF3F1EC),
+                        fg = if (ti.remaining > 0) PokeColors.yellowDeep else PokeColors.muted,
+                    )
+                }
             }
+        }
+        if (vm.battleEnabled()) {
+            BattleEntryButton(vm, onBattle)
+            Spacer(Modifier.width(6.dp))
         }
         SmallButton(text = "📜 기록", onClick = onHistory)
         Spacer(Modifier.width(6.dp))

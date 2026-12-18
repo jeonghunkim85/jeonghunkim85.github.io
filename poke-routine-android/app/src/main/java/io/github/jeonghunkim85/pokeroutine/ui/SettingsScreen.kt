@@ -44,6 +44,7 @@ import io.github.jeonghunkim85.pokeroutine.data.Routine
 import io.github.jeonghunkim85.pokeroutine.data.Settings
 import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
+import io.github.jeonghunkim85.pokeroutine.game.Battle
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.Shop
 
@@ -100,6 +101,9 @@ fun SettingsScreen(
         val growth: @Composable () -> Unit = {
             GrowthCard(vm, requireParent)
         }
+        val battle: @Composable () -> Unit = {
+            BattleCard(vm, requireParent)
+        }
         val routines: @Composable () -> Unit = {
             RoutineCard(vm, unlocked, requireParent, onAddRoutine, onEditRoutine)
         }
@@ -125,7 +129,7 @@ fun SettingsScreen(
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pin(); mode(); growth(); save()
+                    pin(); mode(); growth(); battle(); save()
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     routines(); drive(); info()
@@ -133,7 +137,7 @@ fun SettingsScreen(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                pin(); mode(); growth(); routines(); drive(); save(); info()
+                pin(); mode(); growth(); battle(); routines(); drive(); save(); info()
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -174,6 +178,114 @@ private fun ScreenModeCard(mode: ScreenMode, onMode: (ScreenMode) -> Unit) {
             "웹뷰 모드에서는 웹 화면의 **⚙️ 설정 → 「📱 네이티브 모드로 전환」** 버튼이나 휴대폰 뒤로 가기로 돌아옵니다. " +
                 "화면을 바꿀 때 세이브를 서로 주고받아 기록이 끊기지 않아요.",
             style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+/**
+ * ⚔️ 배틀 설정 (부모님 전용) — 웹앱 settings.js renderBattleBlock 과 같은 항목·기본값.
+ * 기능 ON/OFF · 도전권 지급 방식(목표 달성 시/체크 1개당) · 하루 최대 도전권 1~5 · 코인 상한 0~100(10단위) · 연습 모드(기본 OFF).
+ */
+@Composable
+private fun BattleCard(vm: AppViewModel, requireParent: (String, () -> Unit) -> Unit) {
+    val st = vm.state
+    val sb = st.settings.battle
+    val ti = Battle.ticketInfo(st)
+    val msg = "배틀 설정은 부모님만 바꿀 수 있어요."
+    val switchColors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PokeColors.yellow)
+    PokeCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("⚔️ 배틀 설정", modifier = Modifier.weight(1f))
+            Pill(
+                if (sb.enabled) "켜짐" else "꺼짐",
+                bg = if (sb.enabled) PokeColors.greenSoft else Color(0xFFF3F1EC),
+                fg = if (sb.enabled) PokeColors.green else PokeColors.muted,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("배틀 기능", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "끄면 탭·버튼·기록 표시가 모두 사라지고 진행 중인 배틀은 종료돼요. 이미 얻은 배지·전적은 그대로 보존됩니다.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = sb.enabled,
+                onCheckedChange = { on -> requireParent(msg) { vm.setBattleEnabled(on) } },
+                colors = switchColors,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("도전권 지급 방식", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SmallButton("목표 달성 시", onClick = {
+                requireParent(msg) { vm.setBattleTicketMode("goal") }
+            }, primary = sb.ticketMode != "check")
+            SmallButton("체크 1개당", onClick = {
+                requireParent(msg) { vm.setBattleTicketMode("check") }
+            }, primary = sb.ticketMode == "check")
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (sb.ticketMode == "check") "오늘 체크한 항목 1개마다 도전권 1장 (하루 최대 ${sb.maxTickets}장) · 지금 체크 ${ti.checked}개"
+            else "오늘 목표를 달성하면 도전권 ${sb.maxTickets}장이 열리고, 체크를 해제해 미달성이 되면 회수해요(이미 쓴 장은 제외).",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(10.dp))
+
+        /* 하루 최대 도전권 1~5 */
+        Text("하루 최대 도전권", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SmallButton("−", onClick = { requireParent(msg) { vm.setBattleMaxTickets(sb.maxTickets - 1) } }, enabled = sb.maxTickets > 1)
+            Text("${sb.maxTickets}장", style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(48.dp))
+            SmallButton("＋", onClick = { requireParent(msg) { vm.setBattleMaxTickets(sb.maxTickets + 1) } }, enabled = sb.maxTickets < 5)
+            Text("1 ~ 5장 · 기본 2장(한 판 2~4분)", style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        /* 하루 배틀 코인 상한 0~100 (10단위) */
+        Text("하루 배틀 코인 상한", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SmallButton("−", onClick = { requireParent(msg) { vm.setBattleDailyCoinCap(sb.dailyCoinCap - 10) } }, enabled = sb.dailyCoinCap > 0)
+            Text("${sb.dailyCoinCap}🪙", style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(60.dp))
+            SmallButton("＋", onClick = { requireParent(msg) { vm.setBattleDailyCoinCap(sb.dailyCoinCap + 10) } }, enabled = sb.dailyCoinCap < 100)
+            Text("0 ~ 100🪙 (10 단위) · 0이면 보상 없는 재미 모드", style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        /* 연습 모드 허용 — 기본 OFF */
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("연습 모드 허용", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(5.dp))
+                    Pill("기본 OFF", bg = Color(0xFFF3F1EC), fg = PokeColors.muted)
+                }
+                Text(
+                    "켜면 로비에 “🎈 연습 3:3 · 도전권 0 · 보상 0 · 기술 예고”가 나타나요. 필요할 때만 부모님이 켜요.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = sb.practice,
+                onCheckedChange = { on -> requireParent(msg) { vm.setBattlePractice(on) } },
+                colors = switchColors,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+
+        /* 오늘 상태 한 줄 */
+        val b = st.battle
+        val badges = b.badges.mapNotNull { Battle.BADGE_ICON[it] }.joinToString("").ifEmpty { "없음" }
+        Text(
+            if (!sb.enabled) "배틀 기능이 꺼져 있어요 · 배지·전적은 보존됩니다"
+            else "오늘 상태: 🎟 ${ti.remaining} / ${ti.cap} 남음 · 배틀 코인 ${b.coinsToday} / ${sb.dailyCoinCap}🪙 · 승리 ${b.winsToday} · 패배 ${b.lossesToday} · 배지 $badges${if (b.trophy) " + 👑 트로피" else ""} · 파티 ${b.party.size} / 6",
+            style = MaterialTheme.typography.labelSmall,
+            color = PokeColors.ink,
         )
     }
 }

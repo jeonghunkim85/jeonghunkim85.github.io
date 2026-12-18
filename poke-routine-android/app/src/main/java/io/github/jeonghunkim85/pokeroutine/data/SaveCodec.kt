@@ -91,6 +91,119 @@ object SaveCodec {
         return Util.clamp(Math.round(d).toInt(), 0, Settings.DEX_MILESTONE_COINS_MAX)
     }
 
+    /* ── ⚔️ 배틀 설정·세이브(v2) 정규화 — 웹 store.js makeBattleSettings / makeBattleState 와 같은 규칙 ── */
+
+    /** JSON 값이 정확히 boolean false 인가 — 웹의 `x !== false` 대응 */
+    private fun isExplicitFalse(el: JsonElement?): Boolean =
+        el is JsonPrimitive && !el.isString && el.booleanOrNull == false && el.content == "false"
+
+    fun makeBattleSettings(el: JsonElement?): BattleSettings {
+        val o = obj(el) ?: JsonObject(emptyMap())
+        val s = BattleSettings()
+        s.enabled = !isExplicitFalse(o.field("enabled"))
+        s.ticketMode = scalarText(o.field("ticketMode"))?.takeIf { BattleSchema.TICKET_MODES.contains(it) }
+            ?: BattleSchema.DEFAULT_TICKET_MODE
+        s.maxTickets = parseBattleTickets(o.field("maxTickets"))
+        s.dailyCoinCap = parseBattleCoinCap(o.field("dailyCoinCap"))
+        s.practice = truthy(o.field("practice"))
+        return BattleSchema.makeSettings(s)
+    }
+
+    private fun parseBattleTickets(el: JsonElement?): Int {
+        if (el == null || el is JsonNull) return BattleSchema.DEFAULT_MAX_TICKETS
+        val p = el as? JsonPrimitive ?: return BattleSchema.DEFAULT_MAX_TICKETS
+        if (p.isString && p.content.isEmpty()) return BattleSchema.DEFAULT_MAX_TICKETS
+        val d = p.content.toDoubleOrNull() ?: return BattleSchema.DEFAULT_MAX_TICKETS
+        if (d.isNaN() || d.isInfinite()) return BattleSchema.DEFAULT_MAX_TICKETS
+        return Util.clamp(Math.round(d).toInt(), BattleSchema.TICKET_MIN, BattleSchema.TICKET_MAX)
+    }
+
+    private fun parseBattleCoinCap(el: JsonElement?): Int {
+        if (el == null || el is JsonNull) return BattleSchema.DEFAULT_DAILY_COIN_CAP
+        val p = el as? JsonPrimitive ?: return BattleSchema.DEFAULT_DAILY_COIN_CAP
+        if (p.isString && p.content.isEmpty()) return BattleSchema.DEFAULT_DAILY_COIN_CAP
+        val d = p.content.toDoubleOrNull() ?: return BattleSchema.DEFAULT_DAILY_COIN_CAP
+        if (d.isNaN() || d.isInfinite()) return BattleSchema.DEFAULT_DAILY_COIN_CAP
+        return Util.clamp(Math.round(d / 10.0).toInt() * 10, BattleSchema.COIN_CAP_MIN, BattleSchema.COIN_CAP_MAX)
+    }
+
+    private fun normBattleRecent(el: JsonElement?): BattleRecent? {
+        val o = obj(el) ?: return null
+        val tier = strOrNull(o.field("tier"))?.takeIf { BattleSchema.TIERS.contains(it) } ?: return null
+        val result = strOrNull(o.field("result"))?.takeIf { BattleSchema.RESULTS.contains(it) } ?: return null
+        val party = arr(o.field("party"))?.take(6)?.map { scalarText(it) ?: "" }?.toMutableList() ?: mutableListOf()
+        val oppParty = arr(o.field("opponentParty"))?.take(6)?.mapNotNull { e ->
+            val d = scalarText(e)?.toDoubleOrNull() ?: return@mapNotNull null
+            if (d.isNaN() || d.isInfinite()) null else Math.round(d).toInt()
+        }?.toMutableList() ?: mutableListOf()
+        return BattleRecent().apply {
+            at = scalarText(o.field("at")) ?: Util.nowIso()
+            date = strOrNull(o.field("date"))?.takeIf { Util.isDateKey(it) }
+            time = strOrNull(o.field("time"))?.takeIf { Util.isTimeString(it) } ?: "00:00"
+            this.tier = tier
+            this.result = result
+            turns = maxOf(0, Math.round(numOr(o.field("turns"), 0.0)).toInt())
+            coins = maxOf(0, Math.round(numOr(o.field("coins"), 0.0)).toInt())
+            this.party = party
+            survivors = maxOf(0, Math.round(numOr(o.field("survivors"), 0.0)).toInt())
+            opponent = slice(strOr(o.field("opponent"), ""), 40)
+            this.opponentParty = oppParty
+            badge = scalarText(o.field("badge"))?.let { slice(it, 20) }?.takeIf { o.field("badge") is JsonPrimitive && (o.field("badge") as JsonPrimitive).isString }
+        }
+    }
+
+    fun makeBattleState(raw: JsonElement?, activeDate: String, pokedexKeys: Set<String>? = null): BattleState {
+        val o = obj(raw) ?: JsonObject(emptyMap())
+        val today = if (Util.isDateKey(activeDate)) activeDate else Util.dateKey()
+        val sameDay = strOrNull(o.field("date")) == today
+        val party = mutableListOf<String>()
+        arr(o.field("party"))?.let { list ->
+            for (el in list) {
+                val key = scalarText(el) ?: continue
+                if (party.contains(key)) continue
+                if (pokedexKeys != null && !pokedexKeys.contains(key)) continue
+                party.add(key)
+                if (party.size >= 6) break
+            }
+        }
+        val moveCache = LinkedHashMap<String, List<String>>()
+        obj(o.field("moveCache"))?.let { mc ->
+            var n = 0
+            for ((sid, listEl) in mc) {
+                if (n >= BattleSchema.MOVE_CACHE_MAX) break
+                if (!Regex("^\\d+$").matches(sid)) continue
+                val list = arr(listEl) ?: continue
+                if (list.size != 4) continue
+                val moves = list.map { slice(scalarText(it) ?: "", 40) }
+                if (moves.distinct().size != 4) continue
+                moveCache[sid] = moves
+                n += 1
+            }
+        }
+        val badges = mutableListOf<String>()
+        arr(o.field("badges"))?.forEach { el ->
+            val b = scalarText(el) ?: return@forEach
+            if (BattleSchema.BADGES.contains(b) && !badges.contains(b)) badges.add(b)
+        }
+        val recent = mutableListOf<BattleRecent>()
+        arr(o.field("recent"))?.forEach { el ->
+            if (recent.size >= BattleSchema.RECENT_MAX) return@forEach
+            normBattleRecent(el)?.let { recent.add(it) }
+        }
+        return BattleState().apply {
+            date = today
+            usedToday = if (sameDay) maxOf(0, Math.round(numOr(o.field("usedToday"), 0.0)).toInt()) else 0
+            coinsToday = if (sameDay) maxOf(0, minOf(BattleSchema.COIN_CAP_MAX, Math.round(numOr(o.field("coinsToday"), 0.0)).toInt())) else 0
+            winsToday = if (sameDay) maxOf(0, Math.round(numOr(o.field("winsToday"), 0.0)).toInt()) else 0
+            lossesToday = if (sameDay) maxOf(0, Math.round(numOr(o.field("lossesToday"), 0.0)).toInt()) else 0
+            this.badges = badges
+            trophy = truthy(o.field("trophy"))
+            this.party = party
+            this.moveCache = moveCache
+            this.recent = recent
+        }
+    }
+
     /* ── 기본값 ─────────────────────────────────────── */
 
     fun makeBag(src: JsonObject?): Bag {
@@ -144,6 +257,7 @@ object SaveCodec {
         state.coins = 0
         state.bag = Bag()
         state.shinyCharm = false
+        state.battle = BattleSchema.defaultState(today)
         state.security = Security().apply { pin = SaveState.DEFAULT_PIN; pinChanged = false; updatedAt = now }
         state.sync = SyncConfig()
         state.meta = Meta().apply { activeDate = today; lastOpenedAt = now; savedAt = now }
@@ -342,6 +456,8 @@ object SaveCodec {
         base.settings.soundEnabled = s.field("soundEnabled")?.let { truthy(it) } ?: true
         base.settings.dexMilestoneUnit = clampDexUnit(s.field("dexMilestoneUnit"))
         base.settings.dexMilestoneCoins = clampDexCoins(s.field("dexMilestoneCoins"))
+        /* ⚔️ 배틀 설정 — 없던 v1 세이브에는 기본값(켜짐 · 목표 달성 시 · 2장 · 40🪙 · 연습 OFF) */
+        base.settings.battle = makeBattleSettings(s.field("battle"))
 
         arr(root.field("routines"))?.let { routines ->
             base.routines = routines
@@ -410,6 +526,8 @@ object SaveCodec {
         strOrNull(root.field("createdAt"))?.let { base.createdAt = it }
         base.meta.activeDate = strOrNull(obj(root.field("meta"))?.field("activeDate"))?.takeIf { Util.isDateKey(it) } ?: today
         strOrNull(obj(root.field("meta"))?.field("lastOpenedAt"))?.let { base.meta.lastOpenedAt = it }
+        /* ⚔️ 배틀(v2) — 없던 v1 세이브에는 기본 블록을 채우고, 도감 key 기준으로 파티를 정리한다 */
+        base.battle = makeBattleState(root.field("battle"), base.meta.activeDate, base.pokemon.pokedex.map { it.key }.toSet())
         return base
     }
 
@@ -424,6 +542,7 @@ object SaveCodec {
             put("soundEnabled", state.settings.soundEnabled)
             put("dexMilestoneUnit", state.settings.dexMilestoneUnit)
             put("dexMilestoneCoins", state.settings.dexMilestoneCoins)
+            put("battle", battleSettingsJson(state.settings.battle))
         })
         put("routines", buildJsonArray {
             for (r in state.routines) add(routineJson(r))
@@ -442,7 +561,47 @@ object SaveCodec {
         put("shinyCharm", state.shinyCharm)
         put("dexMilestone", buildJsonObject { put("reached", maxOf(0, state.dexMilestone.reached)) })
         put("history", buildJsonArray { for (h in state.history) add(historyJson(h)) })
+        put("battle", battleJson(BattleSchema.normalizeBattleState(state.battle, state.meta.activeDate, state.pokemon.pokedex.map { it.key }.toSet())))
         put("meta", buildJsonObject { put("activeDate", state.meta.activeDate) })
+    }
+
+    private fun battleSettingsJson(b: BattleSettings): JsonObject = buildJsonObject {
+        val s = BattleSchema.makeSettings(b)
+        put("enabled", s.enabled)
+        put("ticketMode", s.ticketMode)
+        put("maxTickets", s.maxTickets)
+        put("dailyCoinCap", s.dailyCoinCap)
+        put("practice", s.practice)
+    }
+
+    private fun battleRecentJson(r: BattleRecent): JsonObject = buildJsonObject {
+        put("at", r.at)
+        put("date", str(r.date))
+        put("time", r.time)
+        put("tier", r.tier)
+        put("result", r.result)
+        put("turns", r.turns)
+        put("coins", r.coins)
+        put("party", buildJsonArray { for (k in r.party) add(JsonPrimitive(k)) })
+        put("survivors", r.survivors)
+        put("opponent", r.opponent)
+        put("opponentParty", buildJsonArray { for (id in r.opponentParty) add(JsonPrimitive(id)) })
+        put("badge", str(r.badge))
+    }
+
+    private fun battleJson(b: BattleState): JsonObject = buildJsonObject {
+        put("date", b.date)
+        put("usedToday", b.usedToday)
+        put("coinsToday", b.coinsToday)
+        put("winsToday", b.winsToday)
+        put("lossesToday", b.lossesToday)
+        put("badges", buildJsonArray { for (x in b.badges) add(JsonPrimitive(x)) })
+        put("trophy", b.trophy)
+        put("party", buildJsonArray { for (k in b.party) add(JsonPrimitive(k)) })
+        put("moveCache", buildJsonObject {
+            for ((sid, list) in b.moveCache) put(sid, buildJsonArray { for (m in list) add(JsonPrimitive(m)) })
+        })
+        put("recent", buildJsonArray { for (r in b.recent) add(battleRecentJson(r)) })
     }
 
     /** 기기에 저장하는 형태 — 웹앱 localStorage 와 같이 security·sync 까지 담는다. */
@@ -608,6 +767,8 @@ object SaveCodec {
         val coins: Int,
         val bagItems: Int,
         val shinyCharm: Boolean,
+        val battleParty: Int,
+        val battleBadges: Int,
         val activeDate: String,
         val dateRange: String,
     )
@@ -647,6 +808,8 @@ object SaveCodec {
             coins = normalized.coins,
             bagItems = normalized.bag.total(),
             shinyCharm = normalized.shinyCharm,
+            battleParty = normalized.battle.party.size,
+            battleBadges = normalized.battle.badges.size,
             activeDate = normalized.meta.activeDate,
             dateRange = if (days > 0) "${keys.first()} ~ ${keys.last()}" else "—",
         )

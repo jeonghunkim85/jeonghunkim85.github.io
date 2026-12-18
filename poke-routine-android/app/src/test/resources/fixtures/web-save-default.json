@@ -1,12 +1,19 @@
 {
-  "version": 1,
-  "exportedAt": "2026-12-17T10:10:16.357Z",
+  "version": 2,
+  "exportedAt": "2026-12-18T11:53:14.724Z",
   "settings": {
     "dailyGoalCount": 0,
     "growthMode": "evolve",
     "soundEnabled": true,
     "dexMilestoneUnit": 10,
-    "dexMilestoneCoins": 200
+    "dexMilestoneCoins": 200,
+    "battle": {
+      "enabled": true,
+      "ticketMode": "goal",
+      "maxTickets": 2,
+      "dailyCoinCap": 40,
+      "practice": false
+    }
   },
   "routines": [
     {
@@ -118,6 +125,18 @@
     "reached": 0
   },
   "history": [],
+  "battle": {
+    "date": "2026-12-17",
+    "usedToday": 0,
+    "coinsToday": 0,
+    "winsToday": 0,
+    "lossesToday": 0,
+    "badges": [],
+    "trophy": false,
+    "party": [],
+    "moveCache": {},
+    "recent": []
+  },
   "meta": {
     "activeDate": "2026-12-17"
   }
