@@ -482,6 +482,15 @@ function renderBattleScreen() {
   applySprites(root);
 }
 
+/* 받침 유무에 맞는 조사 — '새싹을', '미나를' */
+function josa(word, withBatchim, withoutBatchim) {
+  const s = String(word || '').trim();
+  if (!s) return withoutBatchim;
+  const ch = s.charCodeAt(s.length - 1);
+  if (ch < 0xAC00 || ch > 0xD7A3) return withoutBatchim;
+  return (ch - 0xAC00) % 28 > 0 ? withBatchim : withoutBatchim;
+}
+
 /* ── 결과 화면 ──────────────────────────────────── */
 function renderResultScreen() {
   const root = $sel('#battleRoot');
@@ -491,9 +500,9 @@ function renderResultScreen() {
   const tierSize = battle.TIER_SIZE[r.tier] || 3;
   let title;
   if (r.result === 'win') {
-    title = r.tier === 'champion' ? '🏆 챔피언을 이겼어요!' : r.tier === 'gym' ? `🏆 ${esc(r.opponentName)}를 이겼어요!` : '🏆 연습 경기 승리!';
+    title = r.tier === 'champion' ? '🏆 챔피언을 이겼어요!' : r.tier === 'gym' ? `🏆 ${esc(r.opponentName)}${josa(r.opponentName, '을', '를')} 이겼어요!` : '🏆 연습 경기 승리!';
   } else if (r.result === 'draw') title = '🤝 무승부!';
-  else title = `😤 아쉬워요! ${esc(r.opponentName)}가 조금 더 강했어요.`;
+  else title = `😤 아쉬워요! ${esc(r.opponentName)}${josa(r.opponentName, '이', '가')} 조금 더 강했어요.`;
   const sub = r.result === 'win'
     ? (r.tier === 'champion' ? '내 파티가 루틴 마스터를 이겼어요!' : '상대 파티를 모두 쓰러뜨렸어요!')
     : r.result === 'draw' ? '양쪽 마지막 포켓몬이 함께 쓰러졌어요.' : '다음엔 이길 수 있어요!';
