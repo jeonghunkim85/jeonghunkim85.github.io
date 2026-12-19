@@ -32,6 +32,12 @@ object PokeColors {
     val blue = Color(0xFF3B82F6)
     val blueSoft = Color(0xFFE7EFFF)
     val purple = Color(0xFF7C3AED)
+
+    /* 토스트(스낵바) — v2.1.3. 테마의 surface/onSurface 반전에 기대지 않는 고대비 색.
+       라이트·다크 모드 모두에서 어두운 캡슐(#1E2430) 위에 순백 글자(#FFFFFF)로 읽힌다. */
+    val toastBg = Color(0xFF1E2430)
+    val toastText = Color(0xFFFFFFFF)
+    val toastBorder = Color(0x66FFFFFF)
 }
 
 private val scheme = lightColorScheme(

@@ -24,7 +24,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,10 +49,18 @@ import io.github.jeonghunkim85.pokeroutine.drive.GoogleDrive
 import io.github.jeonghunkim85.pokeroutine.game.Battle
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.Shop
+import kotlinx.coroutines.delay
+
+/**
+ * 부모님 전용 설정 카드(성장·배틀·고정 루틴·Drive 동기화·세이브)를 보여 줄지 — v2.1.3.
+ * 웹앱의 `.view-settings.is-locked .parent-only { display:none }` 과 같은 규칙으로, 잠금이 풀렸을 때만 보인다.
+ * 잠금 상태에서는 부모님 잠금 카드·화면 모드 전환·정보만 보인다.
+ */
+internal fun showParentSettings(unlocked: Boolean): Boolean = unlocked
 
 /**
  * 설정 — 화면 모드(네이티브/웹뷰)·성장 속도·목표, 고정 루틴, 부모님 잠금, 세이브, Drive 동기화 상태.
- * 부모님 영역은 잠금이 풀려 있을 때만 바꿀 수 있다.
+ * 부모님 영역은 잠금이 풀려 있을 때만 보이고 바꿀 수 있다(v2.1.3).
  *
  * 태블릿 넓은 화면(`wide = true`)에서는 카드를 두 열로 나눠 폭을 살린다.
  */
@@ -77,7 +87,15 @@ fun SettingsScreen(
     val rev = vm.revision
     val st = vm.state
     val ctx = LocalContext.current
-    val unlocked = vm.isUnlocked()
+    /* 잠금은 10분 뒤 저절로 풀린다 — 화면을 켜 둔 채로도 시간이 지나면 부모님 설정이 사라지도록 주기적으로 다시 판단한다 */
+    var clock by remember { mutableIntStateOf(0) }
+    val unlocked = remember(rev, clock) { vm.isUnlocked() }
+    LaunchedEffect(unlocked) {
+        while (unlocked) {
+            delay(5_000)
+            clock++
+        }
+    }
     var showPinChange by remember { mutableStateOf(false) }
     var showDriveHelp by remember { mutableStateOf(false) }
 
@@ -126,18 +144,24 @@ fun SettingsScreen(
             InfoCard(vm, ctx)
         }
 
+        /* v2.1.3 — 부모님 잠금을 해제했을 때만 부모님 전용 카드를 그린다(웹앱 .parent-only 와 같은 규칙).
+           잠금 상태: 부모님 잠금 카드 + 화면 모드(웹뷰 전환) + 정보(버전·릴리스 링크)만. */
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pin(); mode(); growth(); battle(); save()
+                    pin(); mode()
+                    if (showParentSettings(unlocked)) { growth(); battle(); save() }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    routines(); drive(); info()
+                    if (showParentSettings(unlocked)) { routines(); drive() }
+                    info()
                 }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                pin(); mode(); growth(); battle(); routines(); drive(); save(); info()
+                pin(); mode()
+                if (showParentSettings(unlocked)) { growth(); battle(); routines(); drive(); save() }
+                info()
             }
         }
         Spacer(Modifier.height(8.dp))

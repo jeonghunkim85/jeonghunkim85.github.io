@@ -299,25 +299,14 @@ private fun BattleLobby(vm: AppViewModel, onToday: () -> Unit) {
                     sub = "챔피언전 6:6 · 승리 +${Battle.REWARDS["champion"]?.get("win")}🪙 · ${if (cast.trophy) "트로피 보유 ✓" else "첫 승리 트로피"}",
                     opp = champOpp, selected = tier == "champion", enabled = true, onClick = { vm.battleSetTier("champion") },
                 )
+                /* v2.1.3 — 연습 모드가 꺼져 있으면 카드·안내를 아예 그리지 않는다.
+                   아이가 연습 모드라는 기능의 존재 자체를 알 수 없게(웹앱 v1.6.3 `battle-ui.js` 와 같은 규칙). */
                 if (sb.practice) {
                     TierCard(
                         tier = "practice", title = "연습 모드 3:3",
                         sub = "도전권 0 · 보상 0 · 상대가 쓸 기술을 예고해요",
                         opp = pracOpp, selected = tier == "practice", enabled = true, onClick = { vm.battleSetTier("practice") },
                     )
-                } else {
-                    Surface(
-                        color = Color(0xFFFAF8F3),
-                        shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PokeColors.line),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("🎈 연습 모드 — OFF", fontWeight = FontWeight.Bold, color = PokeColors.muted)
-                            Text("부모님 설정에서 켜면 여기에 나타나요. 도전권 0 · 보상 0 · 상대 기술 예고.", style = MaterialTheme.typography.labelSmall)
-                            Text("🔒 부모님 설정 > 배틀 > 연습 모드 허용 (기본 OFF)", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
                 }
             }
         }

@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +43,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
+
+/**
+ * 토스트(스낵바) — v2.1.3.
+ *
+ * Material3 기본 Snackbar 는 배경·글자를 테마의 `inverseSurface`/`inverseOnSurface` 에 맡기는데,
+ * PokeTheme 의 Typography 가 bodyMedium 등에 어두운 글자색(PokeColors.ink)을 박아 두어
+ * 기본 스낵바의 어두운 배경 위에서 글자가 묻혔다(라이트·다크 모드 모두).
+ * 그래서 테마 색 반전에 기대지 않고 명시적 고대비 색으로 직접 그린다 —
+ * 어두운 캡슐(#1E2430) + 순백 글자(#FFFFFF) + 옅은 테두리·그림자.
+ */
+@Composable
+fun PokeSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = PokeColors.toastBg,
+            contentColor = PokeColors.toastText,
+            border = androidx.compose.foundation.BorderStroke(1.dp, PokeColors.toastBorder),
+            shadowElevation = 8.dp,
+            modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 560.dp),
+        ) {
+            Text(
+                text = data.visuals.message,
+                color = PokeColors.toastText,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
 
 /** 흰 카드 — 웹앱의 .card 와 같은 모양 */
 @Composable

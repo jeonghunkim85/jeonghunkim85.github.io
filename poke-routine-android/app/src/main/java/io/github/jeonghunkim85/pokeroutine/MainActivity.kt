@@ -28,7 +28,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +59,7 @@ import io.github.jeonghunkim85.pokeroutine.ui.ItemMenuDialog
 import io.github.jeonghunkim85.pokeroutine.ui.PinPadDialog
 import io.github.jeonghunkim85.pokeroutine.ui.PokeColors
 import io.github.jeonghunkim85.pokeroutine.ui.PokeNavigationRail
+import io.github.jeonghunkim85.pokeroutine.ui.PokeSnackbarHost
 import io.github.jeonghunkim85.pokeroutine.ui.PokeTab
 import io.github.jeonghunkim85.pokeroutine.ui.PokeTheme
 import io.github.jeonghunkim85.pokeroutine.ui.RecordScreen
@@ -269,7 +269,7 @@ private fun AppRoot(vm: AppViewModel) {
             } else {
                 Scaffold(
                     containerColor = PokeColors.cream,
-                    snackbarHost = { SnackbarHost(snackbar) },
+                    snackbarHost = { PokeSnackbarHost(snackbar) },
                     bottomBar = {
                         /* 폰(< 600dp) 하단바 — ⚔️ 배틀 탭은 배틀 기능이 켜져 있을 때만 보인다 */
                         NavigationBar(containerColor = PokeColors.card, tonalElevation = 0.dp) {
@@ -417,7 +417,7 @@ private fun TabletShell(
                 modifier = Modifier.weight(1f).fillMaxHeight().background(PokeColors.cream),
             )
         }
-        SnackbarHost(
+        PokeSnackbarHost(
             hostState = snackbar,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 16.dp),
         )
