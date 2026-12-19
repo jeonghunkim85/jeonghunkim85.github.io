@@ -854,10 +854,10 @@ body[data-view="battle"] .view-battle{display:block}
 .hist-detail{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
 .hist-note{word-break:break-all}
 .hist-delta{font-size:.68rem;font-weight:850;border-radius:999px;padding:1px 6px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.45}
-.hist-delta.xp.up{color:#1D4ED8;background:#E7EFFF}
-.hist-delta.xp.down{color:#4B5563;background:#F1F0EC}
-.hist-delta.coin.up{color:#8A5A08;background:#FFF3D6}
-.hist-delta.coin.down{color:#B91C1C;background:#FDECEC}
+.hist-delta.is-xp.up{color:#1D4ED8;background:#E7EFFF}
+.hist-delta.is-xp.down{color:#4B5563;background:#F1F0EC}
+.hist-delta.is-coin.up{color:#8A5A08;background:#FFF3D6}
+.hist-delta.is-coin.down{color:#B91C1C;background:#FDECEC}
 .hist-row.kind-battle .hist-ico{background:#FFF1E6;border-color:#FFD3AE}
 .hist-row.kind-battle .hist-kind{color:#B45309;background:#FFF1E6}
 .hist-row.kind-coin_xp .hist-ico{background:#FFF3D6;border-color:#F3E3C4}

@@ -160,13 +160,13 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
   assert.equal(pkg.version, '1.6.2');
-  assert.match(html, /css\/app\.css\?v=20261219a/);
-  assert.match(html, /js\/main\.js\?v=20261219a/);
+  assert.match(html, /css\/app\.css\?v=20261219b/);
+  assert.match(html, /js\/main\.js\?v=20261219b/);
   assert.match(html, /v1\.6\.2/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v36';/);
+  assert.match(swJs, /const VERSION = 'v37';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
@@ -292,7 +292,7 @@ t('기록보기에 코인·XP 이력(필터 칩·증감 뱃지)이 있고 금지
   assert.ok(!/(?:^|[;{\s])(?:max-height|height|min-height)\s*:[^;]*\d(?:vh|vw)\b/.test(block));
   assert.ok(!/animation\s*:/.test(block), 'v1.6.2 CSS 에 등장 애니메이션 금지');
   assert.match(cssRules, /\.hist-chip\[aria-pressed="true"\]\{/);
-  assert.match(cssRules, /\.hist-delta\.coin\.down\{/);
+  assert.match(cssRules, /\.hist-delta\.is-coin\.down\{/);
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

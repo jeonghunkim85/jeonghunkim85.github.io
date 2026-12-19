@@ -616,7 +616,7 @@ function histRow(e) {
   const qty = noQty ? '' : (e.qty > 1 ? ` <b class="hist-qty">×${e.qty}</b>` : '');
   const badge = e.kind === 'pokemon' && e.isNew ? ' <span class="hist-new">새 등록</span>' : '';
   const note = history.entryNote(e);
-  const deltas = histDelta(history.xpText(e.xp), 'xp', e.xp) + histDelta(history.coinText(e.coins), 'coin', e.coins);
+  const deltas = histDelta(history.xpText(e.xp), 'is-xp', e.xp) + histDelta(history.coinText(e.coins), 'is-coin', e.coins);
   return `<li class="hist-row kind-${e.kind}">
     <span class="hist-time">${esc(e.time)}</span>
     <span class="hist-ico" aria-hidden="true">${esc(e.emoji)}</span>
