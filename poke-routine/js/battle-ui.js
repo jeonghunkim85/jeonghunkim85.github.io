@@ -241,13 +241,10 @@ function renderLobby() {
   const gymOwned = gymOpp && cast.badges.includes(gymOpp.badge);
   const gymSub = `관장전 3:3 · 승리 +${battle.REWARDS.gym.win}🪙 · ${gymOwned ? '배지 보유 ✓' : '첫 승리 배지'}`;
   const champSub = `챔피언전 6:6 · 승리 +${battle.REWARDS.champion.win}🪙 · ${cast.trophy ? '트로피 보유 ✓' : '첫 승리 트로피'}`;
+  /* v1.6.3 — 연습 모드가 꺼져 있으면 카드·안내를 아예 렌더링하지 않는다(아이가 연습 모드의 존재를 알 수 없게) */
   const practiceCard = sb.practice
     ? tierCard('practice', '연습 모드 3:3', '도전권 0 · 보상 0 · 기술 예고', pracOpp, 'tier-practice')
-    : `<div class="tier-card tier-practice is-locked" aria-disabled="true">
-        <span class="tier-title">🎈 연습 모드 — OFF</span>
-        <span class="tier-sub">부모님 설정에서 켜면 여기에 나타나요. 도전권 0 · 보상 0 · 상대 기술 예고.</span>
-        <span class="tier-opp">🔒 부모님 설정 &gt; 배틀 &gt; 연습 모드 허용 (기본 OFF)</span>
-      </div>`;
+    : '';
 
   /* ── 내 파티 6칸 ── */
   const slots = [];

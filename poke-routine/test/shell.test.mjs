@@ -159,20 +159,20 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.6.2');
-  assert.match(html, /css\/app\.css\?v=20261219b/);
-  assert.match(html, /js\/main\.js\?v=20261219b/);
-  assert.match(html, /v1\.6\.2/);
+  assert.equal(pkg.version, '1.6.3');
+  assert.match(html, /css\/app\.css\?v=20261219c/);
+  assert.match(html, /js\/main\.js\?v=20261219c/);
+  assert.match(html, /v1\.6\.3/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v37';/);
+  assert.match(swJs, /const VERSION = 'v38';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.6\.2</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.6\.2'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.6\.3</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.6\.3'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
@@ -293,6 +293,27 @@ t('기록보기에 코인·XP 이력(필터 칩·증감 뱃지)이 있고 금지
   assert.ok(!/animation\s*:/.test(block), 'v1.6.2 CSS 에 등장 애니메이션 금지');
   assert.match(cssRules, /\.hist-chip\[aria-pressed="true"\]\{/);
   assert.match(cssRules, /\.hist-delta\.is-coin\.down\{/);
+});
+
+/* ── v1.6.3: 연습 모드 OFF 시 로비에서 완전히 숨김 · 설정 잠금 숨김 확인 ── */
+t('연습 모드가 꺼져 있으면 배틀 로비에 연습 카드·안내를 그리지 않는다 (v1.6.3)', () => {
+  const uiJs = read('js/battle-ui.js');
+  const lobby = uiJs.slice(uiJs.indexOf('function renderLobby'), uiJs.indexOf('function rarityLabel'));
+  assert.match(lobby, /const practiceCard = sb\.practice\s*\?\s*tierCard\('practice'/, '연습 카드는 sb.practice 가 켜졌을 때만 만든다');
+  assert.ok(!/연습 모드 — OFF/.test(lobby), '꺼진 연습 모드 안내 카드가 남아 있으면 안 된다');
+  assert.ok(!/tier-practice is-locked/.test(lobby), '잠긴 연습 카드 스타일이 남아 있으면 안 된다');
+  assert.ok(!/연습 모드 허용/.test(lobby), '로비에서 부모님 설정 경로를 안내하지 않는다');
+});
+
+t('웹앱 설정 화면은 부모님 잠금 전에는 부모님 전용 블록을 숨긴다', () => {
+  assert.match(cssRules, /\.view-settings\.is-locked \.parent-only\{display:none !important\}/);
+  const settingsJs = read('js/settings.js');
+  assert.match(settingsJs, /classList\.toggle\('is-locked', !unlocked\)/);
+  const settingsView = html.slice(html.indexOf('id="settingsView"'), html.indexOf('</main>'));
+  for (const id of ['battleSettingsBlock', 'driveBlock']) {
+    assert.match(settingsView, new RegExp(`class="setting-block parent-only" id="${id}"`));
+  }
+  assert.equal((settingsView.match(/class="setting-block parent-only"/g) || []).length, 5, '부모님 전용 블록 5개(성장·루틴·배틀·Drive·세이브)');
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;
