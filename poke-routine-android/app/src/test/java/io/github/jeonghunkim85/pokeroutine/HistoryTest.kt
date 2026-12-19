@@ -57,6 +57,7 @@ class HistoryTest {
     @Before
     fun setUp() {
         Game.random = Random(42)
+        Game.clock = { java.time.LocalTime.of(19, 2) }
         History.random = Random(42)
         History.clock = { LocalDate.parse(day).atTime(19, 2) }
     }
@@ -261,15 +262,19 @@ class HistoryTest {
         val st = SaveCodec.createDefaultState(today = day)
         st.meta.activeDate = day
         val list = mutableListOf<HistoryEntry>()
-        for (d in listOf("2026-12-17", "2026-12-16", "2026-12-15")) {
-            for (i in 0 until 84) list.add(entry(d, "$d-$i"))
+        val days = listOf("2026-12-17", "2026-12-16", "2026-12-15")
+        val perDay = History.MAX / days.size + 40
+        for (d in days) {
+            for (i in 0 until perDay) list.add(entry(d, "$d-$i", minute = i))
         }
         list.sortWith(compareByDescending { it.at })
         st.history = list
-        assertEquals(252, st.history.size)
+        val total = days.size * perDay
+        assertTrue(total > History.MAX)
+        assertEquals(total, st.history.size)
         History.prune(st)
-        assertEquals(252, st.history.size)
-        assertEquals(252, st.history.count { it.date >= "2026-12-15" })
+        assertEquals(total, st.history.size)
+        assertEquals(total, st.history.count { it.date >= "2026-12-15" })
     }
 
     @Test
@@ -280,8 +285,10 @@ class HistoryTest {
         for (d in listOf("2026-12-17", "2026-12-16", "2026-12-15")) {
             for (i in 0 until 10) list.add(entry(d, "new-$d-$i", minute = i))
         }
-        for (d in listOf("2026-12-14", "2026-12-13", "2026-12-12", "2026-12-11")) {
-            for (i in 0 until 63) list.add(entry(d, "old-$d-$i", minute = i))
+        val olderDays = listOf("2026-12-14", "2026-12-13", "2026-12-12", "2026-12-11")
+        val perDay = (History.MAX - 30) / olderDays.size + 20
+        for (d in olderDays) {
+            for (i in 0 until perDay) list.add(entry(d, "old-$d-$i", minute = i))
         }
         list.sortWith(compareByDescending { it.at })
         st.history = list
@@ -327,6 +334,182 @@ class HistoryTest {
         assertEquals("이로치 · 1차 진화", History.summary(entry("2026-12-17", "엘리게이").apply {
             kind = HistoryEntry.KIND_POKEMON; isShiny = true; note = History.pokemonNote("evolve", 2, null)
         }))
+        /* v2.1.2 — 코인·XP 이력: 한 줄에 '설명 · +20 XP · +20 🪙' */
+        assertEquals("루틴 완료 · +20 XP · +20 🪙", History.summary(entry("2026-12-17", "수학 1 페이지").apply {
+            kind = HistoryEntry.KIND_COIN_XP; note = "루틴 완료"; xp = 20.0; coins = 20
+        }))
+        assertEquals("체크 해제 · −20 XP", History.summary(entry("2026-12-17", "수학 1 페이지").apply {
+            kind = HistoryEntry.KIND_COIN_XP; note = "체크 해제"; xp = -20.0; coins = 0
+        }))
+        assertEquals("1턴 · +15 🪙", History.summary(entry("2026-12-17", "관장전 승리").apply {
+            kind = HistoryEntry.KIND_BATTLE; note = "1턴"; coins = 15
+        }))
+        assertEquals("+25 XP", History.xpText(25.0))
+        assertEquals("−33.3 XP", History.xpText(-33.3))
+        assertEquals("+15 🪙", History.coinText(15))
+        assertEquals("−120 🪙", History.coinText(-120))
+    }
+
+    /* ── 코인·XP 이력(v2.1.2) ─────────────────────── */
+
+    @Test
+    fun `루틴 체크 - 코인과 XP가 한 줄로 남고 코인도 함께 늘어난다`() {
+        val st = fresh()
+        val log = st.dailyLogs[st.meta.activeDate]!!
+        val item = log.items[1] // 마감 없음(23:59) → 지각 아님
+        Game.toggleItem(st, item.id)
+        assertEquals(LogItem.STATUS_DONE, item.status)
+        val e = st.history[0]
+        assertEquals(HistoryEntry.KIND_COIN_XP, e.kind)
+        assertEquals(item.title, e.name)
+        assertEquals(20.0, e.xp, 0.001)
+        assertEquals(20, e.coins)
+        assertEquals("check", e.source)
+        assertEquals("루틴 완료", e.note)
+        assertEquals("루틴 완료 · +20 XP · +20 🪙", History.summary(e))
+        assertEquals(20, st.coins)
+        // 바로 이어서 도는 reconcileCoins 는 같은 몫을 또 주지 않는다(중복 기록 없음)
+        val rec = Shop.reconcileCoins(st)
+        assertEquals(0, rec.gained)
+        assertEquals(1, st.history.count { it.kind == HistoryEntry.KIND_COIN_XP })
+    }
+
+    @Test
+    fun `지각 체크 - 70% XP 와 같은 코인으로 지각 완료 가 남는다`() {
+        val st = fresh()
+        val log = st.dailyLogs[st.meta.activeDate]!!
+        log.items[0].deadline = "00:00" // 항상 마감 지남
+        Game.toggleItem(st, log.items[0].id)
+        assertEquals(LogItem.STATUS_LATE, log.items[0].status)
+        val e = st.history[0]
+        assertEquals(HistoryEntry.KIND_COIN_XP, e.kind)
+        assertEquals("late", e.source)
+        assertEquals("지각 완료", e.note)
+        assertEquals(14.0, e.xp, 0.001)
+        assertEquals(14, e.coins)
+        assertEquals("지각 완료 · +14 XP · +14 🪙", History.summary(e))
+    }
+
+    @Test
+    fun `체크 해제 - 줄어든 XP 를 음수로 남기고 코인은 회수하지 않는다`() {
+        val st = fresh()
+        val log = st.dailyLogs[st.meta.activeDate]!!
+        val item = log.items[1]
+        Game.toggleItem(st, item.id)
+        assertEquals(20, st.coins)
+        Game.toggleItem(st, item.id) // 해제
+        assertEquals(LogItem.STATUS_PENDING, item.status)
+        val e = st.history[0]
+        assertEquals(HistoryEntry.KIND_COIN_XP, e.kind)
+        assertEquals("uncheck", e.source)
+        assertEquals("체크 해제", e.note)
+        assertEquals(-20.0, e.xp, 0.001)
+        assertEquals(0, e.coins)
+        assertEquals("체크 해제 · −20 XP", History.summary(e))
+        assertEquals(20, st.coins)
+        // 다시 체크하면 XP만 돌아오고 코인은 더 주지 않는다
+        Game.toggleItem(st, item.id)
+        val again = st.history[0]
+        assertEquals(20.0, again.xp, 0.001)
+        assertEquals(0, again.coins)
+        assertEquals("루틴 완료 · +20 XP", History.summary(again))
+        assertEquals(20, st.coins)
+    }
+
+    @Test
+    fun `과거 소급 - 실제로 지급된 XP 가 과거 기록 소급 줄로 남는다`() {
+        val st = fresh("2026-12-17")
+        val past = "2026-12-10"
+        Game.setRetroAll(st, past, true)
+        Game.refreshRetroLog(st, past)
+        val after = Game.summarize(st, st.dailyLogs[past]).xp
+        assertEquals(100.0, after, 0.001)
+        val granted = Game.creditRetroXp(st, past, after, name = "과거 기록 전체 완료", emoji = "✅", note = "과거 기록 소급 · 12월 10일 (목)")
+        assertEquals(100.0, granted, 0.001)
+        val e = st.history[0]
+        assertEquals(HistoryEntry.KIND_COIN_XP, e.kind)
+        assertEquals("과거 기록 전체 완료", e.name)
+        assertEquals(100.0, e.xp, 0.001)
+        assertEquals(0, e.coins)
+        assertEquals("retro", e.source)
+        assertEquals("과거 기록 소급 · 12월 10일 (목)", e.note)
+        assertEquals("과거 기록 소급 · 12월 10일 (목) · +100 XP", History.summary(e))
+        // 같은 소급을 다시 계산해도 줄이 늘지 않는다
+        Game.creditRetroXp(st, past, after)
+        assertEquals(1, st.history.count { it.source == "retro" })
+        // 되돌려도 XP를 회수하지 않으므로 새 줄이 없다
+        Game.setRetroAll(st, past, false)
+        Game.refreshRetroLog(st, past)
+        Game.creditRetroXp(st, past, Game.summarize(st, st.dailyLogs[past]).xp)
+        assertEquals(1, st.history.count { it.source == "retro" })
+    }
+
+    @Test
+    fun `루틴 밖에서 오늘 XP 가 늘면 reconcileCoins 가 오늘 루틴 XP 정산 줄을 남긴다`() {
+        val st = fresh()
+        markDone(st, 2) // 40 XP — toggleItem 을 거치지 않고 상태만 바꿈
+        val res = Shop.reconcileCoins(st)
+        assertEquals(40, res.gained)
+        val coinXp = st.history.filter { it.kind == HistoryEntry.KIND_COIN_XP }
+        assertEquals(1, coinXp.size)
+        assertEquals("routine", coinXp[0].source)
+        assertEquals("오늘 루틴 XP 정산", coinXp[0].name)
+        assertEquals(40.0, coinXp[0].xp, 0.001)
+        assertEquals(40, coinXp[0].coins)
+        Shop.reconcileCoins(st)
+        assertEquals(1, st.history.count { it.source == "routine" })
+    }
+
+    @Test
+    fun `모든 코인·XP 변동이 기록에 남고 필터 칩으로 나눠 본다`() {
+        val st = fresh()
+        withLine(st)
+        st.coins = 1000
+        Shop.buyItem(st, "candy", 2)  // −120 🪙
+        Shop.sellItem(st, "candy", 1) // +60 🪙
+        Shop.useCandy(st)              // +25 XP
+        markDone(st, 5)
+        Shop.reconcileCoins(st)        // +100 🪙 (루틴 정산) · +30 🪙 (목표 보너스)
+        Game.reconcileProgression(st)  // 포켓몬
+        assertEquals("−120 🪙", History.coinText(st.history.first { it.source == "shop" }.coins))
+        assertEquals("+25 XP", History.xpText(st.history.first { it.kind == HistoryEntry.KIND_ITEM_USE }.xp))
+        assertEquals("+30 🪙", History.coinText(st.history.first { it.source == "bonus" }.coins))
+        st.history.add(0, entry(day, "관장전 승리", kind = HistoryEntry.KIND_BATTLE).apply { coins = 15; note = "1턴" })
+
+        val all = st.history
+        assertEquals(all.size, History.filter(all, "all").size)
+        assertEquals(listOf("전체", "코인·XP", "포켓몬", "아이템", "배틀"), History.FILTERS.map { it.label })
+        val coinXp = History.filter(all, "coin_xp")
+        assertTrue(coinXp.all { History.hasCoinXp(it) })
+        assertTrue("상점 구매도 코인·XP 필터", coinXp.any { it.kind == HistoryEntry.KIND_ITEM_GET && it.coins == -120 })
+        assertTrue(coinXp.any { it.source == "bonus" })
+        assertTrue("배틀 보상도 코인·XP 필터", coinXp.any { it.kind == HistoryEntry.KIND_BATTLE })
+        assertTrue(coinXp.none { it.kind == HistoryEntry.KIND_POKEMON })
+        assertTrue(History.filter(all, "pokemon").all { it.kind == HistoryEntry.KIND_POKEMON })
+        assertTrue(History.filter(all, "item").all {
+            it.kind == HistoryEntry.KIND_ITEM_GET || it.kind == HistoryEntry.KIND_ITEM_USE || it.kind == HistoryEntry.KIND_ITEM_SELL
+        })
+        assertEquals(1, History.filter(all, "battle").size)
+    }
+
+    @Test
+    fun `coin_xp 기록도 정규화와 내보내기를 거쳐 kind 와 부호 있는 증감이 그대로 남는다`() {
+        val st = fresh()
+        val log = st.dailyLogs[st.meta.activeDate]!!
+        Game.toggleItem(st, log.items[1].id)
+        val back = SaveCodec.normalizeState(SaveCodec.parse(SaveCodec.exportText(st)), today = day)
+        val e = back.history.first { it.kind == HistoryEntry.KIND_COIN_XP }
+        assertEquals(log.items[1].title, e.name)
+        assertEquals(20.0, e.xp, 0.001)
+        assertEquals(20, e.coins)
+        // 필드가 빠진 최소한의 coin_xp 기록도 기본 이름·이모지로 살아난다
+        val min = SaveCodec.normalizeState(
+            SaveCodec.parse("""{"version":2,"routines":[],"dailyLogs":{},"pokemon":{"current":null,"pokedex":[]},"history":[{"kind":"coin_xp","date":"$day","time":"09:00","xp":-5,"coins":0}],"meta":{"activeDate":"$day"}}"""),
+            today = day,
+        ).history
+        assertEquals(1, min.size)
+        assertEquals("코인·XP", min[0].name)
+        assertEquals("🪙", min[0].emoji)
     }
 
     @Test
@@ -361,8 +544,10 @@ class HistoryTest {
 
     private fun entry(date: String, name: String, minute: Int = 2, time: String? = null, kind: String = HistoryEntry.KIND_ITEM_GET): HistoryEntry =
         HistoryEntry().apply {
+            val hh = (minute / 60) % 24
+            val mm = minute % 60
             id = "hi_${date}_${minute}_$name"
-            at = "${date}T${Util2.pad(minute)}:00:00.000Z"
+            at = "${date}T${Util2.pad(hh)}:${Util2.pad(mm)}:00.000Z"
             this.date = date
             this.time = time ?: "19:02"
             this.kind = kind

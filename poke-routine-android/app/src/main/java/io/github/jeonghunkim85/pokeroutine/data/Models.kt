@@ -240,7 +240,8 @@ class PokemonBox {
 
 /**
  * 활동 기록 한 줄 — 웹앱 `js/history.js` 와 같은 필드를 쓴다.
- * 아이템 획득(item_get)·사용(item_use)·되팔기(item_sell), 포켓몬 획득(pokemon).
+ * 아이템 획득(item_get)·사용(item_use)·되팔기(item_sell), 포켓몬 획득(pokemon), 배틀(battle),
+ * 코인·XP 변동(coin_xp — 루틴 체크/해제·소급 등. coins·xp 는 부호 있는 증감).
  */
 class HistoryEntry {
     var id: String = ""
@@ -273,7 +274,8 @@ class HistoryEntry {
         const val KIND_ITEM_SELL = "item_sell"
         const val KIND_POKEMON = "pokemon"
         const val KIND_BATTLE = "battle"
-        val KINDS = listOf(KIND_ITEM_GET, KIND_ITEM_USE, KIND_ITEM_SELL, KIND_POKEMON, KIND_BATTLE)
+        const val KIND_COIN_XP = "coin_xp"
+        val KINDS = listOf(KIND_ITEM_GET, KIND_ITEM_USE, KIND_ITEM_SELL, KIND_POKEMON, KIND_BATTLE, KIND_COIN_XP)
     }
 }
 

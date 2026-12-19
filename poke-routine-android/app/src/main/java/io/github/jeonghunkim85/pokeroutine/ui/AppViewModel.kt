@@ -399,29 +399,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isPastDate(key: String): Boolean = key < state.meta.activeDate
 
-    private fun finishRetro(key: String) {
+    private fun finishRetro(key: String, name: String? = null, emoji: String? = null) {
         Game.refreshRetroLog(state, key)
         val after = state.dailyLogs[key]?.let { Game.summarize(state, it).xp } ?: 0.0
-        val granted = Game.creditRetroXp(state, key, after)
+        val granted = Game.creditRetroXp(
+            state, key, after,
+            name = name,
+            emoji = emoji,
+            note = "과거 기록 소급 · ${Util.formatDateShort(key)}",
+        )
         refresh()
         if (granted > 0) say("소급 반영 · +${Math.round(granted)} XP를 지금 포켓몬에게 줬어요")
         else say("과거 기록을 고쳤어요")
     }
 
     fun retroSet(key: String, itemId: String, status: String) {
+        val item = state.dailyLogs[key]?.items?.firstOrNull { it.id == itemId }
         Game.setRetroStatus(state, key, itemId, status)
-        finishRetro(key)
+        finishRetro(key, name = item?.title, emoji = item?.emoji?.takeIf { it.isNotEmpty() })
     }
 
     fun retroAll(key: String, complete: Boolean) {
         Game.setRetroAll(state, key, complete)
-        finishRetro(key)
+        finishRetro(
+            key,
+            name = if (complete) "과거 기록 전체 완료" else "과거 기록 전체 해제",
+            emoji = if (complete) "✅" else "⬜",
+        )
     }
 
     /** 기록이 아예 없는 과거 날짜를 그 요일의 고정 루틴으로 채운다. */
     fun retroFill(key: String) {
         Game.setRetroAll(state, key, true)
-        finishRetro(key)
+        finishRetro(key, name = "과거 기록 전체 완료", emoji = "✅")
     }
 
     fun retroCheckedCount(key: String): Int =
@@ -1533,15 +1543,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ── 활동 기록 ─────────────────────────────────── */
 
-    /** 최근 보관 기간(7일) 기록을 날짜별로 묶어서 보여 준다 — 부모님 잠금과 무관하게 열린다 */
-    fun historyGroups(days: Int = History.KEEP_DAYS): List<History.DayGroup> {
+    /** 최근 보관 기간(7일) 기록을 날짜별로 묶어서 보여 준다 — 부모님 잠금과 무관하게 열린다.
+     *  filter: all · coin_xp · pokemon · item · battle (History.FILTERS) */
+    fun historyGroups(days: Int = History.KEEP_DAYS, filter: String = "all"): List<History.DayGroup> {
         val today = state.meta.activeDate.ifEmpty { Util.dateKey() }
-        return History.groupByDate(History.recent(state, days), today)
+        return History.groupByDate(History.filter(History.recent(state, days), filter), today)
     }
+
+    /** 필터 칩에 보여 줄 건수 */
+    fun historyCount(filter: String, days: Int = History.KEEP_DAYS): Int =
+        History.filter(History.recent(state, days), filter).size
 
     fun historyToday(): String = state.meta.activeDate.ifEmpty { Util.dateKey() }
 
     fun historySummary(e: HistoryEntry): String = History.summary(e)
+
+    /** 증감(코인·XP)을 뺀 설명 — 화면은 증감을 색 뱃지로 따로 그린다 */
+    fun historyNote(e: HistoryEntry): String = History.noteText(e)
 
     fun historyKindText(kind: String): String = History.KIND_TEXT[kind] ?: "기록"
 

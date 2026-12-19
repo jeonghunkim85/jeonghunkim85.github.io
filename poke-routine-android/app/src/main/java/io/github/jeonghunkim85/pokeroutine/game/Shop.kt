@@ -12,7 +12,7 @@ import io.github.jeonghunkim85.pokeroutine.data.Util
  * 1 XP = 1 코인, 하루 목표 100% 달성 +30 코인 + 이상한 사탕 1개, 가방 되팔기는 구매가 100% 환불.
  */
 object Shop {
-    const val COIN_PER_XP = 1
+    const val COIN_PER_XP = Game.COIN_PER_XP
     const val DAILY_GOAL_BONUS_COINS = 30
     const val DAILY_GOAL_BONUS_CANDY = 1
     const val CANDY_XP = 25.0
@@ -58,19 +58,30 @@ object Shop {
      * 하루 XP 상한이 없으므로 코인도 상한 없이 쌓인다.
      * log.coinsGranted 에 지금까지 준 몫을 남겨 체크 해제→재체크로 무한 파밍되지 않게 한다.
      * 하루 목표 100% 달성 시 보너스 코인 + 이상한 사탕 1개(하루 한 번).
+     *
+     * 체크할 때는 Game.toggleItem 이 이미 지급하면서 기록(coin_xp)까지 남기고,
+     * 여기서 새로 늘어나는 몫은 성장 설정·항목 추가/삭제 같은 바깥 변화(또는 예전 세이브 소급)다 —
+     * 그것도 '오늘 루틴 XP 정산' 한 줄로 기록한다(웹 shop.js 와 같은 규칙).
      */
     fun reconcileCoins(state: SaveState): CoinResult {
         val key = state.meta.activeDate
         val log = state.dailyLogs[key] ?: return CoinResult()
         val stats = Game.dayStats(state, key)
-        val target = Math.round(stats.xpEarned * COIN_PER_XP).toInt()
-        val already = maxOf(0, log.coinsGranted)
         var gained = 0
-        if (target > already) {
-            val add = target - already
-            state.coins = coinBalance(state) + add
-            log.coinsGranted = already + add
+        val add = Game.grantRoutineCoins(state)
+        if (add > 0) {
             gained = add
+            History.add(
+                state = state,
+                kind = HistoryEntry.KIND_COIN_XP,
+                name = "오늘 루틴 XP 정산",
+                emoji = "🪙",
+                qty = 1,
+                xp = add.toDouble(),
+                coins = add,
+                source = "routine",
+                note = "루틴 설정·항목 변경 반영",
+            )
         }
         val cleared = stats.total > 0 && (stats.done + stats.late) >= stats.goal
         var bonus = 0

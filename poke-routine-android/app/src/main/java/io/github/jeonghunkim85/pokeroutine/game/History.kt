@@ -14,11 +14,14 @@ import java.time.format.DateTimeFormatter
  * 세이브(state.history)에 최신이 앞으로 쌓고, 보관 규칙도 웹앱과 같다.
  *  · [KEEP_DAYS] 보다 오래된 기록은 버린다.
  *  · 전체 [MAX] 를 넘으면 최근 [MIN_DAYS] 는 절대 자르지 않고, 그보다 오래된 것부터 덜어 낸다.
+ *  · kind: item_get | item_use | item_sell | pokemon | battle | coin_xp
+ *    coin_xp — 루틴 체크/해제·소급 등으로 코인·XP가 늘거나 줄었을 때(coins·xp 는 부호 있는 증감).
  */
 object History {
     const val KEEP_DAYS = 7
     const val MIN_DAYS = 3
-    const val MAX = 200
+    /** 전체 보관 상한 — v2.1.2: 루틴 체크마다 코인·XP 줄이 쌓이므로 200 → 500 (웹 v1.6.2 와 같은 값) */
+    const val MAX = 500
 
     val EGG_TIER_TEXT = mapOf("normal" to "일반 알", "great" to "고급 알", "rare" to "희귀 알")
     val KIND_TEXT = mapOf(
@@ -27,6 +30,18 @@ object History {
         HistoryEntry.KIND_ITEM_SELL to "아이템 판매",
         HistoryEntry.KIND_POKEMON to "포켓몬 획득",
         HistoryEntry.KIND_BATTLE to "배틀",
+        HistoryEntry.KIND_COIN_XP to "코인·XP",
+    )
+
+    /** 기록 보기 필터 칩 — 전체 / 코인·XP / 포켓몬 / 아이템 / 배틀 (웹 HISTORY_FILTERS 와 같다) */
+    data class HistoryFilter(val id: String, val label: String)
+
+    val FILTERS = listOf(
+        HistoryFilter("all", "전체"),
+        HistoryFilter("coin_xp", "코인·XP"),
+        HistoryFilter("pokemon", "포켓몬"),
+        HistoryFilter("item", "아이템"),
+        HistoryFilter("battle", "배틀"),
     )
 
     /** 테스트에서 시각·난수를 고정하기 위한 갈고리 */
@@ -76,8 +91,20 @@ object History {
             this.date = day
             this.time = time ?: nowHHMM()
             this.kind = if (HistoryEntry.KINDS.contains(kind)) kind else HistoryEntry.KIND_ITEM_GET
-            this.name = name.trim().ifEmpty { if (kind == HistoryEntry.KIND_POKEMON) "포켓몬" else "아이템" }.take(40)
-            this.emoji = emoji.take(8).ifEmpty { if (kind == HistoryEntry.KIND_POKEMON) "🐣" else "🎁" }
+            this.name = name.trim().ifEmpty {
+                when (kind) {
+                    HistoryEntry.KIND_POKEMON -> "포켓몬"
+                    HistoryEntry.KIND_COIN_XP -> "코인·XP"
+                    else -> "아이템"
+                }
+            }.take(40)
+            this.emoji = emoji.take(8).ifEmpty {
+                when (kind) {
+                    HistoryEntry.KIND_POKEMON -> "🐣"
+                    HistoryEntry.KIND_COIN_XP -> "🪙"
+                    else -> "🎁"
+                }
+            }
             this.qty = Util.clamp(qty, 1, 99)
             this.coins = coins
             this.xp = Util.round1(xp)
@@ -229,23 +256,52 @@ object History {
         }
     }
 
-    /** 한 줄 설명 — '×2 · 상점에서 구매 · −120 🪙' 처럼 붙여 쓴다 */
-    fun summary(e: HistoryEntry): String {
+    /** '+20 XP' / '−10 XP' / '' — 경험치 증감 표시(부호 포함, 늘면 +, 줄면 −) */
+    fun xpText(xp: Double): String {
+        val v = Util.round1(xp)
+        if (v == 0.0) return ""
+        val num = if (v == Math.floor(v)) Math.round(Math.abs(v)).toString() else Math.abs(v).toString()
+        return "${if (v > 0) "+" else "−"}$num XP"
+    }
+
+    /** '+20 🪙' / '−100 🪙' / '' — 코인 증감 표시(부호 포함) */
+    fun coinText(coins: Int): String {
+        if (coins == 0) return ""
+        return "${if (coins > 0) "+" else "−"}${Math.abs(coins)} 🪙"
+    }
+
+    /** 증감(코인·XP)을 뺀 설명 — '×2 · 상점에서 구매', '도감 새 등록 · 고급 알에서 부화' */
+    fun noteText(e: HistoryEntry): String {
         val parts = mutableListOf<String>()
         if (e.kind == HistoryEntry.KIND_POKEMON) {
             if (e.isNew) parts.add("도감 새 등록")
             if (e.isShiny) parts.add("이로치")
-            if (e.note.isNotEmpty()) parts.add(e.note)
-        } else if (e.kind == HistoryEntry.KIND_BATTLE) {
-            if (e.note.isNotEmpty()) parts.add(e.note)
-            if (e.coins != 0) parts.add("${if (e.coins > 0) "+" else "−"}${Math.abs(e.coins)} 🪙")
-        } else {
-            if (e.qty > 1) parts.add("×${e.qty}")
-            if (e.note.isNotEmpty()) parts.add(e.note)
-            if (e.coins != 0) parts.add("${if (e.coins > 0) "+" else "−"}${Math.abs(e.coins)} 🪙")
-            if (e.xp != 0.0) parts.add("+${Math.round(e.xp)} XP")
+        } else if (e.kind != HistoryEntry.KIND_BATTLE && e.kind != HistoryEntry.KIND_COIN_XP && e.qty > 1) {
+            parts.add("×${e.qty}")
         }
+        if (e.note.isNotEmpty()) parts.add(e.note)
         return parts.joinToString(" · ")
+    }
+
+    /** 한 줄 설명 — '×2 · 상점에서 구매 · −120 🪙', '루틴 완료 · +20 XP · +20 🪙' 처럼 붙여 쓴다 */
+    fun summary(e: HistoryEntry): String = listOf(noteText(e), xpText(e.xp), coinText(e.coins))
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ")
+
+    /* ── 필터 ───────────────────────────────────────── */
+    /** 코인·XP 가 움직인 줄인지 — 코인·XP 종류이거나, 코인/XP 값이 0이 아니면 */
+    fun hasCoinXp(e: HistoryEntry): Boolean =
+        e.kind == HistoryEntry.KIND_COIN_XP || e.coins != 0 || Util.round1(e.xp) != 0.0
+
+    /** 필터 칩(id)으로 기록을 거른다 — all · coin_xp · pokemon · item · battle */
+    fun filter(entries: List<HistoryEntry>, id: String = "all"): List<HistoryEntry> = when (id) {
+        "coin_xp" -> entries.filter { hasCoinXp(it) }
+        "pokemon" -> entries.filter { it.kind == HistoryEntry.KIND_POKEMON }
+        "item" -> entries.filter {
+            it.kind == HistoryEntry.KIND_ITEM_GET || it.kind == HistoryEntry.KIND_ITEM_USE || it.kind == HistoryEntry.KIND_ITEM_SELL
+        }
+        "battle" -> entries.filter { it.kind == HistoryEntry.KIND_BATTLE }
+        else -> entries
     }
 
     /** 포켓몬 획득 기록의 짧은 설명 — 부화/진화/졸업 + 알 등급 */

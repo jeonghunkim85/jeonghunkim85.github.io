@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.1.1 — ⚔️ 배틀: 🔋 SP(기력) 시스템 · 난이도 상향)
+# 포켓루틴 안드로이드 앱 (v2.1.2 — 📜 기록: 코인·XP 이력 · 필터 칩)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 22 / versionName 2.1.1** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 23 / versionName 2.1.2** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -17,7 +17,7 @@
 | `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다. ⚔️ 배틀 세션·연출·정산도 여기서 |
 | `ui/TodayScreen.kt` | 포켓몬 스테이지 카드(움직이는 스프라이트·XP 바·말풍선) + 오늘의 체크리스트 |
 | `ui/RecordScreen.kt` | 월별 달력(날짜별 달성률·⭐) + 선택 날짜 상세, 부모님 잠금 시 과거 소급 수정 |
-| `ui/HistoryScreen.kt` | 📜 활동 기록 — 아이템 획득·사용·되팔기와 포켓몬 획득을 오늘·어제·그제 날짜별로(부모님 잠금 없이) |
+| `ui/HistoryScreen.kt` | 📜 활동 기록 — 코인·XP 변동(coin_xp)·아이템·포켓몬·배틀을 날짜별로, `전체 / 코인·XP / 포켓몬 / 아이템 / 배틀` 필터 칩과 증감 뱃지(부모님 잠금 없이) |
 | `ui/DexScreen.kt` | 도감 — 세대·이로치·이름/번호 필터, 상세(타입·진화 라인) |
 | `ui/BattleScreen.kt` | ⚔️ 배틀 — 로비(난이도·6슬롯 파티·추천 자동 편성·도감 그리드·상성 힌트) · 배틀(기술 4버튼·교체·배속) · 결과(코인·배지·생존) |
 | `ui/SettingsScreen.kt` | 화면 모드(네이티브/웹뷰)·성장 설정·⚔️ 배틀 설정·목표 개수·효과음·고정 루틴·세이브·Drive 동기화 상태 |
@@ -38,7 +38,7 @@
 | `data/Util.kt` | 날짜·시간·요일·숫자 도우미(웹 `util.js`) |
 | `game/Game.kt` | XP 계산·성장 단계·도감 등록·소급 지급·날짜 전환 규칙(웹 `game.js`) |
 | `game/Shop.kt` | 코인·상점·가방(웹 `shop.js`) |
-| `game/History.kt` | 활동 기록 쌓기·보관 규칙·날짜 묶음(웹 `history.js`) — `battle` 기록 종류 포함 |
+| `game/History.kt` | 활동 기록 쌓기·보관 규칙·날짜 묶음·필터(웹 `history.js`) — `battle`·`coin_xp` 기록 종류 포함, 보관 상한 500 |
 | `game/BattleData.kt` | ⚔️ 배틀 번들(`assets/battle-data.json`) 로더 — 기술 938종·18타입 상성표·관장 4인·챔피언·연습 팀·폴백 기술 |
 | `game/Battle.kt` | ⚔️ 배틀 엔진(웹 `battle.js` 포팅) — 50레벨 스탯·상성·데미지·랭크·상태이상·AI·도전권·보상·추천 편성·정산 |
 | `net/PokeApi.kt` | PokéAPI 런타임 로딩 + `filesDir/pokeapi/cache.json` 디스크 캐시, 알 종 뽑기·진화 라인 확정 |
@@ -49,7 +49,7 @@
 | `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
 | `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
-## 웹앱(v1.6.0)과의 호환
+## 웹앱(v1.6.2)과의 호환
 
 - **세이브 JSON**: 웹앱이 내보내는 `poke-routine-save-*.json` 과 Drive `appDataFolder` 의 `poke-routine-save.json` 을
   필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마 **v2**·필드 이름·정규화 규칙이 같습니다.
@@ -93,9 +93,21 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 196개입니다** (`BattleTest.kt` 38개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·SP 비용/흐름/폴백/AI SP·난이도 상향·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 12개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 15개 = 기록 수집·보존·세이브 호환, `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 203개입니다** (`BattleTest.kt` 38개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·SP 비용/흐름/폴백/AI SP·난이도 상향·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 12개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코인·XP 이력(체크·지각·해제·소급·정산·필터), `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 12개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침·웹뷰 MATCH_PARENT·`?t=` 주소·about:blank 제외).
+
+## 📜 기록보기 코인·XP 이력 — v2.1.2 (웹앱 v1.6.2와 같은 규칙)
+
+- **새 기록 종류 `coin_xp`(코인·XP)**: 코인이나 경험치가 늘거나 줄 때마다 한 줄이 남습니다(웹 `js/history.js` 와 같은 kind·필드·정리 규칙, `SCHEMA_VERSION 2` 유지).
+  - **루틴 체크·지각 체크** — 루틴 이름으로 `+20 XP · +20 🪙` 처럼 한 줄에 함께 남습니다(1 XP = 1 코인을 체크하는 순간 바로 지급하고 `log.coinsGranted` 에 기록). 지각은 70%(예: `지각 완료 · +14 XP · +14 🪙`).
+  - **체크 해제** — 줄어든 XP를 음수로 남깁니다(`체크 해제 · −20 XP`). 이미 준 코인은 회수하지 않으므로 코인 증감은 표시하지 않습니다. 다시 체크하면 XP만 돌아오고(`+20 XP`) 코인은 중복 지급하지 않습니다.
+  - **과거 소급(부모님 전용)** — 실제로 지급된 XP가 `과거 기록 소급 · 12월 10일 (목) · +100 XP` 처럼 남습니다(루틴 이름 또는 `과거 기록 전체 완료`). 되돌려도 이미 준 XP는 회수하지 않습니다.
+  - **루틴 밖의 정산** — 성장 설정 변경·항목 추가/삭제처럼 바깥 변화로 오늘 XP가 늘면 `오늘 루틴 XP 정산` 줄이 남습니다.
+  - **그 밖의 코인·XP 변동** — 상점 구매(`−120 🪙`), 되팔기(`+60 🪙`), 이상한 사탕(`+25 XP`), 하루 목표 100% 보너스(`+30 🪙`), 도감 마일스톤 보너스(`+200 🪙`), 배틀 보상(`+15 🪙`)도 모두 증감 뱃지로 보입니다.
+- **기록 화면**: 필터 칩 `전체 / 코인·XP / 포켓몬 / 아이템 / 배틀`(건수 표시) — `코인·XP` 는 coin_xp 줄과 코인·XP가 움직인 모든 줄(상점·사탕·배틀 보상·보너스 포함)을 모읍니다. 각 줄에 증감 뱃지(`+20 XP` 파랑 · `−20 XP` 회색 · `+20 🪙` 금색 · `−120 🪙` 빨강)가 붙습니다.
+- **보관 상한**: 루틴 체크마다 줄이 쌓여도 최근 기록이 금방 밀리지 않게 `HISTORY_MAX` 를 200 → **500** 으로 넓혔습니다(최근 3일은 상한과 무관하게 보존, 최근 7일 표시).
+- **검증**: 안드로이드 단위 테스트 **203개 전부 통과**(기존 196 + HistoryTest 코인·XP 이력 7). APK versionCode 23 / versionName 2.1.2, 기존과 같은 서명(SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`).
 
 ## 🔋 SP(기력) 시스템·난이도 상향 — v2.1.1 (웹앱 v1.6.1과 같은 규칙)
 

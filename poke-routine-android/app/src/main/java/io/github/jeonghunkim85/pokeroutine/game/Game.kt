@@ -3,6 +3,7 @@ package io.github.jeonghunkim85.pokeroutine.game
 import io.github.jeonghunkim85.pokeroutine.data.CurrentPokemon
 import io.github.jeonghunkim85.pokeroutine.data.DailyLog
 import io.github.jeonghunkim85.pokeroutine.data.DexEntry
+import io.github.jeonghunkim85.pokeroutine.data.HistoryEntry
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.Routine
 import io.github.jeonghunkim85.pokeroutine.data.SaveState
@@ -18,6 +19,8 @@ import kotlin.random.Random
  */
 object Game {
     const val GRADUATE_XP = 100.0
+    /** 루틴 XP → 코인 비율(1 XP = 1 코인) — Shop 과 기록이 같은 값을 쓴다 */
+    const val COIN_PER_XP = 1
     val THRESHOLDS = listOf(30.0, 60.0, 85.0)
     val STAGE_KEYS = listOf(
         CurrentPokemon.STAGE_EGG,
@@ -618,12 +621,18 @@ object Game {
         return log
     }
 
-    /** 체크/해제. 지각 판정은 마감 시각과 지금 시각을 비교한다. */
+    /** 체크/해제. 지각 판정은 마감 시각과 지금 시각을 비교한다.
+     *  체크·지각 완료는 1 XP = 1 코인도 함께 늘어나므로 한 줄(+20 XP · +20 🪙)로 기록하고,
+     *  체크 해제는 줄어든 XP를 음수로 남긴다(이미 준 코인은 회수하지 않는다 — 웹 game.js 와 같은 규칙). */
     fun toggleItem(state: SaveState, itemId: String, now: LocalTime = clock()): LogItem? {
         val key = state.meta.activeDate
         val log = state.dailyLogs[key] ?: return null
         val it = log.items.firstOrNull { it.id == itemId } ?: return null
-        if (it.status == LogItem.STATUS_PENDING || it.status == LogItem.STATUS_MISSED) {
+        /* 체크·해제로 오늘 XP가 얼마나 달라지는지 먼저 재 둔다(기록용) */
+        val beforeXp = dayStats(state, key).xpEarned
+        val prevStatus = it.status
+        val wasChecked = prevStatus == LogItem.STATUS_DONE || prevStatus == LogItem.STATUS_LATE
+        if (!wasChecked) {
             val nowText = Util.nowHHMM(now)
             val deadline = it.deadline ?: "23:59"
             val late = Util.hhmmToMin(nowText) > Util.hhmmToMin(deadline)
@@ -633,7 +642,59 @@ object Game {
             it.status = LogItem.STATUS_PENDING
             it.completedAt = null
         }
+        val afterXp = dayStats(state, key).xpEarned
+        val dXp = Util.round1(afterXp - beforeXp)
+        if (!wasChecked) {
+            /* 체크·지각 완료 — 1 XP = 1 코인도 함께 늘어나므로 한 줄에 같이 남긴다 */
+            val dCoins = grantRoutineCoins(state)
+            if (dXp != 0.0 || dCoins > 0) {
+                History.add(
+                    state = state,
+                    kind = HistoryEntry.KIND_COIN_XP,
+                    name = it.title,
+                    emoji = it.emoji,
+                    qty = 1,
+                    xp = dXp,
+                    coins = dCoins,
+                    source = if (it.status == LogItem.STATUS_LATE) "late" else "check",
+                    note = if (it.status == LogItem.STATUS_LATE) "지각 완료" else "루틴 완료",
+                )
+            }
+        } else if (dXp < 0.0) {
+            /* 체크 해제 — 줄어든 XP를 음수로 남긴다(이미 준 코인은 회수하지 않는다) */
+            History.add(
+                state = state,
+                kind = HistoryEntry.KIND_COIN_XP,
+                name = it.title,
+                emoji = it.emoji,
+                qty = 1,
+                xp = dXp,
+                coins = 0,
+                source = "uncheck",
+                note = if (prevStatus == LogItem.STATUS_LATE) "지각 체크 해제" else "체크 해제",
+            )
+        }
         return it
+    }
+
+    /**
+     * 오늘 루틴 XP 와 같은 양(1 XP = 1 코인)을 코인으로 지급한다.
+     * 하루 XP 상한이 없으므로 코인도 상한 없이 쌓인다 — 목표 개수를 넘겨 완료한 만큼 그대로.
+     * log.coinsGranted 에 지금까지 준 몫을 남겨 체크 해제→재체크로 무한 파밍되지 않게 한다.
+     * 예전 상한 코드로 100 XP(100 코인)까지만 받아 둔 세이브도 target - already 만큼 자동으로 소급된다.
+     * @return 이번에 새로 지급한 코인
+     */
+    fun grantRoutineCoins(state: SaveState): Int {
+        val key = state.meta.activeDate
+        val log = state.dailyLogs[key] ?: return 0
+        val stats = dayStats(state, key)
+        val target = Math.round(stats.xpEarned * COIN_PER_XP).toInt()
+        val already = maxOf(0, log.coinsGranted)
+        if (target <= already) return 0
+        val add = target - already
+        state.coins = maxOf(0, state.coins) + add
+        log.coinsGranted = already + add
+        return add
     }
 
     fun addAdHoc(state: SaveState, title: String, emoji: String, deadline: String?, carryOver: Boolean, doubleXp: Boolean = false): LogItem {
@@ -897,14 +958,37 @@ object Game {
     /**
      * 과거 기록 소급으로 얻은 XP를 현재 포켓몬에게 지급한다.
      * log.xpGranted(이 날짜에서 지금까지 지급한 누적 XP)와 비교해 차분만 준다.
+     * 완료를 잠갔다 다시 켜도 이미 준 몫은 다시 주지 않는다(중복 지급 방지).
+     * 실제로 지급했으면 기록(coin_xp)에도 한 줄 남긴다.
+     * name·emoji·note 를 주지 않으면 '과거 기록 소급' + 날짜 표시로 남긴다.
      */
-    fun creditRetroXp(state: SaveState, key: String, afterXp: Double): Double {
+    fun creditRetroXp(
+        state: SaveState,
+        key: String,
+        afterXp: Double,
+        name: String? = null,
+        emoji: String? = null,
+        note: String? = null,
+    ): Double {
         val log = state.dailyLogs[key] ?: return 0.0
         val already = log.xpGranted
         val delta = Util.round1(afterXp - already)
         if (!(delta > 0)) return 0.0
         val granted = grantXp(state, delta)
         log.xpGranted = Util.round1(already + granted)
+        if (granted > 0) {
+            History.add(
+                state = state,
+                kind = HistoryEntry.KIND_COIN_XP,
+                name = (name ?: "과거 기록 소급").take(40),
+                emoji = (emoji ?: "🛠").take(8),
+                qty = 1,
+                xp = granted,
+                coins = 0,
+                source = "retro",
+                note = (note ?: Util.formatDateShort(key)).take(80),
+            )
+        }
         return granted
     }
 

@@ -1,6 +1,7 @@
 package io.github.jeonghunkim85.pokeroutine
 
 import io.github.jeonghunkim85.pokeroutine.data.DexEntry
+import io.github.jeonghunkim85.pokeroutine.data.HistoryEntry
 import io.github.jeonghunkim85.pokeroutine.data.LogItem
 import io.github.jeonghunkim85.pokeroutine.data.SaveCodec
 import io.github.jeonghunkim85.pokeroutine.data.SaveState
@@ -272,9 +273,14 @@ class DexMilestoneTest {
         assertEquals(round1(s0.per * 2), item.xpEarned, 0.0001)
         assertTrue(s1.xpEarned > 0.0)
 
+        // v2.1.2 — 체크하는 순간 1 XP = 1 코인을 바로 지급하고 기록에 한 줄 남긴다
+        assertEquals(Math.round(s1.xpEarned).toInt(), st.coins)
+        assertEquals(HistoryEntry.KIND_COIN_XP, st.history[0].kind)
+        assertEquals(item.title, st.history[0].name)
         val coins = Shop.reconcileCoins(st)
-        assertEquals(Math.round(s1.xpEarned).toInt(), coins.gained)
-        assertEquals(coins.gained, st.coins)
+        assertEquals(0, coins.gained)
+        assertEquals(0, coins.bonus)
+        assertEquals(Math.round(s1.xpEarned).toInt(), st.coins)
     }
 
     @Test

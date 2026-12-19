@@ -22,8 +22,8 @@ import kotlinx.serialization.json.put
  */
 object SaveCodec {
 
-    /** 읽을 때 받아 두는 기록 수 상한(보관 규칙은 game/History.prune 이 지킨다) */
-    private const val HISTORY_HARD_CAP = 400
+    /** 읽을 때 받아 두는 기록 수 상한(보관 규칙은 game/History.prune 이 지킨다 — History.MAX 500 보다 넉넉하게) */
+    private const val HISTORY_HARD_CAP = 1000
 
     private val pretty = Json { prettyPrint = true; encodeDefaults = true }
     private val compact = Json { prettyPrint = false }
@@ -387,11 +387,21 @@ object SaveCodec {
                 this.kind = kind
                 name = slice(
                     strOrNull(o.field("name"))?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: if (kind == HistoryEntry.KIND_POKEMON) "포켓몬" else "아이템",
+                        ?: when (kind) {
+                            HistoryEntry.KIND_POKEMON -> "포켓몬"
+                            HistoryEntry.KIND_COIN_XP -> "코인·XP"
+                            else -> "아이템"
+                        },
                     40,
                 )
                 emoji = slice(strOrNull(o.field("emoji")) ?: "", 8)
-                    .ifEmpty { if (kind == HistoryEntry.KIND_POKEMON) "🐣" else "🎁" }
+                    .ifEmpty {
+                        when (kind) {
+                            HistoryEntry.KIND_POKEMON -> "🐣"
+                            HistoryEntry.KIND_COIN_XP -> "🪙"
+                            else -> "🎁"
+                        }
+                    }
                 qty = Util.clamp(if (o.field("qty") == null) 1 else Math.round(numOr(o.field("qty"), 1.0)).toInt(), 1, 99)
                 coins = Math.round(numOr(o.field("coins"), 0.0)).toInt()
                 xp = Util.round1(numOr(o.field("xp"), 0.0))
