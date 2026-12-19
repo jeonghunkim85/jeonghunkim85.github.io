@@ -845,12 +845,31 @@ body[data-view="battle"] .view-battle{display:block}
 .hist-row.kind-item_sell .hist-kind{color:#0E7A55;background:#E7F8F0}
 .hist-row.kind-pokemon .hist-kind{color:#6D28D9;background:#F3EEFF}
 .hist-foot{margin:2px 2px 0}
+/* v1.6.2 — 코인·XP 이력 뱃지와 기록 필터 칩 (vh·backdrop-filter·등장 애니메이션 없음) */
+.hist-filters{display:flex;flex-wrap:wrap;gap:6px}
+.hist-chip{font-size:.76rem;font-weight:800;color:var(--muted);background:#F6F0E3;border:1px solid transparent;border-radius:999px;padding:5px 11px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2}
+.hist-chip[aria-pressed="true"]{color:var(--amber-deep);background:var(--amber-soft);box-shadow:inset 0 0 0 1.5px var(--amber)}
+.hist-chip:active{transform:scale(.96)}
+.hist-days{display:flex;flex-direction:column;gap:12px}
+.hist-detail{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+.hist-note{word-break:break-all}
+.hist-delta{font-size:.68rem;font-weight:850;border-radius:999px;padding:1px 6px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.45}
+.hist-delta.xp.up{color:#1D4ED8;background:#E7EFFF}
+.hist-delta.xp.down{color:#4B5563;background:#F1F0EC}
+.hist-delta.coin.up{color:#8A5A08;background:#FFF3D6}
+.hist-delta.coin.down{color:#B91C1C;background:#FDECEC}
+.hist-row.kind-battle .hist-ico{background:#FFF1E6;border-color:#FFD3AE}
+.hist-row.kind-battle .hist-kind{color:#B45309;background:#FFF1E6}
+.hist-row.kind-coin_xp .hist-ico{background:#FFF3D6;border-color:#F3E3C4}
+.hist-row.kind-coin_xp .hist-kind{color:#8A5A08;background:#FFF6E0}
 @media (max-width:767px){
   .hist-row{grid-template-columns:40px 28px minmax(0,1fr) auto;gap:6px;padding:7px 8px}
   .hist-ico{width:28px;height:28px;font-size:.92rem}
   .hist-name{font-size:.84rem}
   .hist-detail{font-size:.7rem}
   .hist-kind{font-size:.6rem;padding:2px 6px}
+  .hist-chip{font-size:.72rem;padding:4px 9px}
+  .hist-delta{font-size:.64rem;padding:1px 5px}
 }
 
 /* 폰 폭(82px 카드)에서 번호·단계 배지가 한 줄에 들어가도록 — 위쪽 미디어 블록보다 뒤에 와서 확실히 적용된다 */

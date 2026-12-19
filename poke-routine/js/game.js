@@ -1,11 +1,13 @@
 // game.js — XP 계산, 부화/진화/졸업 진행, 오늘의 체크리스트 관리
 import {
-  dateKey, weekdayOf, addDays, nowHHMM, hhmmToMin, uid, clamp, round1, generationOf,
+  dateKey, weekdayOf, addDays, nowHHMM, hhmmToMin, uid, clamp, round1, generationOf, formatDateShort,
 } from './util.js';
 import { DEFAULT_ROUTINES } from './store.js';
 import * as history from './history.js';
 
 export const GRADUATE_XP = 100;
+/** 루틴 XP → 코인 비율(1 XP = 1 코인) — shop.js 와 history.js 가 같은 값을 쓴다 */
+export const COIN_PER_XP = 1;
 export const THRESHOLDS = [30, 60, 85];
 export const STAGE_KEYS = ['egg', 'hatched', 'evolved1', 'evolved2'];
 export const BUDGET = { relaxed: 40, evolve: 100, fast: 200 };
@@ -586,7 +588,11 @@ export function toggleItem(state, itemId) {
   if (!log) return null;
   const it = log.items.find((i) => i.id === itemId);
   if (!it) return null;
-  if (it.status === 'pending' || it.status === 'missed') {
+  /* 체크·해제로 오늘 XP가 얼마나 달라지는지 먼저 재 둔다(기록용) */
+  const beforeXp = dayStats(state, key).xpEarned;
+  const prevStatus = it.status;
+  const wasChecked = prevStatus === 'done' || prevStatus === 'late';
+  if (!wasChecked) {
     const now = nowHHMM();
     const deadline = it.deadline || '23:59';
     const late = hhmmToMin(now) > hhmmToMin(deadline);
@@ -596,7 +602,60 @@ export function toggleItem(state, itemId) {
     it.status = 'pending';
     it.completedAt = null;
   }
+  const afterXp = dayStats(state, key).xpEarned;
+  const dXp = round1(afterXp - beforeXp);
+  if (!wasChecked) {
+    /* 체크·지각 완료 — 1 XP = 1 코인도 함께 늘어나므로 한 줄에 같이 남긴다 */
+    const dCoins = grantRoutineCoins(state);
+    if (dXp !== 0 || dCoins > 0) {
+      history.addHistory(state, {
+        kind: 'coin_xp',
+        name: it.title,
+        emoji: it.emoji,
+        qty: 1,
+        xp: dXp,
+        coins: dCoins,
+        source: it.status === 'late' ? 'late' : 'check',
+        note: it.status === 'late' ? '지각 완료' : '루틴 완료',
+      });
+    }
+  } else if (dXp < 0) {
+    /* 체크 해제 — 줄어든 XP를 음수로 남긴다(이미 준 코인은 회수하지 않는다) */
+    history.addHistory(state, {
+      kind: 'coin_xp',
+      name: it.title,
+      emoji: it.emoji,
+      qty: 1,
+      xp: dXp,
+      coins: 0,
+      source: 'uncheck',
+      note: prevStatus === 'late' ? '지각 체크 해제' : '체크 해제',
+    });
+  }
   return it;
+}
+
+/**
+ * 오늘 루틴 XP 와 같은 양(1 XP = 1 코인)을 코인으로 지급한다.
+ * 하루 XP 상한이 없으므로 코인도 상한 없이 쌓인다 — 목표 개수를 넘겨 완료한 만큼 그대로.
+ * log.coinsGranted 에 지금까지 준 몫을 남겨 체크 해제→재체크로 무한 파밍되지 않게 한다.
+ * 예전 상한 코드로 100 XP(100 코인)까지만 받아 둔 세이브도, 앱을 열어 이 함수가 돌 때
+ * target - already 만큼이 자동으로 채워져 소급 지급된다(예: 154 XP → +54 코인).
+ * @returns {number} 이번에 새로 지급한 코인
+ */
+export function grantRoutineCoins(state) {
+  if (!state || !state.meta || !state.dailyLogs) return 0;
+  const key = state.meta.activeDate;
+  const log = key ? state.dailyLogs[key] : null;
+  if (!log) return 0;
+  const stats = dayStats(state, key);
+  const target = Math.round(stats.xpEarned * COIN_PER_XP);
+  const already = Math.max(0, Math.round(Number(log.coinsGranted) || 0));
+  if (target <= already) return 0;
+  const add = target - already;
+  state.coins = Math.max(0, Math.round(Number(state.coins) || 0)) + add;
+  log.coinsGranted = already + add;
+  return add;
 }
 
 export function addAdHoc(state, data) {
@@ -839,8 +898,10 @@ export function grantXp(state, delta) {
  * 과거 기록 소급으로 얻은 XP를 현재 포켓몬에게 지급한다.
  * log.xpGranted(이 날짜에서 지금까지 지급한 누적 XP)와 비교해 차분만 준다.
  * 완료를 잠갔다 다시 켜도 이미 준 몫은 다시 주지 않는다(중복 지급 방지).
+ * 실제로 지급했으면 기록(coin_xp)에도 한 줄 남긴다.
+ * opts: { name(루틴 이름·'과거 기록 전체 완료'), emoji, note(날짜 표시) }
  */
-export function creditRetroXp(state, key, afterXp) {
+export function creditRetroXp(state, key, afterXp, opts = {}) {
   const log = state.dailyLogs[key];
   if (!log) return 0;
   const already = Number(log.xpGranted) || 0;
@@ -848,6 +909,18 @@ export function creditRetroXp(state, key, afterXp) {
   if (!(delta > 0)) return 0;
   const granted = grantXp(state, delta);
   log.xpGranted = round1(already + granted);
+  if (granted > 0) {
+    history.addHistory(state, {
+      kind: 'coin_xp',
+      name: String(opts.name || '과거 기록 소급').slice(0, 40),
+      emoji: String(opts.emoji || '🛠').slice(0, 8),
+      qty: 1,
+      xp: granted,
+      coins: 0,
+      source: 'retro',
+      note: String(opts.note || formatDateShort(key)).slice(0, 80),
+    });
+  }
   return granted;
 }
 

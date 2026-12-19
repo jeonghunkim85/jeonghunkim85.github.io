@@ -11,7 +11,8 @@ import { esc } from './util.js';
 import { openSheet, closeSheet, toast, confirmSheet } from './ui-kit.js';
 
 /* ── 재화·아이템 정의 ───────────────────────────── */
-export const COIN_PER_XP = 1;
+/* 1 XP = 1 코인 — 실제 지급 계산은 game.grantRoutineCoins 가 하고, 여기서는 같은 값을 다시 내보낸다 */
+export const COIN_PER_XP = game.COIN_PER_XP;
 export const DAILY_GOAL_BONUS_COINS = 30;
 export const DAILY_GOAL_BONUS_CANDY = 1;
 export const CANDY_XP = 25;
@@ -83,13 +84,21 @@ export function reconcileCoins(state) {
   const log = key ? state.dailyLogs[key] : null;
   if (!log) return out;
   const stats = game.dayStats(state, key);
-  const target = Math.round(stats.xpEarned * COIN_PER_XP);
-  const already = Math.max(0, Math.round(Number(log.coinsGranted) || 0));
-  if (target > already) {
-    const add = target - already;
-    state.coins = coinBalance(state) + add;
-    log.coinsGranted = already + add;
-    out.gained = add;
+  /* 오늘 루틴 XP 정산(1 XP = 1 코인) — 체크할 때는 toggleItem 이 이미 지급하면서 기록까지 남기고,
+     여기서 새로 늘어나는 몫은 성장 설정·항목 추가/삭제 같은 바깥 변화(또는 예전 세이브 소급)다. */
+  const gained = game.grantRoutineCoins(state);
+  if (gained > 0) {
+    out.gained = gained;
+    history.addHistory(state, {
+      kind: 'coin_xp',
+      name: '오늘 루틴 XP 정산',
+      emoji: '🪙',
+      qty: 1,
+      xp: gained,
+      coins: gained,
+      source: 'routine',
+      note: '루틴 설정·항목 변경 반영',
+    });
   }
   /* 보너스 기준: 오늘 목표 개수를 다 채쳤거나(지각 포함) XP 예산을 채웠을 때 */
   const cleared = stats.total > 0 && (stats.done + stats.late) >= stats.goal;
@@ -255,7 +264,7 @@ export function sellItem(state, id, n = 1) {
       coins: item.price,
       itemId: item.id,
       source: 'sell',
-      note: '되말기',
+      note: '되팔기',
     });
     return { ok: true, item, count: 1, refund: item.price };
   }
@@ -273,7 +282,7 @@ export function sellItem(state, id, n = 1) {
     coins: refund,
     itemId: item.id,
     source: 'sell',
-    note: '되말기',
+    note: '되팔기',
   });
   return { ok: true, item, count, refund };
 }

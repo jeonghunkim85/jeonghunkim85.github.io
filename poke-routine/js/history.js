@@ -1,23 +1,28 @@
-// history.js — 활동 기록(아이템 획득·사용·되팔기, 포켓몬 획득) 수집·정리·묶음
+// history.js — 활동 기록(아이템 획득·사용·되팔기, 포켓몬 획득, 배틀, 코인·XP) 수집·정리·묶음
 //
 // 세이브(state.history)에 newest-first 배열로 쌓는다. 웹앱(localStorage·Drive)과
 // 안드로이드 앱이 같은 필드 이름·같은 정리 규칙을 쓴다(poke-routine-android game/History.kt).
 //
 //   { id, at(ISO), date(YYYY-MM-DD), time(HH:MM), kind, name, emoji, qty,
 //     coins, xp, itemId, speciesId, stage, isNew, isShiny, source, note, pending, pokemonId }
+//
+// kind: item_get | item_use | item_sell | pokemon | battle | coin_xp
+//   coin_xp — 루틴 체크/해제·소급 등으로 코인·XP가 늘거나 줄었을 때.
+//   coins·xp 는 부호 있는 증감(늘면 +, 줄면 −)이다.
 import {
   dateKey, addDays, nowHHMM, isDateKey, isTimeString, uid, clamp, round1, formatDateShort,
 } from './util.js';
 
-/** 기록 종류 — 아이템 획득/사용/판매, 포켓몬 획득, 배틀 */
-export const HISTORY_KINDS = ['item_get', 'item_use', 'item_sell', 'pokemon', 'battle'];
+/** 기록 종류 — 아이템 획득/사용/판매, 포켓몬 획득, 배틀, 코인·XP 변동 */
+export const HISTORY_KINDS = ['item_get', 'item_use', 'item_sell', 'pokemon', 'battle', 'coin_xp'];
 
 /** 화면에 보여 주는 기간(일) — 저장소 정리 기준 */
 export const HISTORY_KEEP_DAYS = 7;
 /** 어떤 경우에도 지우지 않는 최근 일수(요구사항: 최소 최근 3일) */
 export const HISTORY_MIN_DAYS = 3;
-/** 전체 보관 상한(최근 3일은 넘어도 지키고, 그보다 오래된 것부터 버린다) */
-export const HISTORY_MAX = 200;
+/** 전체 보관 상한(최근 3일은 넘어도 지키고, 그보다 오래된 것부터 버린다).
+ *  v1.6.2: 루틴 체크마다 코인·XP 줄이 쌓이므로 200 → 500 으로 넓혔다(안드로이드와 같은 값). */
+export const HISTORY_MAX = 500;
 
 export const KIND_TEXT = {
   item_get: '아이템 획득',
@@ -25,7 +30,17 @@ export const KIND_TEXT = {
   item_sell: '아이템 판매',
   pokemon: '포켓몬 획득',
   battle: '배틀',
+  coin_xp: '코인·XP',
 };
+
+/** 기록 보기 필터 칩 — 전체 / 코인·XP / 포켓몬 / 아이템 / 배틀 */
+export const HISTORY_FILTERS = [
+  { id: 'all', label: '전체' },
+  { id: 'coin_xp', label: '코인·XP' },
+  { id: 'pokemon', label: '포켓몬' },
+  { id: 'item', label: '아이템' },
+  { id: 'battle', label: '배틀' },
+];
 
 export const EGG_TIER_TEXT = { normal: '일반 알', great: '고급 알', rare: '희귀 알' };
 
@@ -49,8 +64,8 @@ export function normalizeHistory(raw) {
       date,
       time: isTimeString(e.time) ? e.time : '00:00',
       kind,
-      name: (String(e.name || '').trim() || (kind === 'pokemon' ? '포켓몬' : '아이템')).slice(0, 40),
-      emoji: (String(e.emoji || '').slice(0, 8)) || (kind === 'pokemon' ? '🐣' : '🎁'),
+      name: (String(e.name || '').trim() || (kind === 'pokemon' ? '포켓몬' : kind === 'coin_xp' ? '코인·XP' : '아이템')).slice(0, 40),
+      emoji: (String(e.emoji || '').slice(0, 8)) || (kind === 'pokemon' ? '🐣' : kind === 'coin_xp' ? '🪙' : '🎁'),
       qty: clamp(Math.round(Number(e.qty) || 1), 1, 99),
       coins: Math.round(Number(e.coins) || 0),
       xp: round1(Number(e.xp) || 0),
@@ -214,24 +229,57 @@ export function groupByDate(entries, today = dateKey()) {
     .map(([date, list]) => ({ date, label: dayLabel(date, today), entries: list }));
 }
 
-/** 한 줄 설명 — '×2 · 상점에서 구매 · −120 🪙' 처럼 붙여 쓴다 */
-export function entrySummary(e) {
+/** '+20 XP' / '−10 XP' / '' — 경험치 증감 표시(부호 포함, 늘면 +, 줄면 −) */
+export function xpText(xp) {
+  const v = round1(Number(xp) || 0);
+  if (!v) return '';
+  return `${v > 0 ? '+' : '−'}${Math.abs(v)} XP`;
+}
+
+/** '+20 🪙' / '−100 🪙' / '' — 코인 증감 표시(부호 포함) */
+export function coinText(coins) {
+  const v = Math.round(Number(coins) || 0);
+  if (!v) return '';
+  return `${v > 0 ? '+' : '−'}${Math.abs(v)} 🪙`;
+}
+
+/** 증감(코인·XP)을 뺀 설명 — '×2 · 상점에서 구매', '도감 새 등록 · 고급 알에서 부화' */
+export function entryNote(e) {
   if (!e) return '';
   const parts = [];
   if (e.kind === 'pokemon') {
     if (e.isNew) parts.push('도감 새 등록');
     if (e.isShiny) parts.push('이로치');
-    if (e.note) parts.push(e.note);
-  } else if (e.kind === 'battle') {
-    if (e.note) parts.push(e.note);
-    if (e.coins) parts.push(`${e.coins > 0 ? '+' : '−'}${Math.abs(e.coins)} 🪙`);
-  } else {
-    if (e.qty > 1) parts.push(`×${e.qty}`);
-    if (e.note) parts.push(e.note);
-    if (e.coins) parts.push(`${e.coins > 0 ? '+' : '−'}${Math.abs(e.coins)} 🪙`);
-    if (e.xp) parts.push(`+${Math.round(e.xp)} XP`);
+  } else if (e.kind !== 'battle' && e.kind !== 'coin_xp' && e.qty > 1) {
+    parts.push(`×${e.qty}`);
   }
+  if (e.note) parts.push(e.note);
   return parts.join(' · ');
+}
+
+/** 한 줄 설명 — '×2 · 상점에서 구매 · −120 🪙', '루틴 완료 · +20 XP · +20 🪙' 처럼 붙여 쓴다 */
+export function entrySummary(e) {
+  if (!e) return '';
+  return [entryNote(e), xpText(e.xp), coinText(e.coins)].filter(Boolean).join(' · ');
+}
+
+/* ── 필터 ───────────────────────────────────────── */
+/** 코인·XP 가 움직인 줄인지 — 코인·XP 종류이거나, 코인/XP 값이 0이 아니면 */
+export function hasCoinXp(e) {
+  if (!e) return false;
+  return e.kind === 'coin_xp' || Math.round(Number(e.coins) || 0) !== 0 || round1(Number(e.xp) || 0) !== 0;
+}
+
+/** 필터 칩(id)으로 기록을 거른다 — all · coin_xp · pokemon · item · battle */
+export function filterHistory(entries, id = 'all') {
+  const list = Array.isArray(entries) ? entries : [];
+  switch (id) {
+    case 'coin_xp': return list.filter(hasCoinXp);
+    case 'pokemon': return list.filter((e) => e.kind === 'pokemon');
+    case 'item': return list.filter((e) => e.kind === 'item_get' || e.kind === 'item_use' || e.kind === 'item_sell');
+    case 'battle': return list.filter((e) => e.kind === 'battle');
+    default: return list.slice();
+  }
 }
 
 /** 포켓몬 획득 기록의 짧은 설명 — 부화/진화/졸업 + 알 등급 */

@@ -218,43 +218,51 @@ t('정리: 7일이 지난 기록은 사라지고 최근 3일은 남는다', () =
   assert.deepEqual(st.history.map((e) => e.name), ['오늘', '어제', '그제', '7일째']);
 });
 
-t('정리: 상한(200)을 넘겨도 최근 3일 기록은 절대 잘리지 않는다', () => {
+t('정리: 상한을 넘겨도 최근 3일 기록은 절대 잘리지 않는다', () => {
   const st = store.createDefaultState();
   st.meta.activeDate = '2026-12-17';
   const list = [];
-  /* 최근 3일에 250건 — 상한(200)보다 많다 */
+  /* 최근 3일에 HISTORY_MAX 보다 많은 건 — 상한보다 최근 3일이 우선 */
   const days = ['2026-12-17', '2026-12-16', '2026-12-15'];
+  const perDay = Math.ceil(history.HISTORY_MAX / days.length) + 40;
   for (const d of days) {
-    for (let i = 0; i < 84; i += 1) {
-      const hh = String(i % 24).padStart(2, '0');
+    for (let i = 0; i < perDay; i += 1) {
+      const hh = String(Math.floor(i / 60)).padStart(2, '0');
+      const mm = String(i % 60).padStart(2, '0');
       list.push({
-        id: `hi_${d}_${i}`, at: `${d}T${hh}:00:00.000Z`, date: d, time: `${hh}:00`,
+        id: `hi_${d}_${i}`, at: `${d}T${hh}:${mm}:00.000Z`, date: d, time: `${hh}:${mm}`,
         kind: 'item_get', name: `${d}-${i}`, emoji: '🍬', qty: 1, coins: -60, itemId: 'candy', source: 'shop', note: '',
       });
     }
   }
   list.sort((a, b) => (a.at < b.at ? 1 : -1));
   st.history = list;
-  assert.equal(st.history.length, 252);
+  const total = days.length * perDay;
+  assert.ok(total > history.HISTORY_MAX, '상한보다 많아야 한다');
+  assert.equal(st.history.length, total);
   history.pruneHistory(st);
   const recent = st.history.filter((e) => e.date >= '2026-12-15');
-  assert.equal(recent.length, 252, '최근 3일 기록은 하나도 빠지면 안 됨(상한보다 우선)');
-  assert.equal(st.history.length, 252);
+  assert.equal(recent.length, total, '최근 3일 기록은 하나도 빠지면 안 됨(상한보다 우선)');
+  assert.equal(st.history.length, total);
 });
 
 t('정리: 오래된 무리가 상한을 넘으면 최근 3일은 두고 오래된 것부터 덜어 낸다', () => {
   const st = store.createDefaultState();
   st.meta.activeDate = '2026-12-17';
   const list = [];
-  /* 최근 3일 30건 + 4~7일 전 250건 = 280건 */
+  /* 최근 3일 30건 + 4~7일 전 오래된 기록(상한을 넘길 만큼) */
   for (const d of ['2026-12-17', '2026-12-16', '2026-12-15']) {
     for (let i = 0; i < 10; i += 1) {
       list.push({ id: `r_${d}_${i}`, at: `${d}T12:${String(i).padStart(2, '0')}:00.000Z`, date: d, time: '12:00', kind: 'item_get', name: `new-${d}-${i}`, emoji: '🍬', qty: 1, coins: 0, source: 'shop', note: '' });
     }
   }
-  for (const d of ['2026-12-14', '2026-12-13', '2026-12-12', '2026-12-11']) {
-    for (let i = 0; i < 63; i += 1) {
-      list.push({ id: `o_${d}_${i}`, at: `${d}T10:${String(i).padStart(2, '0')}:00.000Z`, date: d, time: '10:00', kind: 'item_get', name: `old-${d}-${i}`, emoji: '🍬', qty: 1, coins: 0, source: 'shop', note: '' });
+  const olderDays = ['2026-12-14', '2026-12-13', '2026-12-12', '2026-12-11'];
+  const perDay = Math.ceil((history.HISTORY_MAX - 30) / olderDays.length) + 20;
+  for (const d of olderDays) {
+    for (let i = 0; i < perDay; i += 1) {
+      const hh = String(8 + Math.floor(i / 60)).padStart(2, '0');
+      const mm = String(i % 60).padStart(2, '0');
+      list.push({ id: `o_${d}_${i}`, at: `${d}T${hh}:${mm}:00.000Z`, date: d, time: `${hh}:${mm}`, kind: 'item_get', name: `old-${d}-${i}`, emoji: '🍬', qty: 1, coins: 0, source: 'shop', note: '' });
     }
   }
   list.sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -302,6 +310,171 @@ t('한 줄 설명: 수량·코인·XP·새 등록을 붙여 쓴다', () => {
 
   const shiny = history.entrySummary({ kind: 'pokemon', qty: 1, isNew: false, isShiny: true, note: '1차 진화' });
   assert.equal(shiny, '이로치 · 1차 진화');
+});
+
+/* ── 코인·XP 이력(v1.6.2) ─────────────────────── */
+t('루틴 체크: 코인·XP가 한 줄(+20 XP · +20 🪙)로 남고 코인도 함께 늘어난다', () => {
+  const st = freshState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  const item = log.items[1]; // 마감 없음(23:59) → 지각 아님
+  const before = st.coins;
+  const it = game.toggleItem(st, item.id);
+  assert.equal(it.status, 'done');
+  const e = st.history[0];
+  assert.equal(e.kind, 'coin_xp');
+  assert.equal(e.name, item.title);
+  assert.equal(e.xp, 20);
+  assert.equal(e.coins, 20);
+  assert.equal(e.source, 'check');
+  assert.equal(e.note, '루틴 완료');
+  assert.equal(history.entrySummary(e), '루틴 완료 · +20 XP · +20 🪙');
+  assert.equal(st.coins, before + 20, '체크하는 순간 1 XP = 1 코인이 함께 쌓인다');
+  assert.equal(history.coinText(e.coins), '+20 🪙');
+  assert.equal(history.xpText(e.xp), '+20 XP');
+  // 바로 이어서 도는 reconcileCoins 는 같은 몫을 또 주지 않는다(중복 기록 없음)
+  const rec = shop.reconcileCoins(st);
+  assert.equal(rec.gained, 0);
+  assert.equal(st.history.filter((x) => x.kind === 'coin_xp').length, 1);
+});
+
+t('지각 체크는 70% XP와 같은 코인으로 "지각 완료" 로 남는다', () => {
+  const st = freshState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  log.items[0].deadline = '00:00'; // 항상 마감 지남
+  game.toggleItem(st, log.items[0].id);
+  const e = st.history[0];
+  assert.equal(log.items[0].status, 'late');
+  assert.equal(e.kind, 'coin_xp');
+  assert.equal(e.source, 'late');
+  assert.equal(e.note, '지각 완료');
+  assert.equal(e.xp, 14);
+  assert.equal(e.coins, 14);
+  assert.equal(history.entrySummary(e), '지각 완료 · +14 XP · +14 🪙');
+});
+
+t('체크 해제: 줄어든 XP를 음수로 남기고, 이미 준 코인은 회수하지 않는다', () => {
+  const st = freshState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  const item = log.items[1];
+  game.toggleItem(st, item.id);
+  assert.equal(st.coins, 20);
+  game.toggleItem(st, item.id); // 해제
+  assert.equal(item.status, 'pending');
+  const e = st.history[0];
+  assert.equal(e.kind, 'coin_xp');
+  assert.equal(e.source, 'uncheck');
+  assert.equal(e.note, '체크 해제');
+  assert.equal(e.xp, -20);
+  assert.equal(e.coins, 0);
+  assert.equal(history.entrySummary(e), '체크 해제 · −20 XP');
+  assert.equal(st.coins, 20, '코인은 그대로');
+  // 다시 체크하면 XP만 돌아오고 코인은 이미 준 몫이라 더 주지 않는다
+  game.toggleItem(st, item.id);
+  const again = st.history[0];
+  assert.equal(again.xp, 20);
+  assert.equal(again.coins, 0);
+  assert.equal(history.entrySummary(again), '루틴 완료 · +20 XP');
+  assert.equal(st.coins, 20);
+});
+
+t('과거 소급: 실제로 지급된 XP가 "과거 기록 소급" 줄로 남는다(중복 없음)', () => {
+  const st = freshState('2026-12-17');
+  const past = '2026-12-10';
+  game.setRetroAll(st, past, true);
+  game.refreshRetroLog(st, past);
+  const after = game.summarize(st, st.dailyLogs[past]).xp;
+  assert.equal(after, 100);
+  const granted = game.creditRetroXp(st, past, after, { name: '과거 기록 전체 완료', emoji: '✅', note: '과거 기록 소급 · 12월 10일 (목)' });
+  assert.equal(granted, 100);
+  const e = st.history[0];
+  assert.equal(e.kind, 'coin_xp');
+  assert.equal(e.name, '과거 기록 전체 완료');
+  assert.equal(e.xp, 100);
+  assert.equal(e.coins, 0);
+  assert.equal(e.source, 'retro');
+  assert.equal(e.note, '과거 기록 소급 · 12월 10일 (목)');
+  assert.equal(history.entrySummary(e), '과거 기록 소급 · 12월 10일 (목) · +100 XP');
+  // 같은 소급을 다시 계산해도 줄이 늘지 않는다
+  game.creditRetroXp(st, past, after);
+  assert.equal(st.history.filter((x) => x.source === 'retro').length, 1);
+  // 반대로 되돌려도 XP를 회수하지 않으므로 새 줄이 없다
+  game.setRetroAll(st, past, false);
+  game.refreshRetroLog(st, past);
+  game.creditRetroXp(st, past, game.summarize(st, st.dailyLogs[past]).xp);
+  assert.equal(st.history.filter((x) => x.source === 'retro').length, 1);
+});
+
+t('루틴 밖에서 오늘 XP가 늘면(성장 설정 변경 등) reconcileCoins 가 "오늘 루틴 XP 정산" 줄을 남긴다', () => {
+  const st = freshState();
+  markDone(st, 2); // 40 XP (직접 상태만 바꿈 — toggleItem 을 거치지 않음)
+  const res = shop.reconcileCoins(st);
+  assert.equal(res.gained, 40);
+  const e = st.history.filter((x) => x.kind === 'coin_xp');
+  assert.equal(e.length, 1);
+  assert.equal(e[0].source, 'routine');
+  assert.equal(e[0].name, '오늘 루틴 XP 정산');
+  assert.equal(e[0].xp, 40);
+  assert.equal(e[0].coins, 40);
+  // 다시 불러도 중복 없음
+  shop.reconcileCoins(st);
+  assert.equal(st.history.filter((x) => x.source === 'routine').length, 1);
+});
+
+t('모든 코인·XP 변동이 기록에 남는다: 상점·사탕·목표 보너스·도감 마일스톤·배틀·체크', () => {
+  const st = freshState();
+  st.coins = 1000;
+  shop.buyItem(st, 'candy', 2);      // −120 🪙
+  shop.sellItem(st, 'candy', 1);     // +60 🪙
+  shop.useCandy(st);                 // +25 XP
+  markDone(st, 5);
+  shop.reconcileCoins(st);           // +100 🪙 (루틴 정산) · +30 🪙 (목표 보너스)
+  assert.equal(history.coinText(st.history.find((x) => x.source === 'shop').coins), '−120 🪙');
+  assert.equal(history.xpText(st.history.find((x) => x.kind === 'item_use').xp), '+25 XP');
+  assert.equal(history.coinText(st.history.find((x) => x.source === 'bonus').coins), '+30 🪙');
+  // 코인·XP 필터에는 코인이/XP가 움직인 줄만 모인다
+  const all = st.history;
+  const coinXp = history.filterHistory(all, 'coin_xp');
+  assert.ok(coinXp.every((x) => history.hasCoinXp(x)));
+  assert.ok(coinXp.some((x) => x.kind === 'item_get' && x.coins === -120), '상점 구매도 코인·XP 필터에 들어온다');
+  assert.ok(coinXp.some((x) => x.source === 'bonus'));
+  assert.ok(!coinXp.some((x) => x.kind === 'pokemon'));
+  assert.ok(history.filterHistory(all, 'item').every((x) => ['item_get', 'item_use', 'item_sell'].includes(x.kind)));
+});
+
+t('필터: 전체·코인·XP·포켓몬·아이템·배틀 칩으로 나눠 본다', () => {
+  const st = freshState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  game.toggleItem(st, log.items[1].id); // coin_xp
+  game.grantXp(st, 30);
+  game.reconcileProgression(st); // pokemon
+  st.coins = 500;
+  shop.buyItem(st, 'candy', 1); // item_get · coins
+  st.history.push({ id: 'b1', at: new Date().toISOString(), date: st.meta.activeDate, time: '12:00', kind: 'battle', name: '관장전 승리', emoji: '⚔️', qty: 1, coins: 15, xp: 0, note: '1턴' });
+  const all = st.history;
+  assert.equal(history.filterHistory(all, 'all').length, all.length);
+  assert.ok(history.filterHistory(all, 'pokemon').every((x) => x.kind === 'pokemon'));
+  assert.ok(history.filterHistory(all, 'battle').every((x) => x.kind === 'battle'));
+  assert.equal(history.filterHistory(all, 'battle').length, 1);
+  assert.ok(history.filterHistory(all, 'item').length >= 1);
+  assert.ok(history.filterHistory(all, 'coin_xp').some((x) => x.kind === 'battle'), '배틀 보상도 코인·XP');
+  assert.deepEqual(history.HISTORY_FILTERS.map((f) => f.label), ['전체', '코인·XP', '포켓몬', '아이템', '배틀']);
+});
+
+t('coin_xp 기록도 정규화·내보내기를 거쳐 kind·부호 있는 증감이 그대로 남는다', () => {
+  const st = freshState();
+  const log = st.dailyLogs[st.meta.activeDate];
+  game.toggleItem(st, log.items[1].id);
+  const back = store.normalizeState(JSON.parse(JSON.stringify(store.buildExport(st))));
+  const e = back.history.find((x) => x.kind === 'coin_xp');
+  assert.ok(e);
+  assert.equal(e.name, log.items[1].title);
+  assert.equal(e.xp, 20);
+  assert.equal(e.coins, 20);
+  // 필드가 빠진 최소한의 coin_xp 기록도 기본 이름·이모지로 살아난다
+  const min = history.normalizeHistory([{ kind: 'coin_xp', date: '2026-12-17', time: '09:00', xp: -5, coins: 0 }]);
+  assert.equal(min.length, 1);
+  assert.equal(min[0].name, '코인·XP');
+  assert.equal(min[0].emoji, '🪙');
 });
 
 /* ── 결과 ───────────────────────────────────────── */

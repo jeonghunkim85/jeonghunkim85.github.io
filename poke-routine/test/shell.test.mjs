@@ -159,20 +159,20 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.6.1');
-  assert.match(html, /css\/app\.css\?v=20261218d/);
-  assert.match(html, /js\/main\.js\?v=20261218d/);
-  assert.match(html, /v1\.6\.1/);
+  assert.equal(pkg.version, '1.6.2');
+  assert.match(html, /css\/app\.css\?v=20261219a/);
+  assert.match(html, /js\/main\.js\?v=20261219a/);
+  assert.match(html, /v1\.6\.2/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v35';/);
+  assert.match(swJs, /const VERSION = 'v36';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.6\.1</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.6\.1'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.6\.2</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.6\.2'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
@@ -268,6 +268,31 @@ t('배틀 화면에 SP 표시·비용 뱃지·SP 부족 비활성·연습 전용
   assert.match(battleJs, /SP_REGEN = 2/, '턴당 +2');
   assert.match(cssRules, /\.bt-sp\{/, 'SP 칩 CSS');
   assert.match(cssRules, /\.bt-cost\{/, 'SP 비용 뱃지 CSS');
+});
+
+/* ── v1.6.2: 📜 기록 — 코인·XP 이력 · 필터 칩 ── */
+t('기록보기에 코인·XP 이력(필터 칩·증감 뱃지)이 있고 금지 CSS 를 쓰지 않는다', () => {
+  const uiJs = read('js/ui.js');
+  const historyJs = read('js/history.js');
+  assert.match(historyJs, /coin_xp: '코인·XP'/, 'coin_xp 종류');
+  assert.match(historyJs, /HISTORY_FILTERS = \[/, '필터 칩 정의');
+  assert.match(historyJs, /export function filterHistory/, '필터 함수');
+  assert.match(historyJs, /export function xpText/, 'XP 증감 표기');
+  assert.match(historyJs, /export function coinText/, '코인 증감 표기');
+  assert.match(historyJs, /HISTORY_MAX = 500/, '보관 상한 500');
+  assert.match(uiJs, /hist-filters/, '필터 칩 컨테이너');
+  assert.match(uiJs, /hist-delta/, '증감 뱃지');
+  const start = css.indexOf('/* v1.6.2 — 코인·XP 이력');
+  const end = css.indexOf('/* 폰 폭(82px 카드)', start);
+  assert.ok(start > 0 && end > start, 'v1.6.2 기록 CSS 블록이 있어야 한다');
+  const block = css.slice(start, end).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(block.length > 300, 'v1.6.2 기록 CSS 블록이 있어야 한다');
+  assert.ok(!/backdrop-filter/.test(block));
+  assert.ok(!/\d\s*dv(?:h|w|i|b|min|max)\b/.test(block));
+  assert.ok(!/(?:^|[;{\s])(?:max-height|height|min-height)\s*:[^;]*\d(?:vh|vw)\b/.test(block));
+  assert.ok(!/animation\s*:/.test(block), 'v1.6.2 CSS 에 등장 애니메이션 금지');
+  assert.match(cssRules, /\.hist-chip\[aria-pressed="true"\]\{/);
+  assert.match(cssRules, /\.hist-delta\.coin\.down\{/);
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

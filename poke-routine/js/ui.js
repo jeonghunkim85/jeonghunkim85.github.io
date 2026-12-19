@@ -605,42 +605,82 @@ export async function openAddItem() {
 }
 
 /* ── 기록 보기 ────────────────────────────────────── */
+/** 코인·XP 증감 칩 — '+20 XP'(파랑) / '+20 🪙'(금색), 줄었으면 −와 회색 계열 */
+function histDelta(html, cls, value) {
+  if (!html) return '';
+  return `<span class="hist-delta ${cls} ${Number(value) > 0 ? 'up' : 'down'}">${esc(html)}</span>`;
+}
+
 function histRow(e) {
-  const qty = e.kind === 'pokemon' ? '' : (e.qty > 1 ? ` <b class="hist-qty">×${e.qty}</b>` : '');
+  const noQty = e.kind === 'pokemon' || e.kind === 'battle' || e.kind === 'coin_xp';
+  const qty = noQty ? '' : (e.qty > 1 ? ` <b class="hist-qty">×${e.qty}</b>` : '');
   const badge = e.kind === 'pokemon' && e.isNew ? ' <span class="hist-new">새 등록</span>' : '';
-  const detail = history.entrySummary(e);
+  const note = history.entryNote(e);
+  const deltas = histDelta(history.xpText(e.xp), 'xp', e.xp) + histDelta(history.coinText(e.coins), 'coin', e.coins);
   return `<li class="hist-row kind-${e.kind}">
     <span class="hist-time">${esc(e.time)}</span>
     <span class="hist-ico" aria-hidden="true">${esc(e.emoji)}</span>
     <span class="hist-main">
       <span class="hist-name">${esc(e.name)}${qty}${badge}</span>
-      ${detail ? `<span class="hist-detail">${esc(detail)}</span>` : ''}
+      ${note || deltas ? `<span class="hist-detail">${note ? `<span class="hist-note">${esc(note)}</span>` : ''}${deltas}</span>` : ''}
     </span>
     <span class="hist-kind">${esc(history.KIND_TEXT[e.kind] || '기록')}</span>
   </li>`;
 }
 
-/** 기록 보기 시트 — 오늘·어제·그제… 날짜별로 최근 7일 기록을 보여 준다(부모님 잠금 없이) */
+/** 기록 보기 시트 — 오늘·어제·그제… 날짜별로 최근 7일 기록을 보여 준다(부모님 잠금 없이).
+ *  위의 필터 칩(전체 · 코인·XP · 포켓몬 · 아이템 · 배틀)으로 보고 싶은 이력만 모아 볼 수 있다. */
 export function openHistory() {
   const st = state();
   if (!st) return;
   const today = (st.meta && st.meta.activeDate) || dateKey();
-  const groups = history.groupByDate(history.recentHistory(st, history.HISTORY_KEEP_DAYS), today);
+  const all = history.recentHistory(st, history.HISTORY_KEEP_DAYS);
+  let filter = 'all';
+
   const wrap = document.createElement('div');
   wrap.className = 'hist-wrap';
-  wrap.innerHTML = groups.length
-    ? groups.map((g) => `<section class="hist-day">
+  const chips = document.createElement('div');
+  chips.className = 'hist-filters';
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', '기록 종류');
+  const days = document.createElement('div');
+  days.className = 'hist-days';
+
+  const draw = () => {
+    chips.innerHTML = '';
+    for (const f of history.HISTORY_FILTERS) {
+      const n = history.filterHistory(all, f.id).length;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `hist-chip${f.id === filter ? ' is-on' : ''}`;
+      b.dataset.histFilter = f.id;
+      b.setAttribute('aria-pressed', f.id === filter ? 'true' : 'false');
+      b.textContent = n ? `${f.label} ${n}` : f.label;
+      b.addEventListener('click', () => { filter = f.id; draw(); });
+      chips.appendChild(b);
+    }
+    const groups = history.groupByDate(history.filterHistory(all, filter), today);
+    days.innerHTML = groups.length
+      ? groups.map((g) => `<section class="hist-day">
         <h3 class="hist-day-head">
           <span class="hist-day-label">${esc(g.label)}${g.date === today ? '' : ` <span class="hist-date">${esc(g.date.slice(5).replace('-', '/'))}</span>`}</span>
           <span class="hist-day-count">${g.entries.length}건</span>
         </h3>
         <ul class="hist-list">${g.entries.map(histRow).join('')}</ul>
       </section>`).join('')
-      + `<p class="hint hist-foot">최근 ${history.HISTORY_KEEP_DAYS}일 기록을 보여 줘요. 그보다 오래된 기록은 자동으로 정리돼요.</p>`
-    : `<p class="empty">아직 기록이 없어요.<br><span class="muted">상점에서 아이템을 사거나 루틴을 채워 부화하면 여기에 쌓여요.</span></p>`;
+        + `<p class="hint hist-foot">최근 ${history.HISTORY_KEEP_DAYS}일 기록을 보여 줘요. 그보다 오래된 기록은 자동으로 정리돼요.</p>`
+      : all.length
+        ? `<p class="empty">이 종류의 기록은 없어요.<br><span class="muted">다른 칩을 눌러 다른 기록을 봐 주세요.</span></p>`
+        : `<p class="empty">아직 기록이 없어요.<br><span class="muted">루틴을 체크하거나 상점에서 아이템을 사면 여기에 쌓여요.</span></p>`;
+  };
+
+  wrap.appendChild(chips);
+  wrap.appendChild(days);
+  draw();
+
   openSheet({
     title: '📜 기록 보기',
-    subtitle: '아이템 획득 · 사용 · 되팔기와 포켓몬 획득을 날짜별로 모았어요.',
+    subtitle: '코인·경험치 변동, 아이템 획득 · 사용 · 되팔기, 포켓몬 획득, 배틀을 날짜별로 모았어요.',
     content: wrap,
     actions: [{ label: '닫기', kind: 'ghost' }],
   });
@@ -748,8 +788,10 @@ async function onDetailBodyClick(e) {
   const log = st.dailyLogs[key];
   const items = log ? log.items : [];
   const isChecked = (it) => it.status === 'done' || it.status === 'late';
+  let retroName = '과거 기록 소급';
+  let retroEmoji = '🛠';
 
-  if (fillBtn) game.setRetroAll(st, key, true);
+  if (fillBtn) { game.setRetroAll(st, key, true); retroName = '과거 기록 전체 완료'; retroEmoji = '✅'; }
   else if (allBtn) {
     const complete = allBtn.dataset.retro === 'all';
     /* 전체 미완료로 되돌리기도 해제이므로 확인을 거친다 */
@@ -762,6 +804,8 @@ async function onDetailBodyClick(e) {
       if (!ok) return;
     }
     game.setRetroAll(st, key, complete);
+    retroName = complete ? '과거 기록 전체 완료' : '과거 기록 전체 해제';
+    retroEmoji = complete ? '✅' : '⬜';
   } else {
     const row = setBtn.closest('[data-rid]');
     const target = row ? items.find((i) => i.id === row.dataset.rid) : null;
@@ -774,13 +818,15 @@ async function onDetailBodyClick(e) {
         if (!ok) return;
       }
       game.setRetroStatus(st, key, row.dataset.rid, setBtn.dataset.set);
+      retroName = target.title;
+      retroEmoji = target.emoji || '🛠';
     }
   }
   game.refreshRetroLog(st, key);
 
   const afterLog = st.dailyLogs[key];
   const after = afterLog ? game.summarize(st, afterLog).xp : 0;
-  const granted = game.creditRetroXp(st, key, after);
+  const granted = game.creditRetroXp(st, key, after, { name: retroName, emoji: retroEmoji, note: `과거 기록 소급 · ${formatDateShort(key)}` });
 
   refresh();
   if (granted > 0) toast(`소급 반영 · +${granted} XP를 지금 포켓몬에게 줬어요`, { kind: 'ok', ms: 3200 });
