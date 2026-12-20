@@ -159,20 +159,20 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.6.3');
-  assert.match(html, /css\/app\.css\?v=20261219c/);
-  assert.match(html, /js\/main\.js\?v=20261219c/);
-  assert.match(html, /v1\.6\.3/);
+  assert.equal(pkg.version, '1.6.4');
+  assert.match(html, /css\/app\.css\?v=20261220a/);
+  assert.match(html, /js\/main\.js\?v=20261220a/);
+  assert.match(html, /v1\.6\.4/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v38';/);
+  assert.match(swJs, /const VERSION = 'v39';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.6\.3</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.6\.3'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.6\.4</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.6\.4'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
@@ -314,6 +314,62 @@ t('웹앱 설정 화면은 부모님 잠금 전에는 부모님 전용 블록을
     assert.match(settingsView, new RegExp(`class="setting-block parent-only" id="${id}"`));
   }
   assert.equal((settingsView.match(/class="setting-block parent-only"/g) || []).length, 5, '부모님 전용 블록 5개(성장·루틴·배틀·Drive·세이브)');
+});
+
+/* ── v1.6.4: 도감 마일스톤 코인 지급 알림 — 축하 배너 · 토스트 큐 · 연출 뒤 표시 ── */
+t('도감 마일스톤 축하 배너 요소가 index.html 에 있고 기본 숨김이다', () => {
+  assert.match(html, /<div class="milestone-banner" id="milestoneBanner" hidden role="alert" aria-live="assertive"><\/div>/);
+});
+
+t('토스트는 하나씩 차례로 보여 주는 큐로 바뀌었다(겹쳐도 덮여 사라지지 않게)', () => {
+  const kit = read('js/ui-kit.js');
+  assert.match(kit, /const toastQueue = \[\]/);
+  assert.match(kit, /function pumpToasts\(\)/);
+  assert.match(kit, /toastQueue\.push\(item\);\s*\n\s*pumpToasts\(\);/);
+  assert.match(kit, /export function celebrateMilestone\(messages/);
+  assert.match(kit, /const milestoneQueue = \[\]/);
+  assert.match(kit, /function pumpMilestones\(\)/);
+  assert.match(kit, /🏅 도감 마일스톤 달성!/);
+  // 새 토스트가 이전 토스트를 바로 지우지 않는다(큐를 거쳐 하나씩)
+  assert.ok(!/host\.innerHTML\s*=\s*''/.test(kit.slice(kit.indexOf('function pumpToasts'), kit.indexOf('function pumpMilestones'))));
+});
+
+t('fx.js 는 연출이 끝난 뒤 실행할 afterEvents 훅을 제공한다', () => {
+  const fx = read('js/fx.js');
+  assert.match(fx, /export function eventsBusy\(\)/);
+  assert.match(fx, /export function afterEvents\(fn, maxWait = 9000\)/);
+  assert.match(fx, /flushIdleWaiters\(\);/);
+  assert.match(fx, /if \(!eventsBusy\(\)\) \{ fn\(\); return; \}/);
+});
+
+t('main.js 는 갱신·시작 두 경로 모두에서 마일스톤 배너를 띄운다(문구는 shop.dexMilestoneMessages)', () => {
+  assert.match(mainJs, /import \{ toast, celebrateMilestone \} from '\.\/ui-kit\.js'/);
+  assert.match(mainJs, /import \{ playEvents, afterEvents, unlockAudio, sfx \} from '\.\/fx\.js'/);
+  assert.match(mainJs, /function notifyDexMilestones\(res\)/);
+  assert.match(mainJs, /const msgs = shop\.dexMilestoneMessages\(res\);\n\s*if \(!msgs\.length\) return;\n\s*afterEvents\(\(\) => celebrateMilestone\(msgs\)\);/);
+  assert.equal((mainJs.match(/notifyDexMilestones\(dexBonus\)/g) || []).length, 2, 'refreshAll 과 start 두 곳');
+  assert.ok(!/notifyDexMilestone\(/.test(mainJs), '옛 단일 setTimeout 토스트 notifyDexMilestone 은 남아 있지 않다');
+  const shopJs = read('js/shop.js');
+  assert.match(shopJs, /export function dexMilestoneMessages\(res\)/);
+  assert.match(shopJs, /🎉 도감 \$\{m\}마리 달성! \+\$\{coins\} 🪙/);
+});
+
+t('마일스톤 배너 CSS 는 금색·최상위 z-index 이고 금지 규칙을 쓰지 않는다', () => {
+  const m = cssRules.match(/\n\.milestone-banner\{([\s\S]*?)\}/);
+  assert.ok(m, '.milestone-banner 규칙이 있어야 한다');
+  assert.match(m[1], /position:fixed/);
+  assert.match(m[1], /z-index:130/);
+  assert.ok(!/\d\s*dv(?:h|w|i|b|min|max)\b/.test(m[1]));
+  assert.ok(!/backdrop-filter/.test(m[1]));
+  assert.ok(!/(?:^|[;{\s])(?:max-height|height|min-height)\s*:[^;]*\d(?:vh|vw)\b/.test(m[1]));
+  const mark = css.indexOf('v1.6.4 — 도감 마일스톤 축하 배너');
+  const block = css.slice(css.lastIndexOf('/*', mark), css.indexOf('/* ── 애니메이션')).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(block.length > 200);
+  assert.ok(!/animation\s*:/.test(block), 'v1.6.4 배너 CSS 에 등장 애니메이션 금지');
+  assert.ok(!/\bvh\b|\bdvh\b|backdrop-filter/.test(block), '주석을 뺀 v1.6.4 배너 CSS 에 금지 규칙 금지');
+  assert.match(cssRules, /\.milestone-banner\[hidden\]\{display:none\}/);
+  assert.match(cssRules, /\.milestone-banner \.ms-title\{/);
+  assert.match(cssRules, /\.milestone-banner \.ms-body\{/);
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

@@ -247,6 +247,26 @@ t('history.normalizeHistory 는 도감 마일스톤 기록(source=dex_milestone)
   assert.equal(history.entrySummary(back[0]).includes('+200 🪙'), true);
 });
 
+t('v1.6.4 — 도감 마일스톤 알림 문구: 단위마다 "🎉 도감 N마리 달성! +코인 🪙", 코인 0이면 없음', () => {
+  const one = shop.dexMilestoneMessages({ milestones: [10], coins: 200, granted: 200 });
+  assert.deepEqual(one, ['🎉 도감 10마리 달성! +200 🪙']);
+  // 한 번에 여러 단위를 건너뛰면 오름차순으로 한 줄씩
+  const many = shop.dexMilestoneMessages({ milestones: [20, 10], coins: 150, granted: 300 });
+  assert.deepEqual(many, ['🎉 도감 10마리 달성! +150 🪙', '🎉 도감 20마리 달성! +150 🪙']);
+  // 지급이 없으면(코인 0·빈 목록) 알리지 않는다
+  assert.deepEqual(shop.dexMilestoneMessages({ milestones: [], coins: 200, granted: 0 }), []);
+  assert.deepEqual(shop.dexMilestoneMessages({ milestones: [10], coins: 0, granted: 0 }), []);
+  assert.deepEqual(shop.dexMilestoneMessages(null), []);
+  // 실제 정산 결과와 이어서 쓴다
+  const st = store.createDefaultState();
+  addDex(st, 20);
+  const res = shop.reconcileDexMilestone(st);
+  assert.deepEqual(shop.dexMilestoneMessages(res), [
+    '🎉 도감 10마리 달성! +200 🪙',
+    '🎉 도감 20마리 달성! +200 🪙',
+  ]);
+});
+
 const fails = results.filter((l) => l.startsWith('❌')).length;
 console.log(results.join('\n'));
 console.log(`\n${results.length - fails}/${results.length} 통과`);

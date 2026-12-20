@@ -7,8 +7,8 @@ import { dateKey, $sel } from './util.js';
 import { render, bindUI, tick, setView } from './ui.js';
 import { bindDex } from './dex.js';
 import { bindSettings } from './settings.js';
-import { playEvents, unlockAudio, sfx } from './fx.js';
-import { toast } from './ui-kit.js';
+import { playEvents, afterEvents, unlockAudio, sfx } from './fx.js';
+import { toast, celebrateMilestone } from './ui-kit.js';
 import * as lock from './lock.js';
 import * as sync from './sync.js';
 import * as shop from './shop.js';
@@ -141,15 +141,14 @@ function pushWidgetState() {
   }
 }
 
-/* 도감 마일스톤 보너스 알림 — "🎉 도감 10마리 달성! +200 코인" (한 번에 여러 단위를 넘으면 차례로) */
-function notifyDexMilestone(res, delay = 1500) {
-  if (!res || !Array.isArray(res.milestones) || !res.milestones.length) return;
-  const coins = Math.round(Number(res.coins) || 0);
-  if (!(coins > 0)) return;
-  const msgs = res.milestones.map((m) => `🎉 도감 ${m}마리 달성! +${coins} 코인`);
-  setTimeout(() => {
-    msgs.forEach((msg, i) => setTimeout(() => toast(msg, { kind: 'ok', ms: 3600 }), i * 700));
-  }, delay);
+/* 도감 마일스톤 보너스 알림 — v1.6.4
+   코인이 실제로 지급되면 화면 위쪽 금색 축하 배너로 확실히 보여 준다(문구: "🎉 도감 10마리 달성! +200 🪙").
+   부화·진화·졸업 연출이 떠 있으면 그 연출이 끝난 뒤에 띄워 묻히지 않게 하고,
+   한 번에 여러 단위를 넘으면 배너가 차례로 이어진다. */
+function notifyDexMilestones(res) {
+  const msgs = shop.dexMilestoneMessages(res);
+  if (!msgs.length) return;
+  afterEvents(() => celebrateMilestone(msgs));
 }
 
 /* ── 전체 갱신 ────────────────────────────────────── */
@@ -176,7 +175,7 @@ function refreshAll(opts = {}) {
     }
   }
   notifyGoalBonus(coins);
-  notifyDexMilestone(dexBonus, 2000);
+  notifyDexMilestones(dexBonus);
   const cur = st.pokemon.current;
   if (cur && !cur.speciesId) ensureEgg(false);
 }
@@ -214,7 +213,7 @@ export function bindNativeBridge() {
    상단 오른쪽에 지금 화면이 실제로 불러온 웹앱 버전을 아주 작게 보여 준다.
    안드로이드 앱의 웹뷰 모드(`AndroidScreenBridge` 가 있는 경우)에서는 `v1.5.9 · 웹뷰` 로,
    일반 브라우저에서는 `v1.5.10` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
-export const APP_VERSION = '1.6.3';
+export const APP_VERSION = '1.6.4';
 
 export function showVersionBadge() {
   const el = $sel('#appVer');
@@ -252,7 +251,7 @@ function start() {
   pushWidgetState();
   /* 앱을 열 때 뒤늦게 정산된 목표 달성 보너스·도감 마일스톤도 알린다(화면이 그려진 뒤에) */
   notifyGoalBonus(coins, 1200);
-  notifyDexMilestone(dexBonus, 2400);
+  setTimeout(() => notifyDexMilestones(dexBonus), 600);
   if (location.hash === '#dex') setView('dex');
   if (location.hash === '#settings') setView('settings');
   if (location.hash === '#battle') setView('battle');

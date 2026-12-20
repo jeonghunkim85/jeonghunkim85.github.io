@@ -208,6 +208,22 @@ export function reconcileDexMilestone(state) {
   return out;
 }
 
+/**
+ * 도감 마일스톤 알림 문구 — 코인이 실제로 지급된 단위마다 한 줄씩(오름차순).
+ * 예: ['🎉 도감 10마리 달성! +200 🪙'] · 한 번에 여러 단위를 건너뛰면 ['🎉 도감 10마리 달성! +200 🪙', '🎉 도감 20마리 달성! +200 🪙']
+ * 안드로이드 Shop.kt 의 dexMilestoneMessages 와 같은 규칙·같은 문구를 쓴다.
+ */
+export function dexMilestoneMessages(res) {
+  if (!res || !Array.isArray(res.milestones) || !res.milestones.length) return [];
+  const coins = Math.round(Number(res.coins) || 0);
+  if (!(coins > 0)) return [];
+  return res.milestones
+    .map((m) => Math.round(Number(m) || 0))
+    .filter((m) => m > 0)
+    .sort((a, b) => a - b)
+    .map((m) => `🎉 도감 ${m}마리 달성! +${coins} 🪙`);
+}
+
 /** 부모님 설정 — 단위·코인을 바꾸고 기준점을 현재 도감 수 이하로 맞춘다(소급 지급 없음) */
 export function setDexMilestoneSettings(state, opts = {}) {
   if (!state) return { unit: DEX_MILESTONE_UNIT_DEFAULT, coins: DEX_MILESTONE_COINS_DEFAULT };

@@ -532,6 +532,19 @@ body[data-view="battle"] .view-battle{display:block}
 .toast.warn{background:rgba(180,83,9,.96)}
 .toast.err{background:rgba(185,28,28,.96)}
 
+/* v1.6.4 — 도감 마일스톤 축하 배너.
+   도감 단위(기본 10마리) 달성으로 코인이 지급될 때, 다른 알림·부화/진화/졸업 연출·팝업 위(z-index 130)에
+   금색 배너로 확실히 띄운다. 웹뷰 규칙: vh·dvh·backdrop-filter·등장 애니메이션 없이. */
+.milestone-banner{
+  position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top,0px));transform:translateX(-50%);
+  z-index:130;width:min(440px,calc(100vw - 24px));padding:13px 18px 14px;border-radius:18px;
+  background:linear-gradient(160deg,#FFF3C4,#FBBF24);border:2px solid #F59E0B;
+  box-shadow:0 14px 34px rgba(120,72,0,.35);color:#3F1D00;text-align:center;cursor:pointer;
+}
+.milestone-banner[hidden]{display:none}
+.milestone-banner .ms-title{font-size:.88rem;font-weight:800;letter-spacing:-.01em;color:#7C3A00}
+.milestone-banner .ms-body{margin-top:2px;font-size:1.06rem;font-weight:800;color:#3F1D00;line-height:1.35}
+
 /* ── 애니메이션 ───────────────────────────────────
    등장 애니메이션(keyframes)은 **투명도로 시작하지 않는다**.
    안드로이드 WebView 처럼 애니메이션 시계가 멈추거나 첫 프레임이 안 그려지는 환경에서는

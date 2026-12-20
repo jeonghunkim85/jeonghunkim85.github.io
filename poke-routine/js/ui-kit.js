@@ -2,22 +2,97 @@
 import { esc, $sel } from './util.js';
 import { species, getSpeciesRarity } from './api.js';
 
-/* ── 토스트 ─────────────────────────────────────── */
+/* ── 토스트 ───────────────────────────────────────
+ * v1.6.4 — 토스트는 하나씩 차례로 보여 준다(큐).
+ * 한 번의 갱신에서 "🎓 도감 등록" · "🎉 오늘 목표 달성" · "🎉 도감 마일스톤" 처럼
+ * 여러 알림이 한꺼번에 들어와도 서로 가리거나 금방 묻히지 않고, 각자 표시 시간을 온전히 갖는다. */
+const toastQueue = [];
+let toastBusy = false;
+const TOAST_QUEUE_MAX = 12;
+
 export function toast(message, opts = {}) {
   const host = $sel('#toasts');
   if (!host) return;
-  const kind = opts.kind || 'info';
+  const text = String(message == null ? '' : message);
+  if (!text) return;
+  const item = {
+    message: text,
+    kind: opts.kind || 'info',
+    ms: Math.max(600, Number(opts.ms) || 2800),
+  };
+  if (toastQueue.length >= TOAST_QUEUE_MAX) toastQueue.shift();
+  toastQueue.push(item);
+  pumpToasts();
+}
+
+function pumpToasts() {
+  if (toastBusy) return;
+  const host = $sel('#toasts');
+  if (!host) { toastQueue.length = 0; return; }
+  const item = toastQueue.shift();
+  if (!item) { toastBusy = false; return; }
+  toastBusy = true;
   const el = document.createElement('div');
-  el.className = `toast ${kind}`;
-  el.textContent = message;
+  el.className = `toast ${item.kind}`;
+  el.textContent = item.message;
   host.appendChild(el);
-  const ms = opts.ms || 2800;
   setTimeout(() => {
     el.style.transition = 'opacity .25s ease, transform .25s ease';
     el.style.opacity = '0';
     el.style.transform = 'translateY(8px)';
-    setTimeout(() => el.remove(), 260);
-  }, ms);
+    setTimeout(() => { el.remove(); toastBusy = false; pumpToasts(); }, 260);
+  }, item.ms);
+}
+
+/* ── 도감 마일스톤 축하 배너 ─────────────────────
+ * 도감이 단위(기본 10마리)를 넘어 코인이 지급될 때, 일반 토스트나 부화·진화·졸업 연출에
+ * 묻히지 않도록 화면 위쪽에 금색 축하 배너를 띄운다. 여러 단위를 한 번에 넘으면 차례로 보여 준다.
+ * (탭하면 바로 닫히고, 표시 시간이 지나면 저절로 닫힌다) */
+const milestoneQueue = [];
+let milestoneBusy = false;
+const MILESTONE_MS = 4200;
+const MILESTONE_QUEUE_MAX = 12;
+
+export function celebrateMilestone(messages, opts = {}) {
+  const list = (Array.isArray(messages) ? messages : [messages])
+    .map((m) => String(m == null ? '' : m))
+    .filter(Boolean);
+  if (!list.length) return;
+  for (const message of list) {
+    if (milestoneQueue.length >= MILESTONE_QUEUE_MAX) break;
+    milestoneQueue.push({ message, ms: Math.max(1500, Number(opts.ms) || MILESTONE_MS) });
+  }
+  pumpMilestones();
+}
+
+function pumpMilestones() {
+  if (milestoneBusy) return;
+  const host = $sel('#milestoneBanner');
+  if (!host) { milestoneQueue.length = 0; return; }
+  const item = milestoneQueue.shift();
+  if (!item) { milestoneBusy = false; return; }
+  milestoneBusy = true;
+  host.textContent = '';
+  const title = document.createElement('div');
+  title.className = 'ms-title';
+  title.textContent = '🏅 도감 마일스톤 달성!';
+  const body = document.createElement('div');
+  body.className = 'ms-body';
+  body.textContent = item.message;
+  host.append(title, body);
+  host.hidden = false;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    host.hidden = true;
+    host.textContent = '';
+    host.onclick = null;
+    milestoneBusy = false;
+    pumpMilestones();
+  };
+  host.onclick = finish;
+  setTimeout(finish, item.ms);
 }
 
 /* ── 모달 시트 ──────────────────────────────────── */

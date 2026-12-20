@@ -48,12 +48,44 @@ export const sfx = {
 /* ── 연출 큐 ────────────────────────────────────── */
 const queue = [];
 let playing = false;
+const idleWaiters = [];
 
 export function playEvents(events, opts = {}) {
   if (!Array.isArray(events) || !events.length) return;
   const sound = opts.sound !== false;
   for (const ev of events) queue.push({ ev, sound });
   if (!playing) drain();
+}
+
+/** v1.6.4 — 부화·진화·졸업 연출이 (큐에 남은 것까지) 모두 끝났는지 */
+export function eventsBusy() {
+  return playing || queue.length > 0;
+}
+
+/**
+ * v1.6.4 — 연출이 끝난 뒤에 한 번 실행한다(연출이 없으면 바로).
+ * 도감 마일스톤 축하 배너가 부화·진화·졸업 연출에 가리지 않고 그 다음에 뜨도록 쓴다.
+ * 연출이 오래 걸려도 maxWait 뒤에는 반드시 실행한다.
+ */
+export function afterEvents(fn, maxWait = 9000) {
+  if (typeof fn !== 'function') return;
+  if (!eventsBusy()) { fn(); return; }
+  const waiter = { fn, timer: 0 };
+  waiter.timer = setTimeout(() => {
+    const i = idleWaiters.indexOf(waiter);
+    if (i >= 0) idleWaiters.splice(i, 1);
+    try { fn(); } catch (e) { console.warn(e); }
+  }, maxWait);
+  idleWaiters.push(waiter);
+}
+
+function flushIdleWaiters() {
+  if (eventsBusy()) return;
+  const list = idleWaiters.splice(0);
+  for (const w of list) {
+    clearTimeout(w.timer);
+    try { w.fn(); } catch (e) { console.warn(e); }
+  }
 }
 
 async function drain() {
@@ -63,6 +95,7 @@ async function drain() {
     try { await showEvent(item.ev, item.sound); } catch (e) { console.warn(e); }
   }
   playing = false;
+  flushIdleWaiters();
 }
 
 function sparkleHtml(n = 10) {
