@@ -192,6 +192,16 @@ object Shop {
         return DexMilestoneResult(granted = granted, coins = cfg.coins, milestones = milestones, count = count)
     }
 
+    /**
+     * 도감 마일스톤 알림 문구 — 코인이 실제로 지급된 단위마다 한 줄씩(오름차순). v2.1.4.
+     * 예: ["🎉 도감 10마리 달성! +200 🪙"] · 한 번에 여러 단위를 건너뛰면 ["🎉 도감 10마리 달성! +200 🪙", "🎉 도감 20마리 달성! +200 🪙"]
+     * 웹앱 js/shop.js dexMilestoneMessages 와 같은 규칙·같은 문구를 쓴다.
+     */
+    fun dexMilestoneMessages(res: DexMilestoneResult): List<String> {
+        if (res.milestones.isEmpty() || res.coins <= 0) return emptyList()
+        return res.milestones.sorted().map { "🎉 도감 ${it}마리 달성! +${res.coins} 🪙" }
+    }
+
     /** 부모님 설정 — 단위·코인을 바꾸고 기준점을 현재 도감 수 이하로 맞춘다(소급 지급 없음) */
     fun setDexMilestoneSettings(state: SaveState, unit: Int, coins: Int): DexMilestoneConfig {
         state.settings.dexMilestoneUnit = Util.clamp(unit, Settings.DEX_MILESTONE_UNIT_MIN, Settings.DEX_MILESTONE_UNIT_MAX)

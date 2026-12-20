@@ -38,6 +38,12 @@ object PokeColors {
     val toastBg = Color(0xFF1E2430)
     val toastText = Color(0xFFFFFFFF)
     val toastBorder = Color(0x66FFFFFF)
+
+    /* 도감 마일스톤 코인 지급 축하 알림 — v2.1.4. 웹앱 금색 축하 배너와 같은 색감:
+       금색 배경(#FBBF24) 위 진한 갈색 글자(#3F1D00)로 다른 토스트와 한눈에 구분된다. */
+    val milestoneBg = Color(0xFFFBBF24)
+    val milestoneBorder = Color(0xFFF59E0B)
+    val milestoneText = Color(0xFF3F1D00)
 }
 
 private val scheme = lightColorScheme(

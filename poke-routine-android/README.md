@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.1.3 — 토스트 가독성 · 부모님 잠금 설정 숨김 · 연습 모드 완전 숨김)
+# 포켓루틴 안드로이드 앱 (v2.1.4 — 도감 마일스톤 코인 지급 알림 · 알림 큐)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 24 / versionName 2.1.3** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 25 / versionName 2.1.4** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -14,7 +14,8 @@
 | --- | --- |
 | `MainActivity.kt` | Compose 호스트 — 폰은 하단 탭, 태블릿은 좌측 레일(오늘·월별·기록·도감·⚔️배틀·설정), 다이얼로그, SAF 파일 내보내기/불러오기 |
 | `PokeApp.kt` | 앱 시작 — PokéAPI 캐시·배틀 번들(assets/battle-data.json) 로드, Coil 이 GIF 를 재생하도록 설정 |
-| `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다. ⚔️ 배틀 세션·연출·정산도 여기서 |
+| `ui/AppViewModel.kt` | 상태 하나를 들고 날짜 전환 → 진행 정산 → 코인 정산 → 저장 → 위젯 순서를 맞춘다. ⚔️ 배틀 세션·연출·정산도 여기서. 알림은 `toasts` 큐(v2.1.4)로 차례대로 |
+| `ui/ToastQueue.kt` | 토스트(스낵바) 알림 큐(`PokeToast`·`ToastQueue`) — 한 번에 여러 알림이 겹쳐도 덮여 사라지지 않게 순서를 지킨다 (순수 Kotlin) |
 | `ui/TodayScreen.kt` | 포켓몬 스테이지 카드(움직이는 스프라이트·XP 바·말풍선) + 오늘의 체크리스트 |
 | `ui/RecordScreen.kt` | 월별 달력(날짜별 달성률·⭐) + 선택 날짜 상세, 부모님 잠금 시 과거 소급 수정 |
 | `ui/HistoryScreen.kt` | 📜 활동 기록 — 코인·XP 변동(coin_xp)·아이템·포켓몬·배틀을 날짜별로, `전체 / 코인·XP / 포켓몬 / 아이템 / 배틀` 필터 칩과 증감 뱃지(부모님 잠금 없이) |
@@ -93,10 +94,19 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 207개입니다** (`BattleTest.kt` 38개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·SP 비용/흐름/폴백/AI SP·난이도 상향·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 12개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코인·XP 이력(체크·지각·해제·소급·정산·필터), `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 213개입니다** (`BattleTest.kt` 38개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·SP 비용/흐름/폴백/AI SP·난이도 상향·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 14개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP·v2.1.4 마일스톤 알림 문구·알림 큐, `MilestoneNoticeTest.kt` 4개 = 마일스톤 알림 시각·색·표시 시간(LONG)·큐 사용·refresh announce 무관 알림·MainActivity 순차 표시와 이벤트 창 대기, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코 `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코인·XP 이력(체크·지각·해제·소급·정산·필터), `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 12개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침·웹뷰 MATCH_PARENT·`?t=` 주소·about:blank 제외).
 `UiVisibilityTest.kt` 4개 = 토스트 명시적 고대비 색(`PokeSnackbarHost`·`#1E2430`/`#FFFFFF`·기본 SnackbarHost 미사용)·부모님 잠금 전 부모님 전용 설정 숨김(`showParentSettings`·잠금 해제 블록 안에서만 성장·배틀·루틴·Drive·세이브)·잠금 만료 재판단·연습 모드 OFF 시 로비에서 연습 카드/안내 미렌더링.
+
+## v2.1.4 — 도감 마일스톤 코인 지급 알림 · 알림 큐 (웹앱 v1.6.4와 같은 규칙)
+
+- **도감 마일스톤 코인 지급 알림**: 도감이 단위(기본 10마리)를 넘어 보너스 코인이 지급되면 **금색 토스트**(`PokeToast.KIND_MILESTONE` — 배경 `#FBBF24` · 글자 `#3F1D00` · 16sp Bold · `SnackbarDuration.Long` 10초)로 `🎉 도감 10마리 달성! +200 🪙` 를 띄웁니다. 문구는 `Shop.dexMilestoneMessages`(웹 `js/shop.js` 와 같은 규칙)로 **도달한 단위마다 한 줄씩** 만듭니다(여러 단위를 건너뛰어도 `.last()` 하나만 보여 주지 않음).
+- **원인과 수정**:
+  - 예전에는 `AppViewModel.message` 상태 하나뿐이라 `refresh()` 가 “🎓 도감 등록” → “🎉 오늘 목표 달성” → “🎉 도감 마일스톤”을 연달아 `say` 하면 마지막 하나만 남았고, **이상한 사탕(`useItem`)·과거 소급(`finishRetro`)·항목 추가**처럼 `refresh()` 뒤에 자기 메시지를 `say` 하는 경로에서는 마일스톤 메시지가 통째로 덮여 사라졌습니다. 이제 모든 알림이 **`toasts` 큐**(`ui/ToastQueue.kt`)에 도착 순서대로 쌓이고 `MainActivity` 가 `showSnackbar(PokeToastVisuals.of(item))` 로 하나씩 꺼내 보여 준 뒤 `consumeMessage(item.id)` 합니다.
+  - 같은 `refresh()` 가 띄우는 부화·진화·졸업 **`EventDialog`(AlertDialog — 별도 창이라 스낵바를 가림)** 가 떠 있는 동안에는 알림을 보류했다가(`while (vm.eventQueue.isNotEmpty()) delay(120)`), 창을 닫으면 이어서 보여 줍니다.
+  - `refresh(announce = false)` 경로(성장 설정 변경·세이브 불러오기·Drive 복원·웹뷰 세이브 적용 등)와 `retryLegacyIfNeeded` 에서도 `sayMilestones(dexBonus)` 로 **코인이 실제로 지급된 순간이면 항상** 알립니다(기준만 다시 잡는 `rebaseDexMilestone` 은 제외).
+- **검증**: 안드로이드 단위 테스트 **213개 전부 통과**(기존 207 + `DexMilestoneTest` 2 = 문구·큐, `MilestoneNoticeTest` 4 = 시각·색·큐·refresh·MainActivity). APK versionCode 25 / versionName 2.1.4, 기존과 같은 서명(SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`).
 
 ## v2.1.3 — 토스트 가독성 · 부모님 잠금 설정 숨김 · 연습 모드 완전 숨김 (웹앱 v1.6.3과 같은 규칙)
 

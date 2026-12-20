@@ -34,8 +34,9 @@ class UiVisibilityTest {
         val theme = source("Theme.kt")
         val main = source("MainActivity.kt")
         assertTrue("PokeSnackbarHost 가 있어야 한다", components.contains("fun PokeSnackbarHost("))
-        assertTrue("배경은 명시적 toastBg", components.contains("color = PokeColors.toastBg"))
-        assertTrue("글자는 명시적 toastText", components.contains("color = PokeColors.toastText"))
+        /* v2.1.4 — 일반 토스트는 toastBg/toastText, 도감 마일스톤 축하는 milestoneBg/milestoneText 로 간다(둘 다 명시적 색) */
+        assertTrue("배경은 명시적 toastBg", components.contains("PokeColors.toastBg"))
+        assertTrue("글자는 명시적 toastText", components.contains("PokeColors.toastText"))
         assertTrue("어두운 캡슐 #1E2430", theme.contains("val toastBg = Color(0xFF1E2430)"))
         assertTrue("순백 글자 #FFFFFF", theme.contains("val toastText = Color(0xFFFFFFFF)"))
         assertTrue("옅은 테두리·그림자", components.contains("shadowElevation = 8.dp") && components.contains("toastBorder"))

@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,13 +47,36 @@ import coil.compose.AsyncImage
 import io.github.jeonghunkim85.pokeroutine.net.PokeApi
 
 /**
- * 토스트(스낵바) — v2.1.3.
+ * 토스트 한 줄의 종류·표시 시간을 그대로 전달하는 SnackbarVisuals — v2.1.4.
+ * 일반 알림은 4초, 도감 마일스톤 축하(KIND_MILESTONE)는 10초 동안 금색으로 길게 띄운다.
+ */
+class PokeToastVisuals(
+    override val message: String,
+    val kind: String = PokeToast.KIND_INFO,
+    override val duration: SnackbarDuration = SnackbarDuration.Short,
+) : SnackbarVisuals {
+    override val actionLabel: String? = null
+    override val withDismissAction: Boolean = false
+
+    companion object {
+        /** 알림 종류에 맞는 표시 시간 — 마일스톤은 놓치지 않게 길게 */
+        fun durationFor(kind: String): SnackbarDuration =
+            if (kind == PokeToast.KIND_MILESTONE) SnackbarDuration.Long else SnackbarDuration.Short
+
+        fun of(item: PokeToast): PokeToastVisuals =
+            PokeToastVisuals(item.text, item.kind, durationFor(item.kind))
+    }
+}
+
+/**
+ * 토스트(스낵바) — v2.1.3 · v2.1.4.
  *
  * Material3 기본 Snackbar 는 배경·글자를 테마의 `inverseSurface`/`inverseOnSurface` 에 맡기는데,
  * PokeTheme 의 Typography 가 bodyMedium 등에 어두운 글자색(PokeColors.ink)을 박아 두어
  * 기본 스낵바의 어두운 배경 위에서 글자가 묻혔다(라이트·다크 모드 모두).
  * 그래서 테마 색 반전에 기대지 않고 명시적 고대비 색으로 직접 그린다 —
- * 어두운 캡슐(#1E2430) + 순백 글자(#FFFFFF) + 옅은 테두리·그림자.
+ * 일반 알림: 어두운 캡슐(#1E2430) + 순백 글자(#FFFFFF) + 옅은 테두리·그림자.
+ * 도감 마일스톤 축하(v2.1.4): 금색 캡슐(#FBBF24) + 진한 갈색 글자(#3F1D00), 조금 더 크고 굵게.
  */
 @Composable
 fun PokeSnackbarHost(
@@ -59,21 +84,29 @@ fun PokeSnackbarHost(
     modifier: Modifier = Modifier,
 ) {
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        val milestone = (data.visuals as? PokeToastVisuals)?.kind == PokeToast.KIND_MILESTONE
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = PokeColors.toastBg,
-            contentColor = PokeColors.toastText,
-            border = androidx.compose.foundation.BorderStroke(1.dp, PokeColors.toastBorder),
+            color = if (milestone) PokeColors.milestoneBg else PokeColors.toastBg,
+            contentColor = if (milestone) PokeColors.milestoneText else PokeColors.toastText,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (milestone) PokeColors.milestoneBorder else PokeColors.toastBorder,
+            ),
             shadowElevation = 8.dp,
             modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 560.dp),
         ) {
             Text(
                 text = data.visuals.message,
-                color = PokeColors.toastText,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                color = if (milestone) PokeColors.milestoneText else PokeColors.toastText,
+                fontSize = if (milestone) 16.sp else 14.sp,
+                lineHeight = if (milestone) 22.sp else 20.sp,
+                fontWeight = if (milestone) FontWeight.Bold else FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(
+                    horizontal = 16.dp,
+                    vertical = if (milestone) 14.dp else 12.dp,
+                ),
             )
         }
     }

@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.jeonghunkim85.pokeroutine"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "2.1.3"
+        versionCode = 25
+        versionName = "2.1.4"
     }
 
     /* 디버그 서명 — 태블릿에 덮어쓰기 설치하려면 지금까지의 모든 빌드와 **같은 인증서**(SHA-1 A6:2C:EB…)여야 한다.

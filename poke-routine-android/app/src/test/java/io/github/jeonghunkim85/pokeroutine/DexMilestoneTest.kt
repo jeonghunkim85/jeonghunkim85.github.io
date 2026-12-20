@@ -9,6 +9,8 @@ import io.github.jeonghunkim85.pokeroutine.data.Settings
 import io.github.jeonghunkim85.pokeroutine.data.Util
 import io.github.jeonghunkim85.pokeroutine.game.Game
 import io.github.jeonghunkim85.pokeroutine.game.Shop
+import io.github.jeonghunkim85.pokeroutine.ui.PokeToast
+import io.github.jeonghunkim85.pokeroutine.ui.ToastQueue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -281,6 +283,55 @@ class DexMilestoneTest {
         assertEquals(0, coins.gained)
         assertEquals(0, coins.bonus)
         assertEquals(Math.round(s1.xpEarned).toInt(), st.coins)
+    }
+
+    /* ── v2.1.4 — 도감 마일스톤 코인 지급 알림 문구·알림 큐 ── */
+
+    @Test
+    fun `마일스톤 알림 문구 - 단위마다 🎉 도감 N마리 달성! +코인 🪙, 코인이 0이면 없다`() {
+        val one = Shop.dexMilestoneMessages(Shop.DexMilestoneResult(granted = 200, coins = 200, milestones = listOf(10)))
+        assertEquals(listOf("🎉 도감 10마리 달성! +200 🪙"), one)
+        // 한 번에 여러 단위를 건너뛰면 오름차순으로 한 줄씩 — 마지막 하나만 보여 주지 않는다
+        val many = Shop.dexMilestoneMessages(
+            Shop.DexMilestoneResult(granted = 300, coins = 150, milestones = listOf(20, 10)),
+        )
+        assertEquals(listOf("🎉 도감 10마리 달성! +150 🪙", "🎉 도감 20마리 달성! +150 🪙"), many)
+        // 지급이 없으면(빈 목록·코인 0 설정) 알리지 않는다
+        assertTrue(Shop.dexMilestoneMessages(Shop.DexMilestoneResult()).isEmpty())
+        assertTrue(Shop.dexMilestoneMessages(Shop.DexMilestoneResult(coins = 0, milestones = listOf(10))).isEmpty())
+        // 실제 정산 결과와 이어서 쓴다(과거 소급처럼 여러 단위를 한 번에 넘어도 전부)
+        val st = stateWithDex(20)
+        val res = Shop.reconcileDexMilestone(st)
+        assertEquals(
+            listOf("🎉 도감 10마리 달성! +200 🪙", "🎉 도감 20마리 달성! +200 🪙"),
+            Shop.dexMilestoneMessages(res),
+        )
+    }
+
+    @Test
+    fun `알림 큐는 도착 순서를 지키고 앞의 알림부터 하나씩 꺼낸다`() {
+        var q = emptyList<PokeToast>()
+        q = ToastQueue.enqueue(q, PokeToast(1, "🎉 도감 10마리 달성! +200 🪙", PokeToast.KIND_MILESTONE))
+        q = ToastQueue.enqueue(q, PokeToast(2, "🍬 이상한 사탕 사용! +25 XP"))
+        q = ToastQueue.enqueue(q, PokeToast(3, "🎉 오늘 목표 달성! +30 🪙"))
+        assertEquals(3, q.size)
+        assertEquals("🎉 도감 10마리 달성! +200 🪙", q.first().text)
+        assertEquals(PokeToast.KIND_MILESTONE, q.first().kind)
+        // 맨 앞을 꺼내면 다음 알림이 차례가 된다(사탕·목표 달성 메시지에 덮여 사라지지 않는다)
+        q = ToastQueue.consume(q, 1)
+        assertEquals(listOf(2L, 3L), q.map { it.id })
+        assertEquals("🍬 이상한 사탕 사용! +25 XP", q.first().text)
+        // 이미 지난 id 는 맨 앞을 지우지 않는다
+        val same = ToastQueue.consume(q, 1)
+        assertEquals(listOf(2L, 3L), same.map { it.id })
+        // 꼬리의 다른 알림이 있어도 지정한 알림만 뺀다
+        assertEquals(listOf(3L), ToastQueue.consume(q, 2).map { it.id })
+        // 빈 문구는 넣지 않고, 너무 많으면 오래된 것부터 버린다
+        assertEquals(0, ToastQueue.enqueue(emptyList(), PokeToast(9, "   ")).size)
+        var big = emptyList<PokeToast>()
+        for (i in 1..(ToastQueue.MAX + 5)) big = ToastQueue.enqueue(big, PokeToast(i.toLong(), "알림 $i"))
+        assertEquals(ToastQueue.MAX, big.size)
+        assertEquals("알림 6", big.first().text)
     }
 
     @Test

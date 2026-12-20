@@ -61,6 +61,7 @@ import io.github.jeonghunkim85.pokeroutine.ui.PokeColors
 import io.github.jeonghunkim85.pokeroutine.ui.PokeNavigationRail
 import io.github.jeonghunkim85.pokeroutine.ui.PokeSnackbarHost
 import io.github.jeonghunkim85.pokeroutine.ui.PokeTab
+import io.github.jeonghunkim85.pokeroutine.ui.PokeToastVisuals
 import io.github.jeonghunkim85.pokeroutine.ui.PokeTheme
 import io.github.jeonghunkim85.pokeroutine.ui.RecordScreen
 import io.github.jeonghunkim85.pokeroutine.ui.RoutineEditorDialog
@@ -74,6 +75,7 @@ import io.github.jeonghunkim85.pokeroutine.ui.TabletTodayHeader
 import io.github.jeonghunkim85.pokeroutine.ui.TodayScreen
 import io.github.jeonghunkim85.pokeroutine.ui.WebModeScreen
 import io.github.jeonghunkim85.pokeroutine.ui.WeekAchievementCard
+import kotlinx.coroutines.delay
 
 /**
  * 포켓루틴 v2.0.9 — 순수 네이티브 안드로이드 앱(Compose).
@@ -199,12 +201,18 @@ private fun AppRoot(vm: AppViewModel) {
         }
     }
 
-    LaunchedEffect(vm.message) {
-        val msg = vm.message
-        if (msg != null) {
-            snackbar.showSnackbar(msg)
-            vm.consumeMessage()
-        }
+    /* 알림 큐(v2.1.4) — 한 번에 여러 알림이 겹쳐도 앞의 것부터 하나씩 차례로 띄운다.
+       예전에는 message 하나만 있어서 refresh() 가 "🎓 도감 등록"·"🎉 목표 달성"·"🎉 도감 마일스톤"을
+       연달아 say 하면 마지막 것만 남았고, 이상한 사탕·과거 소급처럼 refresh() 뒤에 자기 메시지를
+       say 하는 경로에서는 도감 마일스톤 알림이 통째로 덮여 사라졌다.
+       부화·진화·졸업 창(EventDialog — 별도 창이라 스낵바를 가림)이 떠 있는 동안은 보류했다가,
+       창을 닫으면 이어서 보여 준다. */
+    val headToast = vm.toasts.firstOrNull()
+    LaunchedEffect(headToast?.id) {
+        val item = headToast ?: return@LaunchedEffect
+        while (vm.eventQueue.isNotEmpty()) delay(120)
+        snackbar.showSnackbar(PokeToastVisuals.of(item))
+        vm.consumeMessage(item.id)
     }
 
     val actions = ScreenActions(

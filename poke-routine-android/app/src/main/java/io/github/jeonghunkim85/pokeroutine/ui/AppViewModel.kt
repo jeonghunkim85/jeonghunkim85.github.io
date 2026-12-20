@@ -70,8 +70,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var unlockedUntil: Long by mutableLongStateOf(0L)
         private set
 
-    var message: String? by mutableStateOf(null)
+    /** 화면 아래에 차례대로 띄울 알림 큐 — v2.1.4. 한 번의 갱신에서 여러 알림이 겹쳐도 서로 덮여 사라지지 않는다 */
+    var toasts: List<PokeToast> by mutableStateOf(emptyList())
         private set
+
+    /** 지금 띄울 차례인 알림 문구(없으면 null) */
+    val message: String? get() = toasts.firstOrNull()?.text
+
+    /** 알림마다 겹치지 않는 번호 — 같은 문구를 연달아 보내도 화면이 다시 띄운다 */
+    private var toastSeq = 0L
 
     var eventQueue: List<Game.Event> by mutableStateOf(emptyList())
         private set
@@ -148,9 +155,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             persist()
             revision++
             WidgetSync.push(ctx, state)
-            if (dexBonus.milestones.isNotEmpty()) {
-                say("🎉 도감 ${dexBonus.milestones.last()}마리 달성! +${dexBonus.coins} 코인")
-            }
+            sayMilestones(dexBonus)
             loading = false
             resolveEgg(force = true)
             startTicker()
@@ -190,9 +195,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (Game.migrateDexStages(state) > 0) Shop.rebaseDexMilestone(state)
                     Game.reconcileProgression(state)
                     Shop.reconcileCoins(state)
-                    Shop.reconcileDexMilestone(state)
+                    val legacyDexBonus = Shop.reconcileDexMilestone(state)
                     persist()
                     WidgetSync.push(ctx, state)
+                    sayMilestones(legacyDexBonus)
                     say("이전 버전(웹앱)의 기록을 그대로 가져왔어요")
                 }
                 migratePrefs().edit().remove(KEY_LEGACY_PENDING).apply()
@@ -280,6 +286,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val dexBonus = Shop.reconcileDexMilestone(state)
         persist()
         WidgetSync.push(ctx, state)
+        /* 도감 마일스톤은 코인이 "실제로 지급된" 순간이므로 announce 여부와 상관없이 항상 알린다.
+           체크·이상한 사탕·과거 소급·성장 설정 변경·세이브 불러오기 어느 경로에서도 빠지지 않게. */
+        sayMilestones(dexBonus)
         if (announce) {
             if (events.any { it.type == "graduate" }) {
                 val grad = events.count { it.type == "graduate" }
@@ -288,9 +297,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (coins.bonus > 0 || coins.candy > 0) {
                 say("🎉 오늘 목표 달성! +${coins.bonus} 🪙 과 🍬 이상한 사탕 ${coins.candy}개")
             }
-            if (dexBonus.milestones.isNotEmpty()) {
-                say("🎉 도감 ${dexBonus.milestones.last()}마리 달성! +${dexBonus.coins} 코인")
-            }
             if (events.isNotEmpty()) {
                 eventQueue = eventQueue + events
             }
@@ -298,13 +304,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         resolveEgg(false)
     }
 
-    fun say(text: String) {
-        message = text
+    /** 도감 마일스톤 코인 지급 알림 — 도달한 단위마다 한 줄씩 큐에 넣는다(여러 단위를 건너뛰어도 전부) */
+    private fun sayMilestones(res: Shop.DexMilestoneResult) {
+        for (msg in Shop.dexMilestoneMessages(res)) say(msg, PokeToast.KIND_MILESTONE)
+    }
+
+    /** 알림을 큐에 넣는다 — 바로 띄우지 않고 MainActivity 가 앞의 알림부터 하나씩 보여 준다 */
+    fun say(text: String, kind: String = PokeToast.KIND_INFO) {
+        val msg = text.trim()
+        if (msg.isEmpty()) return
+        toastSeq += 1L
+        toasts = ToastQueue.enqueue(toasts, PokeToast(toastSeq, msg, kind))
         revision++
     }
 
-    fun consumeMessage() {
-        message = null
+    /** 맨 앞 알림을 다 보여 준 뒤 꺼낸다(꼬리에 다른 알림이 있어도 그건 그대로 남는다) */
+    fun consumeMessage(id: Long? = null) {
+        toasts = ToastQueue.consume(toasts, id)
     }
 
     fun consumeEvent() {
