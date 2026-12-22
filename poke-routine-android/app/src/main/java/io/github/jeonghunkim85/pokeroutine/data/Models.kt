@@ -290,6 +290,8 @@ class SaveState {
     var coins: Int = 0
     var bag: Bag = Bag()
     var shinyCharm: Boolean = false
+    /** 이로치 천장(Pity) — 마지막 이로치 이후 연속 일반 알 횟수. 이로치가 나오면 0으로 돌아간다(웹 state.shinyPity 와 같다) */
+    var shinyPity: Int = 0
     /** 도감 마일스톤 보너스 기준점 */
     var dexMilestone: DexMilestone = DexMilestone()
     /** 활동 기록 — 최신이 앞. 비어 있던 세이브는 빈 목록으로 열린다(history.js 와 같은 규칙) */

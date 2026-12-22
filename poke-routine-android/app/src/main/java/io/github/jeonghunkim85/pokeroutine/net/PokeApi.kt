@@ -102,7 +102,8 @@ object PokeApi {
     private val mutex = Mutex()
     /** 종 캐시 — JVM 단위 테스트에서 직접 심을 수 있게 internal 로 둔다. */
     internal val speciesCache = HashMap<Int, Species>()
-    private val chainCache = HashMap<Int, ChainRec>()
+    /** 진화 체인 캐시 — JVM 단위 테스트(resolveLine 확정 확률 등)에서 직접 심을 수 있게 internal 로 둔다. */
+    internal val chainCache = HashMap<Int, ChainRec>()
     private val infoCache = HashMap<Int, PokemonInfo>()
     private var loaded = false
     private var cacheFile: File? = null

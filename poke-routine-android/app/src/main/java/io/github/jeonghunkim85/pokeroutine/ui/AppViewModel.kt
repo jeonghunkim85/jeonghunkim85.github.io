@@ -354,7 +354,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (line == null) throw IllegalStateException("진화 라인을 불러오지 못했습니다")
                 val target = state.pokemon.current
                 if (target != null && target.speciesId == null) {
-                    Game.applyEggSpecies(target, line.toGameLine())
+                    /* state 를 넘겨 이로치 천장(shinyPity)을 알이 실제로 적용된 이 순간에만 한 번 갱신한다 */
+                    Game.applyEggSpecies(target, line.toGameLine(), state)
                     /* 종이 늦게 정해진 알의 기록(이름='알')을 지금 종 이름으로 고친다 */
                     History.resolvePendingPokemon(state, target)
                     persist()

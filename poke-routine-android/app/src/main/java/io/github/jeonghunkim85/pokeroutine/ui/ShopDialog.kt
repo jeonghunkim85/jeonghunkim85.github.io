@@ -87,6 +87,7 @@ fun ShopDialog(vm: AppViewModel, initialTab: String, onDismiss: () -> Unit) {
                             ShopRow(
                                 item = item,
                                 badge = if (have > 0) "가방 $have" else null,
+                                note = if (item.unique) Shop.shinyPityLine(st) else null,
                                 right = {
                                     if (item.unique) {
                                         if (owned) Pill("보유 중", bg = PokeColors.greenSoft, fg = PokeColors.green)
@@ -136,7 +137,8 @@ fun ShopDialog(vm: AppViewModel, initialTab: String, onDismiss: () -> Unit) {
                         ShopRow(
                             item = Shop.SHOP_ITEMS.first { it.unique },
                             badge = null,
-                            desc = if (st.shinyCharm) "보유 중 · 이로치 부화 확률 1/8" else "아직 없어요 · 상점에서 400 🪙에 살 수 있어요",
+                            desc = if (st.shinyCharm) Shop.shinyPityLine(st)
+                            else "아직 없어요 · ${Shop.shinyPityLine(st)}",
                             right = {
                                 if (st.shinyCharm) SmallButton("되팔기 (+400 🪙)", onClick = { confirmSell = Shop.SHOP_ITEMS.first { it.unique } })
                                 else Text("미보유", style = MaterialTheme.typography.labelSmall)
@@ -179,6 +181,7 @@ private fun ShopRow(
     badge: String?,
     right: @Composable () -> Unit,
     desc: String = item.desc,
+    note: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -200,6 +203,17 @@ private fun ShopRow(
                 }
             }
             Text(desc, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (note != null) {
+                /* 빛나는 부적 카드의 이로치 천장 한 줄 — 예: 보유 중 · 천장 3 / 12 · 다음 알 12.5% */
+                Text(
+                    note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PokeColors.yellowDeep,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         right()

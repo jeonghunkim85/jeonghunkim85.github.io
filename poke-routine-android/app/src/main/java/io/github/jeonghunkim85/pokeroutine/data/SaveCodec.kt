@@ -488,6 +488,8 @@ object SaveCodec {
         base.coins = maxOf(0, minOf(99999999, Math.round(numOr(root.field("coins"), 0.0)).toInt()))
         base.bag = makeBag(obj(root.field("bag")))
         base.shinyCharm = truthy(root.field("shinyCharm"))
+        /* 이로치 천장 — 없던 세이브는 0, 음수·소수는 정리한다(웹 Math.max(0, Math.floor(Number(raw.shinyPity) || 0)) 와 같음) */
+        base.shinyPity = maxOf(0, Math.floor(numOr(root.field("shinyPity"), 0.0)).toInt())
         /* 활동 기록 — 필드가 없던 예전 세이브는 빈 목록 */
         base.history = normHistory(root.field("history"))
 
@@ -569,6 +571,7 @@ object SaveCodec {
         put("coins", maxOf(0, state.coins))
         put("bag", bagJson(state.bag))
         put("shinyCharm", state.shinyCharm)
+        put("shinyPity", maxOf(0, state.shinyPity))
         put("dexMilestone", buildJsonObject { put("reached", maxOf(0, state.dexMilestone.reached)) })
         put("history", buildJsonArray { for (h in state.history) add(historyJson(h)) })
         put("battle", battleJson(BattleSchema.normalizeBattleState(state.battle, state.meta.activeDate, state.pokemon.pokedex.map { it.key }.toSet())))

@@ -55,6 +55,7 @@ class SaveCompatTest {
         assertEquals(1, st.bag.mint)
         assertEquals(0, st.bag.eggRare)
         assertFalse(st.shinyCharm)
+        assertEquals(3, st.shinyPity)
         assertEquals(5, st.settings.dailyGoalCount)
         assertEquals("2026-12-14", st.meta.activeDate)
         assertTrue(st.routines[4].doubleXp)
@@ -268,6 +269,7 @@ class SaveCompatTest {
         assertEquals(5, st.routines.size)
         assertEquals("0000", st.security.pin)
         assertEquals(0, st.coins)
+        assertEquals(0, st.shinyPity)
         assertEquals(0, st.pokemon.pokedex.size)
         assertEquals(null, st.pokemon.current)
         /* v1.6.0 기본 세이브 — 스키마 v2 와 배틀 기본값 */

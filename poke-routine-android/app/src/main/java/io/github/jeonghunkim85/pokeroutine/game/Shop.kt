@@ -202,6 +202,18 @@ object Shop {
         return res.milestones.sorted().map { "🎉 도감 ${it}마리 달성! +${res.coins} 🪙" }
     }
 
+    /**
+     * 상점 '빛나는 부적' 카드·보유 섹션에 보여 줄 이로치 천장 한 줄 — 웹앱 shop.js shinyPityLine 과 같은 문구.
+     * 예: 부적 보유 "보유 중 · 천장 3 / 12 · 다음 알 12.5%" · 미보유 "천장 3 / 40 · 다음 알 3.1%"
+     * 하드 천장 직전(확률 100%)이면 "다음 알 100% 확정!". 확률·상수는 Game.shinyPityInfo 를 그대로 쓴다.
+     */
+    fun shinyPityLine(state: SaveState): String {
+        val info = Game.shinyPityInfo(state)
+        val next = if (info.guaranteed) "다음 알 100% 확정!"
+        else "다음 알 ${String.format(java.util.Locale.US, "%.1f", info.rate * 100)}%"
+        return "${if (info.hasCharm) "보유 중 · " else ""}천장 ${info.progress} / ${info.cap} · $next"
+    }
+
     /** 부모님 설정 — 단위·코인을 바꾸고 기준점을 현재 도감 수 이하로 맞춘다(소급 지급 없음) */
     fun setDexMilestoneSettings(state: SaveState, unit: Int, coins: Int): DexMilestoneConfig {
         state.settings.dexMilestoneUnit = Util.clamp(unit, Settings.DEX_MILESTONE_UNIT_MIN, Settings.DEX_MILESTONE_UNIT_MAX)

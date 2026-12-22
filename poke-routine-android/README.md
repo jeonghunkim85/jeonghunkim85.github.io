@@ -1,10 +1,10 @@
-# 포켓루틴 안드로이드 앱 (v2.1.4 — 도감 마일스톤 코인 지급 알림 · 알림 큐)
+# 포켓루틴 안드로이드 앱 (v2.1.5 — 🎰 이로치 천장(Pity) · 상점 부적 카드 진행도)
 
 웹앱 [포켓루틴](https://jeonghunkim85.github.io/poke-routine/)과 **같은 세이브 JSON·같은 게임 규칙**을 쓰는
 순수 네이티브 안드로이드 앱입니다. v1.0.x 는 웹앱을 WebView 로 담은 껍데기였지만, v2.0.0 은 화면·계산·저장을
 모두 Kotlin 으로 다시 구현하고 WebView 를 없앴습니다. 웹앱(`poke-routine/`)은 그대로 남아 있습니다.
 
-- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 25 / versionName 2.1.4** · minSdk 26 / targetSdk 34
+- 패키지 `io.github.jeonghunkim85.pokeroutine` · **versionCode 26 / versionName 2.1.5** · minSdk 26 / targetSdk 34
 - 서명: `/workspace/.tools/debug.keystore` (SHA-256 `c0e516f4…e826`) — v1.0.0~v1.0.5 와 **같은 인증서**라 덮어쓰기 설치됩니다
 - UI: Jetpack Compose (Material 3) · 스프라이트: Coil(ImageDecoder/GIF) · JSON: kotlinx.serialization
 
@@ -50,13 +50,14 @@
 | `WidgetSync.kt` | 상태가 바뀔 때마다 위젯에 JSON 을 밀고 그림을 다시 받아 그린다 |
 | `WidgetState.kt` / `SpriteCache.kt` / `WidgetRenderer.kt` / `PokeWidgetProvider.kt` | 홈 화면 위젯(v1.0.4 기능 그대로) |
 
-## 웹앱(v1.6.4)과의 호환
+## 웹앱(v1.6.5)과의 호환
 
 - **세이브 JSON**: 웹앱이 내보내는 `poke-routine-save-*.json` 과 Drive `appDataFolder` 의 `poke-routine-save.json` 을
   필드 손실 없이 읽고, 웹앱이 다시 읽을 수 있는 모양으로 씁니다. 스키마 **v2**·필드 이름·정규화 규칙이 같습니다.
   v1 세이브는 불러올 때 `settings.battle`(켜짐·목표 달성 시·2장·40🪙·연습 OFF)과 빈 `battle` 블록을 채워 v2로 올립니다.
   `battle` 블록 = `date`·`usedToday`·`coinsToday`·`winsToday`·`lossesToday`·`badges`·`trophy`·`party`·`moveCache`·`recent`(최대 20).
   웹앱·안드로이드·Drive·웹뷰 모드가 같은 `battle` 블록을 주고받으며, 배지·트로피·전적·파티·기술 캐시가 양쪽에서 그대로 보입니다.
+  이로치 천장 `shinyPity`(정수, 없던 세이브는 0)도 양쪽이 같은 이름·정규화 규칙(`max(0, floor(Number(v) || 0))`)으로 주고받습니다.
   PIN(`security`)·동기화 설정(`sync`)은 웹앱처럼 **내보내기에서 빠지고 기기 저장에만** 남습니다.
 - **게임 규칙**: 하루 예산 100 XP(여유롭게 40 / 빠르게 200), 항목당 XP = 예산 ÷ 목표 개수, 지각 70%,
   ⭐2배 XP, 하루 XP 상한 없음, 30/60/85/100% 단계, 1 XP = 1 코인, 100% +30 코인 +🍬 사탕 1개,
@@ -94,10 +95,21 @@ multipart 업로드 본문 모양, 동기화 파일 이름, 등록된 Android �
 결과(JSON 문자열) 해석, 빈 값·깨진 JSON·**빈 새 세이브는 덮어쓰지 않음**, 저장 시각만 다르면 건너뜀, PIN·Drive 설정은
 기기 것 유지, **네이티브 → 웹뷰 → 네이티브 왕복에서 코인·도감·오늘 루틴이 그대로**.
 
-**모두 합쳐 213개입니다** (`BattleTest.kt` 38개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·SP 비용/흐름/폴백/AI SP·난이도 상향·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 14개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP·v2.1.4 마일스톤 알림 문구·알림 큐, `MilestoneNoticeTest.kt` 4개 = 마일스톤 알림 시각·색·표시 시간(LONG)·큐 사용·refresh announce 무관 알림·MainActivity 순차 표시와 이벤트 창 대기, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코 `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코인·XP 이력(체크·지각·해제·소급·정산·필터), `DexFilterTest.kt` 4개 = 도감 등급 필터,
+**모두 합쳐 231개입니다** (`ShinyPityTest.kt` 18개 = 이로치 천장 정규화·기본/소프트/하드 확률 경계(부적 12회·미보유 40회)·`shinyPityInfo`·상점 한 줄 문구·적용 순간 1회(+1/0 리셋)·중복 적용 방지·부적 구매/되팔기 엣지·확률 1 이면 `resolveLine` 이 항상 이로치, `BattleTest.kt` 38개 = 번들 938종·상성표 324칸·스탯/성격/등급·데미지·랭크·순서·교체·기절·반짝 수호·변화기·무승부·AI·기술 선별 골든·후보 풀 추출·PokéAPI 응답 파싱·핸디캡·SP 비용/흐름/폴백/AI SP·난이도 상향·도전권 goal/check·보상/배지/트로피/상한·연습·추천 편성·세이브 v1→v2·v2 왕복·웹앱 배틀 픽스처·12시드 완주), `DexMilestoneTest.kt` 14개 = 도감 마일스톤 지급·기준점·단위 변경·이어치기·중복 방지·웹 필드 호환과 인스턴트 할 일 2배 XP·v2.1.4 마일스톤 알림 문구·알림 큐, `MilestoneNoticeTest.kt` 4개 = 마일스톤 알림 시각·색·표시 시간(LONG)·큐 사용·refresh announce 무관 알림·MainActivity 순차 표시와 이벤트 창 대기, `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코 `ScreenBridgeTest.kt` 3개 = JS 이름·메서드 이름·세이브 먼저 읽고 복귀, `HistoryTest.kt` 22개 = 기록 수집·보존·세이브 호환과 코인·XP 이력(체크·지각·해제·소급·정산·필터), `DexFilterTest.kt` 4개 = 도감 등급 필터,
 `RoutineEditTest.kt` 18개 = 고정 루틴 편집 상태 전이, `ScrollNestingTest.kt` 1개 = 스크롤 중첩 정적 점검,
 `JumpAnimationTest.kt` 3개 = 포켓몬 탭 점프 궤도, `WebViewCacheTest.kt` 12개 = 웹뷰 캐시 비우기·LOAD_NO_CACHE·loadUrl 순서·서비스 워커 해제·캐시 저장소 삭제·삭제를 await 한 뒤 새로고침·웹뷰 MATCH_PARENT·`?t=` 주소·about:blank 제외).
 `UiVisibilityTest.kt` 4개 = 토스트 명시적 고대비 색(`PokeSnackbarHost`·`#1E2430`/`#FFFFFF`·기본 SnackbarHost 미사용)·부모님 잠금 전 부모님 전용 설정 숨김(`showParentSettings`·잠금 해제 블록 안에서만 성장·배틀·루틴·Drive·세이브)·잠금 만료 재판단·연습 모드 OFF 시 로비에서 연습 카드/안내 미렌더링.
+
+## 🎰 이로치 천장(Pity) — v2.1.5 (웹앱 v1.6.5와 같은 규칙)
+
+- **세이브 필드 `shinyPity`**: 마지막 이로치 이후 연속으로 일반 알이 나온 횟수(정수, 기본 `0`, `SCHEMA_VERSION 2` 유지). 없던 구버전 세이브는 0으로 열리고, 음수·소수·문자열은 웹앱과 같은 `max(0, floor(Number(v) || 0))` 로 정리합니다. 내보내기·기기 저장·Drive 동기화·웹뷰 모드까지 같은 이름으로 주고받습니다(`Models.kt` `SaveState.shinyPity` · `SaveCodec.kt`).
+- **확률 곡선(소프트 천장 + 하드 천장)** — `Game.shinyRateOf(state)` · `Game.shinyPityInfo(state)` (웹 `js/game.js` `SHINY_PITY_CHARM`/`SHINY_PITY_NORMAL` 과 같은 상수):
+  - **빛나는 부적 보유**: 1~8회 `12.5%` → 9회 `22.5%` → 10회 `32.5%` → 11회 `42.5%` → **12회 100% 확정**(`base 1/8`, `softStart 9`, `step +0.10`, `hardCap 12`).
+  - **부적 미보유**: 1~24회 `3.125%` → 25회부터 `+4%p`씩 → **40회 100% 확정**(`base 1/32`, `softStart 25`, `step +0.04`, `hardCap 40`).
+  - `roll = max(0, shinyPity) + 1`. `roll >= hardCap` 이면 `1.0` 이고 `PokeApi.resolveLine` 은 `random.nextDouble() < shinyRate` 라 확률 1이면 항상 이로치입니다.
+- **갱신 시점(이중 카운트 방지)**: 네트워크 요청 전후가 아니라 `AppViewModel.resolveEgg` 의 `target != null && target.speciesId == null` 가드 안에서 `Game.applyEggSpecies(target, line, state)` 가 **실제로 적용되는 순간에만** 한 번 갱신합니다 — 이로치면 `shinyPity = 0`, 일반이면 `+1`. 이미 종이 정해진 개체에 다시 적용해도(재시도·중복 호출) 세지 않습니다(`Game.applyEggSpecies` 의 `firstApply` 가드).
+- **상점 표시**: 상점의 빛나는 부적 카드에 `Shop.shinyPityLine(state)` 한 줄을 보여 줍니다 — 보유 시 `보유 중 · 천장 3 / 12 · 다음 알 12.5%`, 하드 천장 직전이면 `보유 중 · 천장 11 / 12 · 다음 알 100% 확정!`, 미보유 시 가방 섹션에 `아직 없어요 · 천장 3 / 40 · 다음 알 3.1%`. 부적 구매·되팔기는 `shinyPity` 를 건드리지 않고 곡선만 바꿉니다(미보유로 20회 쌓은 뒤 부적을 사면 다음 알이 확정 이로치).
+- **검증**: 안드로이드 단위 테스트 **231개 전부 통과**(기존 213 + `ShinyPityTest` 18). APK versionCode 26 / versionName 2.1.5, 기존과 같은 서명(SHA-1 `A6:2C:EB:5D:83:E6:4C:99:08:9B:12:C4:CF:40:F3:54:0F:72:E9:26`).
 
 ## v2.1.4 — 도감 마일스톤 코인 지급 알림 · 알림 큐 (웹앱 v1.6.4와 같은 규칙)
 

@@ -31,6 +31,80 @@ object Game {
     val BUDGET = mapOf("relaxed" to 40.0, "evolve" to 100.0, "fast" to 200.0)
     const val SHINY_RATE = 1.0 / 32.0
     const val SHINY_CHARM_RATE = 1.0 / 8.0
+
+    /**
+     * 이로치 천장(pity) 확률 곡선 — 웹 game.js SHINY_PITY_CHARM / SHINY_PITY_NORMAL 과 같은 값.
+     * 빛나는 부적 보유: 1~8회 12.5% → 9회 22.5% → 10회 32.5% → 11회 42.5% → 12회 100%
+     * 부적 미보유:      1~24회 3.125% → 25회부터 +4%p씩 → 40회 100%
+     */
+    data class ShinyPityConfig(val base: Double, val softStart: Int, val step: Double, val hardCap: Int)
+    val SHINY_PITY_CHARM = ShinyPityConfig(SHINY_CHARM_RATE, 9, 0.10, 12)
+    val SHINY_PITY_NORMAL = ShinyPityConfig(SHINY_RATE, 25, 0.04, 40)
+
+    /** 천장 곡선 선택 — 빛나는 부적 보유 여부에 따른다 */
+    fun shinyPityConfig(state: SaveState): ShinyPityConfig =
+        if (state.shinyCharm) SHINY_PITY_CHARM else SHINY_PITY_NORMAL
+
+    /**
+     * 이로치 부화 확률 — 부적 보유 여부와 천장(shinyPity)에 따른 소프트/하드 천장 곡선.
+     * 이번에 굴릴 회차 roll = max(0, shinyPity) + 1.
+     * · roll >= hardCap  → 1 (확정 이로치 — PokeApi.resolveLine 은 random.nextDouble() < 1 이라 항상 이로치)
+     * · roll >= softStart → min(1, base + (roll - softStart + 1) * step)
+     * · 그 외 → base
+     */
+    fun shinyRateOf(state: SaveState): Double {
+        val cfg = shinyPityConfig(state)
+        val roll = maxOf(0, state.shinyPity) + 1
+        if (roll >= cfg.hardCap) return 1.0
+        if (roll >= cfg.softStart) return minOf(1.0, cfg.base + (roll - cfg.softStart + 1) * cfg.step)
+        return cfg.base
+    }
+
+    data class ShinyPityInfo(
+        val hasCharm: Boolean,
+        val pity: Int,
+        val roll: Int,
+        val cap: Int,
+        val progress: Int,
+        val rate: Double,
+        val guaranteed: Boolean,
+        val soft: Boolean,
+        val base: Double,
+        val softStart: Int,
+        val step: Double,
+        val hardCap: Int,
+    )
+
+    /** 상점 UI·테스트가 같은 상수·계산을 재사용하는 천장 정보(웹 game.js shinyPityInfo 와 같다) */
+    fun shinyPityInfo(state: SaveState): ShinyPityInfo {
+        val cfg = shinyPityConfig(state)
+        val pity = maxOf(0, state.shinyPity)
+        val roll = pity + 1
+        val rate = shinyRateOf(state)
+        val guaranteed = rate >= 1.0
+        return ShinyPityInfo(
+            hasCharm = state.shinyCharm,
+            pity = pity,
+            roll = roll,
+            cap = cfg.hardCap,
+            /* 표시용 진행도 — 부적을 뒤늦게 사서 pity 가 천장을 넘겨도 '천장 직전'으로 보여 준다 */
+            progress = minOf(pity, cfg.hardCap - 1),
+            rate = rate,
+            guaranteed = guaranteed,
+            soft = !guaranteed && roll >= cfg.softStart,
+            base = cfg.base,
+            softStart = cfg.softStart,
+            step = cfg.step,
+            hardCap = cfg.hardCap,
+        )
+    }
+
+    /** 이로치 결과를 천장 카운터에 반영한다 — 이로치면 0으로 초기화, 일반이면 +1 */
+    fun recordShinyOutcome(state: SaveState, isShiny: Boolean): Int {
+        val cur = maxOf(0, state.shinyPity)
+        state.shinyPity = if (isShiny) 0 else cur + 1
+        return state.shinyPity
+    }
     val STAGE_LABEL = listOf("알", "부화", "1진화", "2진화")
 
     val NATURES = listOf(
@@ -42,8 +116,6 @@ object Game {
     /** 테스트에서 시각·난수를 고정하기 위한 갈고리 */
     var clock: () -> LocalTime = { LocalTime.now() }
     var random: Random = Random.Default
-
-    fun shinyRateOf(state: SaveState): Double = if (state.shinyCharm) SHINY_CHARM_RATE else SHINY_RATE
 
     fun growthBudget(state: SaveState): Double = BUDGET[state.settings.growthMode] ?: BUDGET.getValue("evolve")
 
@@ -226,8 +298,13 @@ object Game {
         }
     }
 
-    fun applyEggSpecies(p: CurrentPokemon?, line: Line?) {
+    /**
+     * 알의 진화 라인을 확정 적용한다. state 를 주면 **알이 아직 종이 없던 순간(speciesId == null)** 에만
+     * 이로치 천장 카운터를 한 번 갱신한다 — 네트워크 재시도·중복 호출로 두 번 세지 않는다.
+     */
+    fun applyEggSpecies(p: CurrentPokemon?, line: Line?, state: SaveState? = null) {
         if (p == null || line == null) return
+        val firstApply = p.speciesId == null
         p.speciesId = line.baseId
         p.dexNo = line.baseId
         p.chainIds = line.chainIds.take(3).toMutableList()
@@ -235,6 +312,7 @@ object Game {
         p.isShiny = line.isShiny
         p.name = p.names.firstOrNull() ?: "알"
         p.pending = false
+        if (state != null && firstApply) recordShinyOutcome(state, line.isShiny)
     }
 
     /* ── 도감: 진화 단계별 등록 ──────────────────────── */
