@@ -397,17 +397,31 @@ function qtyOf(id) {
   return Math.max(1, Math.min(99, Math.round(Number(view.qty[id]) || 1)));
 }
 
+/**
+ * 상점 '빛나는 부적' 카드·보유 섹션에 보여 줄 이로치 천장 한 줄.
+ * 예: 부적 보유 '보유 중 · 천장 3 / 12 · 다음 알 12.5%' · 미보유 '천장 3 / 40 · 다음 알 3.1%'
+ * 하드 천장 직전(확률 100%)이면 '다음 알 100% 확정!'. 확률·상수는 game.shinyPityInfo 를 그대로 쓴다.
+ */
+export function shinyPityLine(state) {
+  const info = game.shinyPityInfo(state);
+  const next = info.guaranteed ? '다음 알 100% 확정!' : `다음 알 ${(info.rate * 100).toFixed(1)}%`;
+  return `${info.hasCharm ? '보유 중 · ' : ''}천장 ${info.progress} / ${info.cap} · ${next}`;
+}
+
 function itemRow(item, st) {
   const owned = item.unique && st.shinyCharm;
   const bag = item.unique ? 0 : bagCount(st, item.id);
   const q = qtyOf(item.id);
   const total = item.price * (item.unique ? 1 : q);
   const afford = coinBalance(st) >= total;
+  /* 빛나는 부적 카드에는 현재 천장 진행도와 다음 알 확률을 한 줄로 표시한다 */
+  const pity = item.unique ? `<p class="hint pity-line" data-pity="shop">${esc(shinyPityLine(st))}</p>` : '';
   return `<div class="shop-item${item.tier ? ` tier-${item.tier}` : ''}" data-item="${item.id}">
     <span class="shop-ico" aria-hidden="true">${item.emoji}</span>
     <div class="shop-main">
       <div class="shop-name">${esc(item.name)}${bag ? ` <span class="bag-badge">가방 ${bag}</span>` : ''}</div>
       <p class="hint">${esc(item.desc)}</p>
+      ${pity}
     </div>
     <div class="shop-buy">
       ${item.unique
@@ -444,11 +458,11 @@ function bagHTML(st) {
     .filter((it) => !it.unique)
     .filter((it) => bagCount(st, it.id) > 0)
     .map((it) => bagRow(it, st));
-  const charm = `<div class="shop-item${st.shinyCharm ? ' owned' : ''}">
+  const charm = `<div class="shop-item${st.shinyCharm ? ' owned' : ''}" data-item="charm">
     <span class="shop-ico" aria-hidden="true">✨</span>
     <div class="shop-main">
       <div class="shop-name">빛나는 부적</div>
-      <p class="hint">${st.shinyCharm ? '보유 중 · 이로치 부화 확률 1/8' : '아직 없어요 · 상점에서 400 🪙에 살 수 있어요'}</p>
+      <p class="hint pity-line" data-pity="bag">${esc(st.shinyCharm ? shinyPityLine(st) : `아직 없어요 · ${shinyPityLine(st)}`)}</p>
     </div>
     <div class="shop-buy">${st.shinyCharm ? `<button type="button" class="btn small ghost" data-sell="charm">되팔기 (+400 🪙)</button>` : '<span class="muted" style="font-size:.78rem">미보유</span>'}</div>
   </div>`;

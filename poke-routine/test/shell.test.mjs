@@ -159,20 +159,20 @@ t('자바스크립트도 동적 뷰포트 단위를 쓰지 않는다', () => {
 
 /* ── 버전·캐시 ──────────────────────────────────── */
 t('index.html 의 캐시 키가 package.json 버전과 함께 올라가 있다', () => {
-  assert.equal(pkg.version, '1.6.4');
-  assert.match(html, /css\/app\.css\?v=20261220a/);
-  assert.match(html, /js\/main\.js\?v=20261220a/);
-  assert.match(html, /v1\.6\.4/);
+  assert.equal(pkg.version, '1.6.5');
+  assert.match(html, /css\/app\.css\?v=20261222a/);
+  assert.match(html, /js\/main\.js\?v=20261222a/);
+  assert.match(html, /v1\.6\.5/);
 });
 
 t('서비스 워커 버전이 올라가 있다', () => {
-  assert.match(swJs, /const VERSION = 'v39';/);
+  assert.match(swJs, /const VERSION = 'v40';/);
 });
 
 /* ── v1.5.9: 화면에 보이는 버전 배지 ─────────────── */
 t('상단에 웹앱 버전 배지가 있고 웹뷰 모드에서 표시가 바뀐다', () => {
-  assert.match(html, /id="appVer"[^>]*>v1\.6\.4</);
-  assert.match(mainJs, /export const APP_VERSION = '1\.6\.4'/);
+  assert.match(html, /id="appVer"[^>]*>v1\.6\.5</);
+  assert.match(mainJs, /export const APP_VERSION = '1\.6\.5'/);
   assert.match(mainJs, /AndroidScreenBridge/);
   assert.match(mainJs, /· 웹뷰/);
   assert.match(mainJs, /showVersionBadge\(\);/);
@@ -370,6 +370,52 @@ t('마일스톤 배너 CSS 는 금색·최상위 z-index 이고 금지 규칙을
   assert.match(cssRules, /\.milestone-banner\[hidden\]\{display:none\}/);
   assert.match(cssRules, /\.milestone-banner \.ms-title\{/);
   assert.match(cssRules, /\.milestone-banner \.ms-body\{/);
+});
+
+/* ── v1.6.5: 이로치 천장(Pity) — 상점 부적 카드 한 줄 · 확률 곡선 · 적용 순간 1회 갱신 ── */
+t('이로치 천장: game.js 가 부적·미보유 곡선 상수와 shinyPityInfo·recordShinyOutcome 을 제공한다', () => {
+  const gameJs = read('js/game.js');
+  assert.match(gameJs, /SHINY_PITY_CHARM = \{ base: SHINY_CHARM_RATE, softStart: 9, step: 0\.10, hardCap: 12 \}/);
+  assert.match(gameJs, /SHINY_PITY_NORMAL = \{ base: SHINY_RATE, softStart: 25, step: 0\.04, hardCap: 40 \}/);
+  assert.match(gameJs, /export function shinyRateOf\(state\)/);
+  assert.match(gameJs, /export function shinyPityInfo\(state\)/);
+  assert.match(gameJs, /export function recordShinyOutcome\(state, isShiny\)/);
+  assert.match(gameJs, /if \(state && firstApply\) recordShinyOutcome\(state, !!line\.isShiny\)/);
+});
+
+t('이로치 천장: 알이 실제로 적용되는 순간 main.js 가 state 를 넘겨 한 번만 갱신한다', () => {
+  assert.match(mainJs, /if \(target && !target\.speciesId\) \{\n\s*\/\*[^\n]*\*\/\n\s*game\.applyEggSpecies\(target, line, now\);/);
+  assert.equal((mainJs.match(/applyEggSpecies\(/g) || []).length, 1, 'applyEggSpecies 호출은 ensureEgg 한 곳');
+});
+
+t('이로치 천장: 상점 빛나는 부적 카드·가방 섹션에 천장 진행도와 다음 알 확률 한 줄이 있다', () => {
+  const shopJs = read('js/shop.js');
+  assert.match(shopJs, /export function shinyPityLine\(state\)/);
+  assert.match(shopJs, /game\.shinyPityInfo\(state\)/);
+  assert.match(shopJs, /info\.hasCharm \? '보유 중 · ' : ''/);
+  assert.match(shopJs, /천장 \$\{info\.progress\} \/ \$\{info\.cap\} · \$\{next\}/);
+  assert.match(shopJs, /다음 알 100% 확정!/);
+  assert.match(shopJs, /data-pity="shop"/);
+  assert.match(shopJs, /data-pity="bag"/);
+});
+
+t('이로치 천장: 세이브 기본값·정규화·내보내기에 shinyPity 가 있다', () => {
+  const storeJs = read('js/store.js');
+  assert.match(storeJs, /shinyPity: 0,/);
+  assert.match(storeJs, /base\.shinyPity = Math\.max\(0, Math\.floor\(Number\(raw\.shinyPity\) \|\| 0\)\)/);
+  assert.match(storeJs, /shinyPity: Math\.max\(0, Math\.floor\(Number\(state\.shinyPity\) \|\| 0\)\),/);
+});
+
+t('이로치 천장 CSS 는 한 줄 강조뿐이고 금지 규칙을 쓰지 않는다', () => {
+  const mark = css.indexOf('v1.6.5 — 이로치 천장');
+  assert.ok(mark > 0, 'v1.6.5 CSS 블록이 있어야 한다');
+  const block = css.slice(css.lastIndexOf('/*', mark), css.indexOf('/* ── 애니메이션')).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(block.length > 60);
+  assert.match(block, /\.shop-main \.hint\.pity-line\{/);
+  assert.ok(!/\d\s*dv(?:h|w|i|b|min|max)\b/.test(block));
+  assert.ok(!/backdrop-filter/.test(block));
+  assert.ok(!/(?:^|[;{\s])(?:max-height|height|min-height)\s*:[^;]*\d(?:vh|vw)\b/.test(block));
+  assert.ok(!/animation\s*:/.test(block));
 });
 
 const fails = out.filter((l) => l.startsWith('❌')).length;

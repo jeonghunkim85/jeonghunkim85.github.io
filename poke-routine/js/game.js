@@ -13,13 +13,59 @@ export const STAGE_KEYS = ['egg', 'hatched', 'evolved1', 'evolved2'];
 export const BUDGET = { relaxed: 40, evolve: 100, fast: 200 };
 export const SHINY_RATE = 1 / 32;
 export const SHINY_CHARM_RATE = 1 / 8;
+/* 이로치 천장(pity) 확률 곡선 — 마지막 이로치 이후 연속 일반 알 횟수(state.shinyPity)로 회차를 센다.
+   빛나는 부적 보유: 1~8회 12.5% → 9회 22.5% → 10회 32.5% → 11회 42.5% → 12회 100%
+   부적 미보유:      1~24회 3.125% → 25회부터 +4%p씩 → 40회 100%
+   UI(game.shinyPityInfo)와 확률 계산(shinyRateOf)이 같은 상수를 쓴다. */
+export const SHINY_PITY_CHARM = { base: SHINY_CHARM_RATE, softStart: 9, step: 0.10, hardCap: 12 };
+export const SHINY_PITY_NORMAL = { base: SHINY_RATE, softStart: 25, step: 0.04, hardCap: 40 };
 export const EGG_TIER_KEYS = ['normal', 'great', 'rare'];
 /* 홈 화면 위젯·앱 표시용 단계 이름(화면의 이모지 라벨과 같은 단계) */
 export const STAGE_LABEL = ['알', '부화', '1진화', '2진화'];
 
-/** 이로치 부화 확률 — 빛나는 부적을 보유하면 1/8로 크게 오른다 */
+/** 천장 곡선 선택 — 빛나는 부적 보유 여부에 따른다 */
+export function shinyPityConfig(state) {
+  return state && state.shinyCharm ? SHINY_PITY_CHARM : SHINY_PITY_NORMAL;
+}
+
+/**
+ * 이로치 부화 확률 — 빛나는 부적 보유 여부와 천장(shinyPity)에 따른 소프트/하드 천장 곡선.
+ * 이번에 굴릴 회차 roll = max(0, shinyPity) + 1.
+ * · roll >= hardCap  → 1 (확정 이로치, api.resolveLine 은 rng() < 1 이라 항상 이로치)
+ * · roll >= softStart → min(1, base + (roll - softStart + 1) * step)
+ * · 그 외 → base
+ */
 export function shinyRateOf(state) {
-  return state && state.shinyCharm ? SHINY_CHARM_RATE : SHINY_RATE;
+  const cfg = shinyPityConfig(state);
+  const roll = Math.max(0, Math.floor(Number(state && state.shinyPity) || 0)) + 1;
+  if (roll >= cfg.hardCap) return 1;
+  if (roll >= cfg.softStart) return Math.min(1, cfg.base + (roll - cfg.softStart + 1) * cfg.step);
+  return cfg.base;
+}
+
+/** 상점 UI·테스트가 같은 상수·계산을 재사용하는 천장 정보(중복 상수 금지) */
+export function shinyPityInfo(state) {
+  const cfg = shinyPityConfig(state);
+  const hasCharm = !!(state && state.shinyCharm);
+  const pity = Math.max(0, Math.floor(Number(state && state.shinyPity) || 0));
+  const roll = pity + 1;
+  const rate = shinyRateOf(state);
+  const guaranteed = rate >= 1;
+  return {
+    hasCharm,
+    pity,
+    roll,
+    cap: cfg.hardCap,
+    hardCap: cfg.hardCap,
+    softStart: cfg.softStart,
+    step: cfg.step,
+    base: cfg.base,
+    /* 표시용 진행도 — 부적을 뒤늦게 사서 현재 pity 가 천장을 넘겨도 '천장 직전'으로 보여 준다 */
+    progress: Math.min(pity, cfg.hardCap - 1),
+    rate,
+    guaranteed,
+    soft: !guaranteed && roll >= cfg.softStart,
+  };
 }
 
 export const NATURES = [
@@ -196,8 +242,21 @@ export function newEgg(state, opts = {}) {
   };
 }
 
-export function applyEggSpecies(p, line) {
+/** 이로치 결과를 천장 카운터에 반영한다 — 이로치면 0으로 초기화, 일반이면 +1 */
+export function recordShinyOutcome(state, isShiny) {
+  if (!state) return 0;
+  const cur = Math.max(0, Math.floor(Number(state.shinyPity) || 0));
+  state.shinyPity = isShiny ? 0 : cur + 1;
+  return state.shinyPity;
+}
+
+/**
+ * 알의 진화 라인을 확정 적용한다. state 를 주면 **알이 아직 종이 없던 순간(speciesId == null)** 에만
+ * 이로치 천장 카운터를 한 번 갱신한다 — 네트워크 재시도·중복 호출로 두 번 세지 않는다.
+ */
+export function applyEggSpecies(p, line, state = null) {
   if (!p || !line) return;
+  const firstApply = !p.speciesId;
   p.speciesId = line.baseId;
   p.dexNo = line.baseId;
   p.chainIds = line.chainIds.slice(0, 3);
@@ -205,6 +264,7 @@ export function applyEggSpecies(p, line) {
   p.isShiny = !!line.isShiny;
   p.name = p.names[0] || '알';
   p.pending = false;
+  if (state && firstApply) recordShinyOutcome(state, !!line.isShiny);
 }
 
 function snapshotForEvent(p, v) {

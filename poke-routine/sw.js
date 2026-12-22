@@ -2,7 +2,7 @@
    - 앱 셸(HTML/CSS/JS/아이콘/manifest): 네트워크 우선 + 캐시 폴백
    - PokéAPI · PokeAPI sprites(외부): 네트워크 우선 + 런타임 캐시 폴백
    - 자정에 앱을 열지 않아도 다음 실행 때 날짜가 넘어가므로, 셸은 오프라인에서도 뜬다. */
-const VERSION = 'v39';
+const VERSION = 'v40';
 const SHELL_CACHE = `pokeroutine-shell-${VERSION}`;
 const RUNTIME_CACHE = `pokeroutine-runtime-${VERSION}`;
 

@@ -208,6 +208,8 @@ export function createDefaultState() {
     coins: 0,
     bag: makeBag(),
     shinyCharm: false,
+    /* 이로치 천장(Pity) — 마지막 이로치 이후 연속 일반 알 횟수. 이로치가 나오면 0으로 돌아간다 */
+    shinyPity: 0,
     /* 도감 마일스톤 보너스 — 마지막으로 정산한 단위(도감 수 배수). 새 세이브는 0에서 시작한다 */
     dexMilestone: { reached: 0 },
     /* 활동 기록 — 아이템 획득·사용·판매, 포켓몬 획득, 배틀(history.js). 없던 세이브는 빈 목록으로 열린다 */
@@ -367,6 +369,8 @@ export function normalizeState(raw) {
   base.coins = Math.max(0, Math.min(99999999, Math.round(Number(raw.coins) || 0)));
   base.bag = makeBag(raw.bag && typeof raw.bag === 'object' ? raw.bag : {});
   base.shinyCharm = !!raw.shinyCharm;
+  /* 이로치 천장 — 없던 세이브는 0, 음수·소수는 정리한다 */
+  base.shinyPity = Math.max(0, Math.floor(Number(raw.shinyPity) || 0));
   /* 활동 기록 — 필드가 없던 예전 세이브는 빈 목록 */
   base.history = normalizeHistory(raw.history);
 
@@ -466,6 +470,7 @@ export function buildExport(state) {
     coins: Math.max(0, Number(state.coins) || 0),
     bag: makeBag(state.bag),
     shinyCharm: !!state.shinyCharm,
+    shinyPity: Math.max(0, Math.floor(Number(state.shinyPity) || 0)),
     dexMilestone: { reached: Math.max(0, Math.round(Number(state.dexMilestone && state.dexMilestone.reached) || 0)) },
     history: normalizeHistory(state.history).map((e) => ({ ...e })),
     battle: makeBattleState(state.battle, state.meta.activeDate, new Set(state.pokemon.pokedex.map((e) => e.key))),

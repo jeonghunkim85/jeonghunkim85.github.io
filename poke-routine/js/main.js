@@ -89,7 +89,8 @@ async function ensureEgg(force) {
     const now = getState();
     const target = now.pokemon.current;
     if (target && !target.speciesId) {
-      game.applyEggSpecies(target, line);
+      /* state 를 넘겨 이로치 천장(shinyPity)을 알이 실제로 적용된 이 순간에만 한 번 갱신한다 */
+      game.applyEggSpecies(target, line, now);
       /* 종이 늦게 정해진 알의 기록(이름='알')을 지금 종 이름으로 고친다 */
       history.resolvePendingPokemon(now, target);
       store.saveState(now);
@@ -213,7 +214,7 @@ export function bindNativeBridge() {
    상단 오른쪽에 지금 화면이 실제로 불러온 웹앱 버전을 아주 작게 보여 준다.
    안드로이드 앱의 웹뷰 모드(`AndroidScreenBridge` 가 있는 경우)에서는 `v1.5.9 · 웹뷰` 로,
    일반 브라우저에서는 `v1.5.10` 로 나온다. 웹뷰 캐시에 묶여 예전 화면이 떠 있을 때 바로 알아채기 위한 표시다. */
-export const APP_VERSION = '1.6.4';
+export const APP_VERSION = '1.6.5';
 
 export function showVersionBadge() {
   const el = $sel('#appVer');
